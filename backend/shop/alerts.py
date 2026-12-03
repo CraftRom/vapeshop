@@ -49,6 +49,7 @@ class TelegramErrorHandler(logging.Handler):
         self._sent: deque[float] = deque()
         # Прапорець рекурсії: поки відправляємо, власні помилки ігноруємо.
         self._sending = False
+        self._tasks: set[asyncio.Task] = set()
 
     # ---------------------------------------------------------- фільтри
 
@@ -58,6 +59,11 @@ class TelegramErrorHandler(logging.Handler):
         Саме місце, а не текст: у тексті бувають ідентифікатори замовлень
         і час, і тоді кожен повтор виглядав би новою помилкою.
         """
+        # One call site can report several things (e.g. which worker is down):
+        # ``extra={"alert_key": ...}`` keeps them apart.
+        key = getattr(record, "alert_key", None)
+        if key:
+            return hashlib.sha256(f"key:{key}".encode()).hexdigest()[:16]
         kind = record.exc_info[0].__name__ if record.exc_info else record.levelname
         raw = f"{record.pathname}:{record.lineno}:{kind}"
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
@@ -109,6 +115,18 @@ class TelegramErrorHandler(logging.Handler):
 
     # ------------------------------------------------------------ вихід
 
+    def notify(self, text: str, key: str, icon: str = "🟢") -> None:
+        """Плане повідомлення (не помилка), напр. «бот знову працює»."""
+        now = time.monotonic()
+        if self._sending or self._is_repeat(hashlib.sha256(f"key:{key}".encode()).hexdigest()[:16], now) \
+                or self._rate_exceeded(now):
+            return
+        try:
+            asyncio.get_running_loop().create_task(
+                self._deliver(f"{icon} <b>{self.service}</b>\n\n{_escape(text)[:MAX_TEXT - 100]}"))
+        except RuntimeError:
+            pass
+
     def emit(self, record: logging.LogRecord) -> None:
         if self._sending:
             return
@@ -125,7 +143,11 @@ class TelegramErrorHandler(logging.Handler):
             # Створюємо задачу, а не чекаємо: обробник журналу викликається
             # синхронно з коду, який уже щось робить, і блокувати його
             # мережевим запитом не можна.
-            loop.create_task(self._deliver(text))
+            # Keep a reference: the loop holds tasks only weakly, and an
+            # unreferenced task can be garbage-collected mid-send.
+            task = loop.create_task(self._deliver(text))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
         except RuntimeError:
             # Немає активного циклу подій — сповіщення пропускаємо. У журнал
             # запис однаково потрапив, а це головне.
@@ -178,6 +200,13 @@ def _escape(text: str) -> str:
     )
 
 
+def notify(text: str, key: str, icon: str = "🟢") -> None:
+    """Надіслати непомилкове сповіщення через підключений обробник помилок."""
+    for handler in logging.getLogger().handlers:
+        if type(handler) is TelegramErrorHandler:
+            handler.notify(text, key, icon)
+
+
 def attach(service: str) -> TelegramErrorHandler | None:
     """Підключає сповіщення до кореневого журналу."""
     handler = TelegramErrorHandler(service)
@@ -207,6 +236,7 @@ class TelegramSecurityHandler(TelegramErrorHandler):
         self._seen = {}
         self._sent = deque()
         self._sending = False
+        self._tasks = set()
 
     def filter(self, record: logging.LogRecord) -> bool:
         if not getattr(record, "security", False):

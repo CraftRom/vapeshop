@@ -89,6 +89,9 @@ async def main() -> None:
         from shop.worker_health import pulse
         stop_heartbeat = asyncio.Event()
         heartbeat = asyncio.create_task(pulse("bot", stop_heartbeat))
+        # The scheduler watches the bot; the bot watches the scheduler.
+        from shop.worker_health import watch
+        watchdog = asyncio.create_task(watch(("scheduler",), stop_heartbeat, log))
         try:
             await dp.start_polling(
                 bot,
@@ -99,6 +102,7 @@ async def main() -> None:
         finally:
             stop_heartbeat.set()
             await heartbeat
+            await watchdog
     except Exception:
         log.exception("Робота бота завершилася помилкою",
                       extra={"event": "bot.run.failed"})

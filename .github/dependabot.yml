@@ -1,8 +1,12 @@
+# Weekly dependency updates. New releases wait 14 days (cooldown) before a PR
+# is opened, matching the project rule that versions must be at least two
+# weeks old. React stays on 18 in the Mini App (bundle budget).
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /backend
     schedule: {interval: weekly}
+    cooldown: {default-days: 14}
     open-pull-requests-limit: 5
     groups:
       # aiogram pins a pydantic range and pydantic pins one pydantic-core:
@@ -13,7 +17,15 @@ updates:
   - package-ecosystem: npm
     directory: /miniapp
     schedule: {interval: weekly}
+    cooldown: {default-days: 14}
     open-pull-requests-limit: 5
+    groups:
+      # One PR for the build toolchain and one for test tools instead of a PR
+      # per package (they are released together and tested together).
+      build-tooling:
+        patterns: ["vite", "@vitejs/*", "rolldown", "esbuild"]
+      test-tooling:
+        patterns: ["jsdom", "playwright", "axe-core", "@axe-core/*"]
     ignore:
       - dependency-name: react
         update-types: [version-update:semver-major]
@@ -22,11 +34,24 @@ updates:
   - package-ecosystem: npm
     directory: /dashboard
     schedule: {interval: weekly}
+    cooldown: {default-days: 14}
     open-pull-requests-limit: 5
+    groups:
+      build-tooling:
+        patterns: ["vite", "@vitejs/*", "rolldown", "esbuild"]
+      test-tooling:
+        patterns: ["jsdom", "playwright", "axe-core", "@axe-core/*"]
   - package-ecosystem: npm
     directory: /qa
     schedule: {interval: weekly}
+    cooldown: {default-days: 14}
     open-pull-requests-limit: 3
+    groups:
+      build-tooling:
+        patterns: ["vite", "@vitejs/*", "rolldown", "esbuild"]
+      test-tooling:
+        patterns: ["jsdom", "playwright", "axe-core", "@axe-core/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    cooldown: {default-days: 14}

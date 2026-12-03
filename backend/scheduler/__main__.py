@@ -41,6 +41,13 @@ BROADCAST_CHECK_SECONDS = 15
 SALESDRIVE_WRITE_RETRY_SECONDS = 30
 BACKUP_CHECK_SECONDS = 300
 HOUSEKEEPING_SECONDS = 24 * 3600
+WATCHDOG_SECONDS = 60
+
+
+def check_workers(seen: dict) -> None:
+    """Одне сповіщення, коли виконавець замовк, і одне — коли повернувся."""
+    from shop.worker_health import report
+    report(seen, log)
 
 
 def _due(state: dict, key: str, interval: float, *, now: float | None = None) -> bool:
@@ -118,6 +125,13 @@ async def tick(state: dict) -> None:
             # 24 години. Година достатньо рідка, щоб не створити retry storm,
             # але достатньо коротка для відновлення retention того ж дня.
             state["housekeeping_next_at"] = time.monotonic() + 3600
+
+    # Бот і виконавець копій: сповістити адміністратора, якщо замовкли > 5 хв.
+    if _due(state, "watchdog_next_at", WATCHDOG_SECONDS, now=now_mono):
+        try:
+            check_workers(state.setdefault("watchdog", {}))
+        except Exception:
+            log.exception("Помилка під час перевірки виконавців")
 
 
 async def main() -> None:

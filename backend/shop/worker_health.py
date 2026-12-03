@@ -120,3 +120,71 @@ def _describe(exc: Exception, target: Path) -> str:
         return (f"немає права запису в {target} (власник uid {owner}, процес uid {os.getuid()}). "
                 "Запустіть deploy.sh: крок data-init поверне права")
     return f"{type(exc).__name__}: {exc}"
+
+
+# ------------------------------------------------------------ watchdog
+# The heartbeat said whether a worker runs, but nobody looked: a bot that
+# crashed at night was noticed only when customers wrote. The scheduler now
+# checks the other workers every minute and tells the admin channel once
+# when one goes silent and once when it is back.
+DOWN_AFTER_SECONDS = 300
+WATCHED = ("bot", "maintenance")
+
+
+def outages(seen: dict, *, directory: Path | None = None, now: float | None = None,
+            watched: tuple[str, ...] = WATCHED) -> tuple[list, list]:
+    """(went_down, came_back) since the previous call; ``seen`` keeps the state.
+
+    A worker that never wrote a heartbeat (not deployed, no bot token) is not
+    an outage; one silent for DOWN_AFTER_SECONDS after running is.
+    """
+    down, back = [], []
+    for name in watched:
+        current = state(name, directory=directory, now=now)
+        silent = current["last_seen"] is not None and current["age_seconds"] > DOWN_AFTER_SECONDS
+        was_down = seen.get(name, False)
+        if silent and not was_down:
+            down.append(current)
+        elif was_down and current["running"]:
+            back.append(current)
+        seen[name] = silent or (was_down and not current["running"])
+    return down, back
+
+
+def report(seen: dict, log, *, watched: tuple[str, ...] = WATCHED, directory: Path | None = None,
+           now: float | None = None) -> tuple[list, list]:
+    """Tell the admin channel once when a worker goes silent and once when it is back."""
+    from shop import alerts
+    down, back = outages(seen, directory=directory, now=now, watched=watched)
+    for worker in down:
+        log.error("%s не відповідає вже %s хв (остання позначка пульсу). Перевірте: "
+                  "cd deploy && docker compose -f docker-compose.prod.yml ps; docker compose -f docker-compose.prod.yml logs --tail=100 %s",
+                  worker["title"], worker["age_seconds"] // 60, worker["service"],
+                  extra={"alert_key": "worker-down:" + worker["service"]})
+    for worker in back:
+        log.warning("%s знову працює", worker["title"])
+        alerts.notify(f"{worker['title']} знову працює.", "worker-back:" + worker["service"])
+    return down, back
+
+
+async def watch(watched: tuple[str, ...], stop: asyncio.Event, log, *, every: float = 60.0) -> None:
+    """Background loop for a long-running worker: the bot watches the scheduler,
+    the scheduler watches the bot, so neither can stop unnoticed."""
+    seen: dict = {}
+    while not stop.is_set():
+        try:
+            report(seen, log, watched=watched)
+        except Exception:
+            log.exception("Помилка під час перевірки виконавців")
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=every)
+
+
+def all_silent(*, directory: Path | None = None, now: float | None = None) -> list[str]:
+    """Workers that ran once and are silent now (for the deep health check)."""
+    silent = []
+    for name in WORKERS:
+        current = state(name, directory=directory, now=now)
+        if current["last_seen"] is not None and current["age_seconds"] > DOWN_AFTER_SECONDS:
+            silent.append(name)
+    return silent
