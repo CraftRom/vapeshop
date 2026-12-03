@@ -256,11 +256,11 @@ async def debug_database(_who: Principal = Depends(require_sysadmin)):
 
     from sqlalchemy import text
 
-    from shop.db import SessionMaker
+    from shop.db import session_scope
 
     started = time.monotonic()
     try:
-        async with SessionMaker() as session:
+        async with session_scope() as session:
             version = (await session.execute(text("SELECT version()"))).scalar_one()
             await session.execute(text("SELECT 1"))
         return {

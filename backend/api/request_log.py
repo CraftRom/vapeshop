@@ -20,8 +20,9 @@ import time
 import uuid
 from contextvars import ContextVar
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from shop.security_log import request_context as security_context
 
@@ -103,8 +104,26 @@ def _identify(request: Request) -> tuple[str, str]:
         return "", "невалідний токен"
 
 
-class RequestLogMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+class RequestLogMiddleware:
+    """Чистий ASGI-middleware, а не BaseHTTPMiddleware.
+
+    BaseHTTPMiddleware запускає застосунок в окремій задачі й переганяє
+    відповідь через memory stream. Для SSE-потоків це зайва задача на
+    кожне зʼєднання, а скасування при відʼєднанні клієнта приходило від
+    імені ``call_next.coro`` — і в трейсбеках виглядало як збій журналу.
+    Тут застосунок працює в тій самій задачі, а статус і X-Request-Id
+    беремо прямо з повідомлення ``http.response.start``.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request = Request(scope)
         supplied_id = request.headers.get("x-request-id", "")
         request_id = supplied_id if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", supplied_id) else uuid.uuid4().hex[:16]
         token = current_request_id.set(request_id)
@@ -127,11 +146,16 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
         actor, actor_role = _identify(request)
 
         status = 500
+
+        async def send_with_id(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                MutableHeaders(scope=message)["X-Request-Id"] = request_id
+            await send(message)
+
         try:
-            response = await call_next(request)
-            status = response.status_code
-            response.headers["X-Request-Id"] = request_id
-            return response
+            await self.app(scope, receive, send_with_id)
         except Exception:
             # Виняток теж має лишити слід із тим самим requestId, інакше
             # у журналі буде трейсбек без жодної прив'язки до запиту.

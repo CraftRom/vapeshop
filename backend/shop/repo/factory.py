@@ -15,10 +15,10 @@ from shop.repo.base import Repository
 
 @asynccontextmanager
 async def open_repo() -> AsyncIterator[Repository]:
-    from shop.db import SessionMaker
+    from shop.db import session_scope
     from shop.repo.sql import SqlRepository
 
-    async with SessionMaker() as session:
+    async with session_scope() as session:
         yield SqlRepository(session)
 
 

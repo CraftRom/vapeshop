@@ -47,10 +47,10 @@ def code_heads(directory: Path = ALEMBIC_VERSIONS) -> list[str]:
 
 async def _database() -> dict:
     from sqlalchemy import text
-    from shop.db import SessionMaker
+    from shop.db import session_scope
     started = time.monotonic()
     try:
-        async with SessionMaker() as session:
+        async with session_scope() as session:
             revisions = [row[0] for row in await session.execute(text("SELECT version_num FROM alembic_version"))]
         return {"ok": True, "revisions": sorted(revisions),
                 "latency_ms": round((time.monotonic() - started) * 1000, 1)}

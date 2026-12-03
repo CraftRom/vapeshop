@@ -26,7 +26,7 @@ mini_chat = read('miniapp/src/screens/Chat.jsx')
 
 tests = [
     ('realtime uses existing Redis settings, no new status env', 'redis_url' in rt and 'redis_password' in rt and 'os.getenv' not in rt),
-    ('staff realtime route is mounted and authorized', 'realtime.router' in main and 'require_staff' in rt_router),
+    ('staff realtime route is mounted and authorized', 'realtime.router' in main and 'await _check_staff(request)' in rt_router and '_request_principal' in rt_router),
     ('live events contain only invalidation metadata', 'contact_phone' not in rt and 'total' not in rt and 'fields' in rt),
     ('SQL emits live event only around committed order mutations', '_emit_order_changed' in repo and 'await self.s.commit()' in repo),
     ('generic status transition has CAS repository contract', 'transition_order_status_atomic' in base and 'with_for_update()' in repo),

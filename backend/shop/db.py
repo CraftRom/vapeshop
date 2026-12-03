@@ -1,5 +1,7 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+import anyio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -68,8 +70,43 @@ async def check_db() -> None:
         await conn.execute(text("SELECT COUNT(*) FROM users"))
 
 
+# Скільки чекати на закриття сесії, коли запит уже скасовано. Повернення
+# зʼєднання в пул — це ROLLBACK одним пакетом; якщо база не відповіла за
+# цей час, зʼєднання все одно краще розірвати, ніж повісити запит.
+SESSION_CLOSE_TIMEOUT = 10
+
+
+async def close_session(session: AsyncSession) -> None:
+    """Закриває сесію навіть тоді, коли поточну задачу скасовують.
+
+    Скасування приходить посеред запиту частіше, ніж здається: клієнт закрив
+    вкладку зі SSE-потоком, StreamingResponse помітив http.disconnect і
+    скасував свою task group (саме тому в трейсбеку фігурує
+    BaseHTTPMiddleware...call_next.coro). Якщо в цей момент сесія робить
+    ROLLBACK при поверненні зʼєднання в пул, скасування влучає в asyncpg,
+    SQLAlchemy намагається розірвати зламане зʼєднання — і скасування
+    влучає вдруге. У журналі: «Exception terminating connection ...
+    CancelledError», зʼєднання втрачено, а кожна помилка йде сповіщенням.
+
+    Екранований cancel scope дає закриттю завершитися (з обмеженням часу),
+    після чого скасування доставляється звичайним порядком.
+    """
+    with anyio.move_on_after(SESSION_CLOSE_TIMEOUT, shield=True):
+        await session.close()
+
+
+@asynccontextmanager
+async def session_scope(maker: async_sessionmaker | None = None) -> AsyncIterator[AsyncSession]:
+    """Як ``async with SessionMaker() as session``, але з безпечним закриттям."""
+    session = (maker or SessionMaker)()
+    try:
+        yield session
+    finally:
+        await close_session(session)
+
+
 async def get_session() -> AsyncIterator[AsyncSession]:
-    async with SessionMaker() as session:
+    async with session_scope() as session:
         yield session
 
 
