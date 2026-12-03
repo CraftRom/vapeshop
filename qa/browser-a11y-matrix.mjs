@@ -60,7 +60,15 @@ function data(path) {
   if (path === '/api/broadcasts/segments') return [{ type: 'all', label: 'Усі клієнти' }]
   if (path === '/api/logs/services') return { services: ['api'], logDir: '/data/logs', usage: { totalBytes: 1000, budgetBytes: 10 ** 8, maxBytesPerFile: 10 ** 7, backupCount: 5 } }
   if (path === '/api/logs/events') return { events: [] }
-  if (path === '/api/logs') return { records: [], returned: 0, scanned: 0, truncated: false, diagnostics: null }
+  if (path === '/api/logs/sections') return { hours: 24, scanLimited: false, alerts: { configured: true, chatId: -100, topicId: 7 }, sections: [
+    { id: 'miniapp', title: 'Mini App', description: 'Вітрина і кошик на сайті.', files: ['api'], alert: { enabled: true, level: 'error' }, stats: { total: 120, warnings: 2, errors: 1, hourly: Array.from({ length: 24 }, (_, i) => i % 5), lastError: { time: '2026-11-29T10:00:00Z', message: 'Не вдалося створити замовлення', level: 'error' } } },
+    { id: 'bot', title: 'Бот', description: 'Повідомлення бота.', files: ['bot'], alert: { enabled: false, level: 'error' }, stats: { total: 30, warnings: 0, errors: 0, hourly: Array(24).fill(0), lastError: null } }] }
+  if (path === '/api/logs/alerts') return { target: { configured: true, chatId: -100, topicId: 7, botConfigured: true }, recent: [], rules: [
+    { section: 'miniapp', title: 'Mini App', enabled: true, level: 'error', levels: ['warning', 'error', 'critical'] }] }
+  if (path === '/api/logs') return { records: [
+    { time: '2026-11-29T10:00:00Z', level: 'error', section: 'miniapp', message: 'Не вдалося створити замовлення', event: 'boom', requestId: 'abc12345', path: '/api/shop/orders', status: 500 },
+    { time: '2026-11-29T09:59:00Z', level: 'info', section: 'miniapp', message: 'GET /api/shop/catalog → 200', event: 'http.request', method: 'GET', path: '/api/shop/catalog', status: 200 }],
+    returned: 2, scanned: 2, truncated: false, diagnostics: null }
   if (path.includes('notifications')) return { items: [], unread: 0 }
   if (path.includes('badges')) return { orders_new: 0, support_unread: 0 }
   if (path.includes('dictionaries')) return { statuses: [], payments: [], deliveries: [] }
@@ -68,7 +76,7 @@ function data(path) {
   return {}
 }
 
-const PAGES = ['/', '/orders', '/orders/41', '/catalog', '/customers', '/customers/5', '/support', '/promos', '/broadcasts', '/landing-pages', '/logs', '/settings', '/operators', '/backups', '/instructions']
+const PAGES = ['/', '/orders', '/orders/41', '/catalog', '/customers', '/customers/5', '/support', '/promos', '/broadcasts', '/landing-pages', '/logs', '/logs?view=alerts', '/settings', '/operators', '/backups', '/instructions']
 const WIDTHS = [320, 768, 1280]
 
 const browser = await chromium.launch()

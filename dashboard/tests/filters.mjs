@@ -40,6 +40,7 @@ console.log('\n--- відбір не лишився в стані компоне
 const FILTER_NAMES = [
   'search', 'status', 'dateFrom', 'dateTo', 'filter',
   'level', 'event', 'severity', 'since', 'until', 'limit', 'service',
+  'section', 'requestId', 'view',
 ]
 for (const [title, path] of Object.entries(PAGES)) {
   const src = read(path)
@@ -67,11 +68,12 @@ console.log('\n--- відкрите посилання зберігає відб
 // колега шле «журнал безпеки, невдалі входи за вчора», а одержувач бачить
 // усі записи підряд.
 const logs = read(PAGES['Журнал'])
-check(logs.includes('previousService'),
+// Джерело — розділ журналу (сайт, панель…) або файл сервісу.
+check(logs.includes('previousSource'),
       'скидання відбору лише при справжній зміні журналу, не на монтуванні')
-const effect = logs.slice(logs.indexOf('api.logs.events(service)'))
-  .slice(0, logs.slice(logs.indexOf('api.logs.events(service)')).indexOf('}, [service])'))
-check(/previousService\.current !== null/.test(effect),
+const effect = logs.slice(logs.indexOf('api.logs.events('))
+  .slice(0, logs.slice(logs.indexOf('api.logs.events(')).indexOf('}, [source])'))
+check(effect.length > 0 && /previousSource\.current !== null/.test(effect),
       'перший рендер відбір не чіпає')
 
 console.log('\n--- типове значення не засмічує адресу ---')

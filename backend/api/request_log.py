@@ -24,6 +24,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from shop.log_sections import current_section, section_for_path
 from shop.security_log import request_context as security_context
 
 log = logging.getLogger("api.request")
@@ -127,6 +128,9 @@ class RequestLogMiddleware:
         supplied_id = request.headers.get("x-request-id", "")
         request_id = supplied_id if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", supplied_id) else uuid.uuid4().hex[:16]
         token = current_request_id.set(request_id)
+        # Розділ журналу на весь час запиту: усе, що запишуть обробник і
+        # сервіси під ним, ляже в той самий розділ, що й сам запит.
+        section_token = current_section.set(section_for_path(request.url.path))
         # Той самий контекст доклеюється до кожної події безпеки, хоч би
         # з якої глибини її записали. Без цього найважливіші події —
         # відхилення підпису Mini App — не мали навіть IP.
@@ -192,4 +196,5 @@ class RequestLogMiddleware:
                 },
             )
             current_request_id.reset(token)
+            current_section.reset(section_token)
             security_context.reset(ctx_token)

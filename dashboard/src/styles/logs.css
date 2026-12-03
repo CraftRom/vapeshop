@@ -1,0 +1,79 @@
+/* Сторінка журналу: розділи, стрічка записів, сповіщення. */
+.logs-page { min-width: 0; }
+.logs-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-4); }
+.logs-header h1 { margin-bottom: 4px; }
+.logs-usage { display: grid; gap: 4px; min-width: 240px; max-width: 360px; font-size: 12px; }
+.logs-meter { display: block; height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.logs-meter > span { display: block; height: 100%; background: var(--violet); border-radius: inherit; }
+
+.logs-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-soft); margin-bottom: var(--space-4); overflow-x: auto; }
+.logs-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 10px 14px; min-height: 44px; font: inherit; cursor: pointer; white-space: nowrap; }
+.logs-tabs button.active { color: var(--text); border-bottom-color: var(--violet); font-weight: 600; }
+
+.logs-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.logs-section { display: grid; gap: 6px; align-content: start; text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line-soft); border-left: 3px solid var(--line); border-radius: 12px; padding: 12px 14px; font: inherit; cursor: pointer; min-height: 44px; }
+.logs-section:hover { border-color: var(--line); }
+.logs-section[data-tone="bad"] { border-left-color: var(--rose); }
+.logs-section[data-tone="warn"] { border-left-color: var(--amber); }
+.logs-section[data-tone="ok"] { border-left-color: var(--mint); }
+.logs-section.active { outline: 2px solid var(--violet); outline-offset: -1px; }
+.logs-section-head { display: flex; justify-content: space-between; gap: 8px; }
+.logs-section-counts { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; }
+.logs-section-counts .bad { color: var(--rose); font-weight: 600; }
+.logs-section-counts .warn { color: var(--amber); font-weight: 600; }
+.logs-section-last { font-size: 12px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.logs-spark { width: 100%; height: 20px; display: block; }
+.logs-spark rect.on { fill: var(--amber); }
+.logs-section[data-tone="bad"] .logs-spark rect.on { fill: var(--rose); }
+.logs-spark rect.off { fill: var(--line-soft); }
+
+.logs-toolbar { margin-bottom: var(--space-4); }
+.logs-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-3); }
+.logs-filters label { display: grid; gap: 4px; min-width: 0; }
+.logs-search { grid-column: span 2; }
+.logs-actions .logs-spacer { flex: 1 1 auto; }
+.logs-toolbar .logs-actions { margin-top: var(--space-3); align-items: center; }
+.logs-inline-btn { margin-left: 8px; }
+.logs-file { margin-right: 6px; }
+.logs-diagnostics { font-size: 13px; line-height: 1.7; }
+
+.logs-list { list-style: none; margin: 0; padding: 0; }
+.logs-row { border-top: 1px solid var(--line-soft); border-left: 3px solid transparent; }
+.logs-row.level-warning { border-left-color: var(--amber); }
+.logs-row.level-error, .logs-row.level-critical { border-left-color: var(--rose); }
+.logs-row-main { display: grid; grid-template-columns: 96px 150px minmax(0, 1fr); gap: 10px; width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 9px 10px; cursor: pointer; min-height: 44px; }
+.logs-row-main:hover, .logs-row.open .logs-row-main { background: var(--line-soft); }
+.logs-time { display: grid; font-family: var(--mono); font-size: 12px; }
+.logs-badges { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-start; }
+.logs-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-soft); color: var(--muted); white-space: nowrap; }
+.logs-message { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.logs-summary { font-family: var(--mono); font-size: 12px; }
+.logs-details { padding: 4px 12px 14px 116px; }
+.logs-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.logs-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; margin: 0; padding: 12px; border-radius: 8px; background: rgba(0, 0, 0, .18); font-size: 12px; }
+.logs-fields > div { min-width: 0; }
+.logs-fields > div.wide { grid-column: 1 / -1; }
+.logs-fields dt { color: var(--faint); }
+.logs-fields dd { margin: 0; font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.logs-alerts { display: grid; gap: var(--space-4); }
+.logs-alerts h2 { margin-bottom: var(--space-3); }
+.logs-rules { list-style: none; margin: 0; padding: 0; }
+.logs-rules li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 240px) auto; gap: var(--space-3); align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.logs-rules li.off b { color: var(--faint); }
+.logs-rule-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.logs-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.logs-recent li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+
+@media (max-width: 720px) {
+  /* На телефоні дев'ять повних карток відсували записи на кілька екранів. */
+  .logs-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .logs-section { padding: 10px; }
+  .logs-section .logs-spark, .logs-section:not(.all) .logs-section-last { display: none; }
+  .logs-section.all { grid-column: 1 / -1; }
+  .logs-row-main { grid-template-columns: 1fr; gap: 4px; }
+  .logs-time { display: flex; gap: 8px; }
+  .logs-details { padding-left: 12px; }
+  .logs-search { grid-column: auto; }
+  .logs-rules li { grid-template-columns: 1fr; }
+}
