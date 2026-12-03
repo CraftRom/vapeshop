@@ -43,6 +43,13 @@ class BotPatch(BaseModel):
     token: str | None = Field(None, max_length=128)
 
 
+def _rejected(status: int, reason: str) -> HTTPException:
+    """Відмова з причиною в журналі: у рядку запиту видно лише код 409/422."""
+    log.warning("Бота не збережено: %s", reason,
+                extra={"event": "bot.change.rejected", "status": status, "reason": reason})
+    return HTTPException(status, reason)
+
+
 async def _probe(token: str) -> dict:
     """getMe для токена. Окрема функція — тести підміняють Telegram."""
     from aiogram import Bot
@@ -59,15 +66,15 @@ async def _probe(token: str) -> dict:
 async def _check_token(token: str) -> dict:
     token = (token or "").strip()
     if not TOKEN_RE.match(token):
-        raise HTTPException(422, "Це не схоже на токен бота. Скопіюйте його з BotFather повністю.")
+        raise _rejected(422, "Це не схоже на токен бота. Скопіюйте його з BotFather повністю.")
     try:
         me = await _probe(token)
     except Exception as exc:
         log.info("Токен бота не пройшов перевірку: %s", type(exc).__name__,
                  extra={"event": "bot.extra.token_rejected"})
-        raise HTTPException(422, "Telegram не прийняв токен. Перевірте його в BotFather.") from exc
+        raise _rejected(422, "Telegram не прийняв токен. Перевірте його в BotFather.") from exc
     if not me.get("is_bot", True):
-        raise HTTPException(422, "Цей токен належить не боту")
+        raise _rejected(422, "Цей токен належить не боту")
     me["token"] = token
     return me
 
@@ -75,7 +82,7 @@ async def _check_token(token: str) -> dict:
 def _short_name(value: str | None) -> str:
     value = (value or "").strip().strip("/")
     if value and not SHORT_NAME_RE.match(value):
-        raise HTTPException(422, "Коротка назва Mini App — 3–30 латинських літер, цифр або _")
+        raise _rejected(422, "Коротка назва Mini App — 3–30 латинських літер, цифр або _")
     return value
 
 
@@ -153,11 +160,11 @@ async def list_bots(repo: Repository = Depends(get_repo), who: Principal = Depen
 async def add_bot(data: BotIn, repo: Repository = Depends(get_repo),
                   who: Principal = Depends(require_sysadmin)):
     if len(await repo.list_telegram_bots()) >= MAX_BOTS:
-        raise HTTPException(409, f"Щонайбільше {MAX_BOTS} додаткових ботів")
+        raise _rejected(409, f"Щонайбільше {MAX_BOTS} додаткових ботів")
     short_name = _short_name(data.miniappShortName)
     me = await _check_token(data.token)
     if me["id"] == bots.primary().bot_id:
-        raise HTTPException(409, "Це основний бот магазину — він уже працює")
+        raise _rejected(409, "Це основний бот магазину — він уже працює")
     try:
         row = await repo.add_telegram_bot({
             "bot_id": me["id"], "token": encrypt_secret(me["token"]),
@@ -166,7 +173,7 @@ async def add_bot(data: BotIn, repo: Repository = Depends(get_repo),
             "checked_at": datetime.now(timezone.utc),
         })
     except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
+        raise _rejected(409, str(exc)) from exc
     bots.invalidate()
     await bots.refresh(repo, force=True)
     security.record("security.bot.added", actor=who.login, bot=f"@{me['username']}", botId=me["id"])
@@ -193,7 +200,7 @@ async def update_bot(record_id: int, data: BotPatch, repo: Repository = Depends(
     if data.token:
         me = await _check_token(data.token)
         if me["id"] != row["bot_id"]:
-            raise HTTPException(422, "Це токен іншого бота. Новий бот додається окремо.")
+            raise _rejected(422, "Це токен іншого бота. Новий бот додається окремо.")
         fields.update(token=encrypt_secret(me["token"]), username=me["username"], last_error="",
                       checked_at=datetime.now(timezone.utc))
     if data.enabled is not None:

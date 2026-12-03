@@ -87,10 +87,16 @@ export function clientLog(event, {
     details: cleanDetails(details),
   }
 
+  // Підпис Telegram, якщо він уже є, дає серверу знати, з якого бота
+  // відкрито вітрину. Сам initData у журнал не потрапляє.
+  const headers = { 'Content-Type': 'application/json' }
+  const initData = getInitData()
+  if (initData) headers['X-Telegram-Init-Data'] = initData
+
   try {
     fetch(ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
       keepalive: true,
       credentials: 'same-origin',

@@ -342,6 +342,17 @@ from fastapi.responses import JSONResponse
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
+    # У рядку http.request видно лише «→ 422». Тут — які поля й чому не
+    # пройшли. Лише шлях до поля й тип помилки: значення (токени, паролі,
+    # телефони) у журнал не потрапляють.
+    fields = "; ".join(
+        f"{'.'.join(str(part) for part in error['loc'])}: {error['type']}" for error in exc.errors()[:10]
+    )
+    logging.getLogger("api.request").warning(
+        "Запит відхилено перевіркою полів: %s", fields,
+        extra={"event": "http.validation_failed", "path": request.url.path,
+               "method": request.method, "fields": fields},
+    )
     return JSONResponse(status_code=422, content={"detail": [
         {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
         for error in exc.errors()

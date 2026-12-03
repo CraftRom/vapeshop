@@ -101,6 +101,26 @@ class ClientLogIn(BaseModel):
         return safe
 
 
+def _launch_bot(init_data: str) -> dict:
+    """З якого бота відкрито Mini App — за підписом initData.
+
+    Журнал вітрини приймає й непідписані записи (Telegram auth міг не
+    піднятися). Підпис, якщо він є, лише додає бота; помилка перевірки
+    нічого не ламає й не потрапляє в журнал.
+    """
+    if not init_data:
+        return {}
+    try:
+        _, profile = parse_any_init_data(init_data, max_age=7 * 86400)
+    except Exception:
+        return {}
+    profile = profile or bots.primary()
+    if profile is None:
+        return {}
+    return {"bot": f"@{profile.username}" if profile.username else "", "botId": profile.bot_id,
+            "botPrimary": profile.primary}
+
+
 @router.post("/client-log", status_code=204)
 async def client_log(data: ClientLogIn, request: Request):
     """Приймає діагностику вітрини навіть коли Telegram auth не піднявся.
@@ -134,6 +154,7 @@ async def client_log(data: ClientLogIn, request: Request):
         "country": client_country(request),
         "requestId": current_request_id.get(),
         "userAgent": request.headers.get("user-agent", "")[:300],
+        **_launch_bot(request.headers.get("x-telegram-init-data", "")[:16384]),
     }
     if data.status is not None:
         extra["status"] = data.status
