@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import logging.handlers
@@ -207,6 +208,35 @@ def _from_settings(field: str, fallback):
         return fallback
 
 
+class PoolCancelFilter(logging.Filter):
+    """Знижує до INFO запис пулу SQLAlchemy про розрив зʼєднання через скасування.
+
+    Коли клієнт закриває SSE-потік, Starlette скасовує задачу посеред запиту
+    до бази. SQLAlchemy правильно викидає таке зʼєднання з пулу (стан
+    протоколу невідомий), але сам розрив теж отримує скасування, і пул пише
+    «Exception terminating connection» рівнем ERROR з трейсбеком
+    CancelledError. Зʼєднання при цьому все одно закрито примусово, пул
+    відкриє нове — шкоди немає, а кожен такий ERROR ішов сповіщенням у
+    Telegram. Інші помилки пулу лишаються ERROR.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        if record.levelno >= logging.ERROR and isinstance(exc, asyncio.CancelledError):
+            record.levelno, record.levelname = logging.INFO, "INFO"
+            record.msg = f"{record.msg} (запит скасовано: клієнт відʼєднався)"
+            record.exc_info = None
+            record.exc_text = None
+        return True
+
+
+POOL_LOGGERS = tuple(
+    f"sqlalchemy.pool.impl.{name}"
+    for name in ("AsyncAdaptedQueuePool", "QueuePool", "NullPool", "StaticPool",
+                 "SingletonThreadPool", "FallbackAsyncAdaptedQueuePool")
+)
+
+
 def setup(service: str) -> logging.Logger:
     """Налаштовує логування для сервісу: api, bot, scheduler або maintenance.
 
@@ -292,5 +322,12 @@ def setup(service: str) -> logging.Logger:
     # SQL-звернення — корисно лише під час налагодження.
     for noisy in ("httpx", "httpcore", "aiogram.event", "sqlalchemy.engine"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    # Фільтри логера не успадковуються дочірніми логерами, тож ставимо його
+    # на логер кожного класу пулу (SQLAlchemy пише від імені класу).
+    for name in POOL_LOGGERS:
+        pool_logger = logging.getLogger(name)
+        if not any(isinstance(f, PoolCancelFilter) for f in pool_logger.filters):
+            pool_logger.addFilter(PoolCancelFilter())
 
     return logging.getLogger(service)
