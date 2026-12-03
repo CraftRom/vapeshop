@@ -350,6 +350,8 @@ async def scenario():
             "/api/shop/delivery/warehouses?city_ref=city-dnipro", headers=head)
         r.check([w["number"] for w in whs.json()["items"]] == [3, 7, 100],
                 "вітрина отримує відділення по порядку")
+        r.check({w["city_ref"] for w in whs.json()["items"]} == {"city-dnipro"},
+                "відділення віддає свій CityRef — для сіл накладна бере саме його")
 
         # Розрахунок рахується від кошика на сервері, тож для перевірки
         # там має щось лежати. Порожній кошик — окремий випадок нижче.
@@ -382,6 +384,19 @@ async def scenario():
         r.check(body["approximate"] is True,
                 "навіть розрахунок перевізника лишається приблизним: "
                 "фактичну вагу знають лише на відділенні")
+
+        # Село без CityRef: getDocumentPrice приймає лише CityRef, тож
+        # запит із SettlementRef гарантовано відхиляють. Раніше ми все одно
+        # ходили до перевізника; тепер одразу віддаємо «від».
+        np.reset_cache()
+        reset()
+        priced = await client.get(
+            "/api/shop/delivery/price?settlement_ref=settlement-dnipryany", headers=head)
+        r.check(priced.status_code == 200 and priced.json()["source"] == "settings",
+                "для села без CityRef — «від» із налаштувань", priced.json())
+        r.check(not any(c["calledMethod"] == "getDocumentPrice" for c in calls),
+                "без CityRef не робимо приреченого запиту до перевізника",
+                [c["calledMethod"] for c in calls])
 
         print("\n--- комісія рахується від того, що віддадуть ---")
         # Знижка за обсяг зменшує суму, яку покупець платить на

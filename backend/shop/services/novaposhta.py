@@ -108,6 +108,10 @@ class Warehouse:
     label: str
     short: str
     is_postomat: bool
+    # CityRef населеного пункту відділення. У сіл пошук пункту не дає
+    # CityRef (лише SettlementRef), а накладна й розрахунок ціни приймають
+    # тільки CityRef. Відділення його знає, тож беремо звідси.
+    city_ref: str = ""
 
 
 # ------------------------------------------------------------------- кеш
@@ -337,6 +341,16 @@ async def search_settlements(api_key: str, query: str,
     return cached if return_meta else cached["items"]
 
 
+# Апостроф у назвах вулиць Нова пошта й покупці пишуть по-різному:
+# «Обʼїзна», «Об'їзна», «Об’їзна». Без зведення локальний фільтр
+# відкидав відділення, які провайдер уже знайшов.
+_APOSTROPHES = str.maketrans({"'": "ʼ", "’": "ʼ", "`": "ʼ", "‘": "ʼ"})
+
+
+def _fold(value) -> str:
+    return " ".join(str(value or "").casefold().translate(_APOSTROPHES).split())
+
+
 def _warehouse_row(row: dict) -> Warehouse | None:
     ref = str(row.get("Ref") or "").strip()
     if not ref:
@@ -347,6 +361,7 @@ def _warehouse_row(row: dict) -> Warehouse | None:
         ref=ref, number=_int(row.get("Number")), label=description,
         short=str(row.get("ShortAddress") or "").strip(),
         is_postomat=category == "postomat" or "оштомат" in description.casefold(),
+        city_ref=str(row.get("CityRef") or "").strip(),
     )
 
 
@@ -406,16 +421,21 @@ async def warehouses(api_key: str, city_ref: str, settlement_ref: str = "",
                             # keep the provider failure visible to the buyer.
                             break
                         answered = True
-                        provider_has_more = provider_has_more or len(rows) >= limit
+                        # «Є ще» береться з тієї відповіді, яку показуємо.
+                        # Раніше повна сторінка варіанта, який після фільтра
+                        # нічого не дав, вмикала «Показати ще» для зовсім
+                        # іншого (WarehouseId) результату з одного рядка.
+                        page_full = len(rows) >= limit
                         if query:
-                            needle = query.casefold()
+                            needle = _fold(query)
                             rows = [w for w in rows if (
                                 (query.isdecimal() and _int(w.get("Number")) == int(query))
-                                or (not query.isdecimal() and (needle in str(w.get("Description") or "").casefold()
-                                     or needle in str(w.get("ShortAddress") or "").casefold()))
+                                or (not query.isdecimal() and (needle in _fold(w.get("Description"))
+                                     or needle in _fold(w.get("ShortAddress"))))
                             )]
                         if rows:
                             best_rows = rows
+                            provider_has_more = page_full
                             break
                     if best_rows or isinstance(last_error, NovaPoshtaUnavailable):
                         break
