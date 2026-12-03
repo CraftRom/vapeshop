@@ -24,8 +24,8 @@ def upgrade():
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("last_error", sa.String(500), nullable=False, server_default=""),
         sa.Column("checked_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_telegram_bots_bot_id", "telegram_bots", ["bot_id"], unique=True)
     # NULL — основний бот: усі наявні клієнти й замовлення лишаються за ним.

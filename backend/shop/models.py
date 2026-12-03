@@ -401,8 +401,8 @@ class TelegramBot(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     bot_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
     token: Mapped[str] = mapped_column(Text)
-    username: Mapped[str] = mapped_column(String(64), default="")
-    title: Mapped[str] = mapped_column(String(128), default="")
+    username: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    title: Mapped[str] = mapped_column(String(128), default="", server_default="")
     # Коротка назва Mini App у BotFather (t.me/<бот>/<назва>). Порожньо —
     # посилання на головний Mini App бота: t.me/<бот>?startapp=…
     miniapp_short_name: Mapped[str] = mapped_column(String(64), default="", server_default="")
