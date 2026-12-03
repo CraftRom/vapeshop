@@ -218,9 +218,12 @@ function JumpNav({ kind, label, hotkey, ids, current, onJump, onOpen, openLabel 
     <div className="orders-attention-nav" role="group" aria-label={label}>
       <button type="button" className="orders-jump-step" onClick={() => onJump(kind, -1)}
               title={`Попереднє (Shift+${hotkey})`} aria-label={`${label}: попереднє`}>‹</button>
+      {/* Видимий текст має входити в доступну назву (WCAG 2.5.3), тож
+          контекст для читача екрана — прихованим текстом, а не aria-label. */}
       <button type="button" className="orders-jump-main" onClick={() => onJump(kind, 1)}
-              title={`Наступне (${hotkey})`} aria-label={`${label}: наступне`}>
+              title={`Наступне (${hotkey})`}>
         <span>{position ? `${position} з ${ids.length}` : 'Перейти'}</span>
+        <span className="sr-only"> — {label.toLowerCase()}, наступне</span>
         <kbd aria-hidden="true">{hotkey}</kbd>
       </button>
       <button type="button" className="orders-jump-step" onClick={() => onJump(kind, 1)}
