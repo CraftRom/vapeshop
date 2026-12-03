@@ -1,7 +1,7 @@
 import {CHANNELS,channelLabel,orderChannel,recipientName,customerContact,paymentMeta} from '../commerce'
 import { usePagedResource } from '../components/usePagedResource'
 import { Pagination, PAGE_SIZE, pageNumber } from '../components/Pagination'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { api, isSysadmin } from '../api'
@@ -188,6 +188,48 @@ function OrderDetails({ order, onClose, onSaved, crmStatuses = [] }) {
   )
 }
 
+/**
+ * Прокручує список до рядка замовлення й коротко його підсвічує. Клас
+ * ставимо прямо на DOM: memo-рядок не мусить перерендерюватися заради
+ * спалаху, а повторний перехід до того самого рядка знову його показує.
+ */
+function revealOrderRow(id) {
+  const row = document.getElementById(`order-row-${id}`)
+  if (!row) return false
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  row.scrollIntoView?.({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+  // Фокус на номері: Enter одразу відкриває замовлення, Tab веде до його дій.
+  row.querySelector('.id-tag')?.focus({ preventScroll: true })
+  row.classList.remove('is-jump-target')
+  void row.offsetWidth
+  row.classList.add('is-jump-target')
+  window.setTimeout(() => row.classList.remove('is-jump-target'), 1800)
+  return true
+}
+
+/** Клавіші переходу не мають спрацьовувати, поки людина друкує чи в діалозі. */
+function typingTarget(target) {
+  return Boolean(target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))
+}
+
+function JumpNav({ kind, label, hotkey, ids, current, onJump, onOpen, openLabel }) {
+  const position = ids.indexOf(current) + 1
+  return (
+    <div className="orders-attention-nav" role="group" aria-label={label}>
+      <button type="button" className="orders-jump-step" onClick={() => onJump(kind, -1)}
+              title={`Попереднє (Shift+${hotkey})`} aria-label={`${label}: попереднє`}>‹</button>
+      <button type="button" className="orders-jump-main" onClick={() => onJump(kind, 1)}
+              title={`Наступне (${hotkey})`} aria-label={`${label}: наступне`}>
+        <span>{position ? `${position} з ${ids.length}` : 'Перейти'}</span>
+        <kbd aria-hidden="true">{hotkey}</kbd>
+      </button>
+      <button type="button" className="orders-jump-step" onClick={() => onJump(kind, 1)}
+              title={`Наступне (${hotkey})`} aria-label={`${label}: наступне`} tabIndex={-1}>›</button>
+      <button type="button" className="btn small orders-jump-open" onClick={() => onOpen(kind)}>{openLabel}</button>
+    </div>
+  )
+}
+
 function sameUnreadCounts(left, right) {
   const a = left || {}
   const b = right || {}
@@ -219,7 +261,7 @@ const OrderRow = memo(function OrderRow({
   const isNewOrder = isNewOrderStatus(order, crmStatuses)
 
   return (
-    <article className={`order-row ${order.crm_id ? 'status-crm' : `status-${order.status}`}${isNewOrder ? ' is-new-order' : ''}${unreadCount > 0 ? ' has-unread-messages' : ''}`}>
+    <article id={`order-row-${order.id}`} className={`order-row ${order.crm_id ? 'status-crm' : `status-${order.status}`}${isNewOrder ? ' is-new-order' : ''}${unreadCount > 0 ? ' has-unread-messages' : ''}`}>
       <div className="order-primary">
         <div className="order-id-line">
           <Link to={`/orders/${order.id}`} state={{ ordersReturn: returnTo }} className="id-tag">#{order.id}</Link>
@@ -230,9 +272,11 @@ const OrderRow = memo(function OrderRow({
               title={`Від клієнта ${unreadCount} ${unreadCount === 1 ? 'нове повідомлення' : 'нових повідомлення'}`}
               aria-label={`Відкрити ${unreadCount} непрочитаних повідомлень замовлення №${order.id}`}
             >
-              <span className="order-unread-dot" aria-hidden="true" />
-              <span className="order-unread-label">{unreadCount === 1 ? 'Нове повідомлення' : `${unreadCount} нові повідомлення`}</span>
+              <svg className="order-unread-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z" />
+              </svg>
               <strong>{unreadCount}</strong>
+              <span className="order-unread-label">{ukForm(unreadCount, 'нове', 'нові', 'нових')}</span>
             </Link>
           )}
         </div>
@@ -513,6 +557,63 @@ export default function Orders() {
   const unreadOrders = orders?.filter((order) => Number(unread[order.id] || 0) > 0).length || 0
   const newOrders = orders?.filter((order) => isNewOrderStatus(order, crmStatuses)).length || 0
 
+  // Швидкий перехід: кнопки над списком і клавіші N / M (Shift — назад)
+  // по черзі ведуть до нових замовлень і до непрочитаних чатів. Клавіші
+  // фізичні (event.code), тож працюють і в українській розкладці.
+  const newIds = useMemo(() => (orders || []).filter((order) => isNewOrderStatus(order, crmStatuses)).map((order) => order.id), [orders, crmStatuses])
+  const unreadIds = useMemo(() => (orders || []).filter((order) => Number(unread[order.id] || 0) > 0).map((order) => order.id), [orders, unread])
+  // Непрочитані з інших сторінок чи поза фільтром: туди ведемо одразу в чат.
+  const unreadElsewhere = useMemo(() => {
+    const visible = new Set((orders || []).map((order) => String(order.id)))
+    return Object.entries(unread)
+      .filter(([id, count]) => Number(count) > 0 && !visible.has(String(id)))
+      .map(([id, count]) => ({ id: Number(id), count: Number(count) }))
+      .sort((a, b) => b.id - a.id)
+  }, [orders, unread])
+  const elsewhereTotal = unreadElsewhere.reduce((sum, item) => sum + item.count, 0)
+  const [jump, setJump] = useState({ new: null, unread: null })
+
+  const openOrder = useCallback((id, chat) => {
+    navigate(`/orders/${id}${chat ? '#chat' : ''}`, { state: { ordersReturn: returnTo } })
+  }, [navigate, returnTo])
+
+  const jumpTo = useCallback((kind, step = 1) => {
+    const ids = kind === 'new' ? newIds : unreadIds
+    if (!ids.length) {
+      if (kind === 'unread' && unreadElsewhere.length) openOrder(unreadElsewhere[0].id, true)
+      return
+    }
+    const at = ids.indexOf(jump[kind])
+    const index = at < 0 ? (step > 0 ? 0 : ids.length - 1) : (at + step + ids.length) % ids.length
+    setJump((prev) => ({ ...prev, [kind]: ids[index] }))
+    revealOrderRow(ids[index])
+  }, [newIds, unreadIds, unreadElsewhere, jump, openOrder])
+
+  const openJump = useCallback((kind) => {
+    const ids = kind === 'new' ? newIds : unreadIds
+    const id = ids.includes(jump[kind]) ? jump[kind] : ids[0]
+    if (id) openOrder(id, kind === 'unread')
+  }, [newIds, unreadIds, jump, openOrder])
+
+  // Слухач клавіш один на сторінку, а перехід — завжди з актуальним списком:
+  // ефект із новим jumpTo запускається вже після рендера, і натискання в цю
+  // мить потрапило б до старого обробника з порожнім переліком.
+  const jumpRef = useRef(jumpTo)
+  jumpRef.current = jumpTo
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+      if (typingTarget(event.target) || document.querySelector('[aria-modal="true"]')) return
+      const kind = event.code === 'KeyN' ? 'new' : event.code === 'KeyM' ? 'unread' : ''
+      if (!kind) return
+      event.preventDefault()
+      jumpRef.current(kind, event.shiftKey ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
 
   // Кожен активний фільтр — окремий чип: видно, чим звужено список, і
   // прибрати можна будь-який один, не скидаючи решту.
@@ -668,24 +769,56 @@ export default function Orders() {
         )
       ) : (
         <section className="orders-panel" aria-label="Список замовлень">
-          {(newOrders > 0 || unreadTotal > 0) && (
-            <div className="orders-attention-summary" role="status" aria-label="Замовлення, що потребують уваги">
+          {(newOrders > 0 || unreadTotal > 0 || elsewhereTotal > 0) && (
+            <div className="orders-attention-summary" role="region" aria-label="Замовлення, що потребують уваги">
               {newOrders > 0 && (
                 <div className="orders-attention-item new-orders">
                   <span className="orders-attention-dot" aria-hidden="true" />
-                  <span>
+                  <span className="orders-attention-copy">
                     <strong>{newOrders} {ukForm(newOrders, 'нове замовлення', 'нові замовлення', 'нових замовлень')}</strong>
                     <small>Ще мають початковий статус «Новий»</small>
                   </span>
+                  <JumpNav kind="new" label="Нові замовлення" hotkey="N" ids={newIds} current={jump.new}
+                           onJump={jumpTo} onOpen={openJump} openLabel="Відкрити" />
+                  {queue !== 'new' && (
+                    <button type="button" className="btn ghost small" onClick={() => setFilter('queue', 'new')}>
+                      Лише нові
+                    </button>
+                  )}
                 </div>
               )}
-              {unreadTotal > 0 && (
+              {(unreadTotal > 0 || elsewhereTotal > 0) && (
                 <div className="orders-attention-item unread-messages">
                   <span className="orders-attention-message" aria-hidden="true">💬</span>
-                  <span>
-                    <strong>{unreadTotal} {ukForm(unreadTotal, 'непрочитане повідомлення', 'непрочитані повідомлення', 'непрочитаних повідомлень')}</strong>
-                    <small>У {unreadOrders} {ukForm(unreadOrders, 'замовленні', 'замовленнях', 'замовленнях')} · відкрийте рядок із синьою міткою</small>
+                  <span className="orders-attention-copy">
+                    {unreadTotal > 0 ? (
+                      <>
+                        <strong>{unreadTotal} {ukForm(unreadTotal, 'непрочитане повідомлення', 'непрочитані повідомлення', 'непрочитаних повідомлень')}</strong>
+                        <small>
+                          У {unreadOrders} {ukForm(unreadOrders, 'замовленні', 'замовленнях', 'замовленнях')} на цій сторінці
+                          {elsewhereTotal > 0 && ` · ще ${elsewhereTotal} поза нею`}
+                        </small>
+                      </>
+                    ) : (
+                      <>
+                        <strong>{elsewhereTotal} {ukForm(elsewhereTotal, 'непрочитане повідомлення', 'непрочитані повідомлення', 'непрочитаних повідомлень')}</strong>
+                        <small>
+                          У {unreadElsewhere.length} {ukForm(unreadElsewhere.length, 'замовленні', 'замовленнях', 'замовленнях')} поза цією сторінкою чи фільтром
+                        </small>
+                      </>
+                    )}
                   </span>
+                  {unreadTotal > 0 ? (
+                    <JumpNav kind="unread" label="Непрочитані повідомлення" hotkey="M" ids={unreadIds} current={jump.unread}
+                             onJump={jumpTo} onOpen={openJump} openLabel="Відкрити чат" />
+                  ) : (
+                    <div className="orders-attention-nav">
+                      <button type="button" className="btn small orders-jump-open" onClick={() => jumpTo('unread', 1)}
+                              title="Відкрити найновіший непрочитаний чат (M)">
+                        Чат №{unreadElsewhere[0].id} <kbd aria-hidden="true">M</kbd>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -115,8 +115,9 @@
 
 .order-id-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px 6px;
   min-width: 0;
 }
 
@@ -149,12 +150,15 @@
     inset 3px 0 0 rgba(101, 168, 255, .9);
 }
 
+/* Чип живе в колонці №/дата завширшки 88px: лише іконка й число, щоб не
+   налазити на клієнта. Повний підпис — у title/aria-label і на телефоні. */
 .order-unread {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  padding: 3px 7px;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 2px 7px 2px 6px;
   border: 1px solid rgba(101, 168, 255, .3);
   border-radius: 999px;
   background: rgba(101, 168, 255, .09);
@@ -172,59 +176,53 @@
   color: var(--text);
 }
 
-.order-unread-dot {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 6px;
-  border-radius: 50%;
-  background: #65a8ff;
-  box-shadow: 0 0 0 3px rgba(101,168,255,.12);
+.order-unread-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  fill: currentColor;
 }
 
 .order-unread > strong {
-  display: inline-grid;
-  place-items: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 99px;
-  background: rgba(101,168,255,.18);
   color: #d8eaff;
-  font-size: 9px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
+.order-unread-label { display: none; }
+
+/* Панель «потребують уваги»: що чекає й кнопки переходу до кожного. */
 .orders-attention-summary {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  min-height: 52px;
+  display: grid;
   border-bottom: 1px solid var(--line-soft);
   background: rgba(255,255,255,.012);
 }
 
 .orders-attention-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
+  gap: 8px 12px;
   min-width: 0;
-  padding: 9px 16px;
+  padding: 10px 16px;
 }
 
 .orders-attention-item + .orders-attention-item {
-  border-left: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line-soft);
 }
 
-.orders-attention-item > span:last-child {
+.orders-attention-copy {
   display: grid;
   gap: 2px;
+  flex: 1 1 170px;
   min-width: 0;
 }
 
-.orders-attention-item strong { color: var(--text); font-size: 12px; }
-.orders-attention-item small { color: var(--muted); font-size: 10.5px; }
+.orders-attention-item strong { color: var(--text); font-size: 12.5px; }
+.orders-attention-item small { color: var(--muted); font-size: 11px; }
 
-.orders-attention-item.new-orders { background: rgba(242,179,71,.025); }
-.orders-attention-item.unread-messages { background: rgba(101,168,255,.025); }
+.orders-attention-item.new-orders { background: linear-gradient(90deg, rgba(242,179,71,.07), rgba(242,179,71,.015)); }
+.orders-attention-item.unread-messages { background: linear-gradient(90deg, rgba(101,168,255,.07), rgba(101,168,255,.015)); }
 
 .orders-attention-dot {
   width: 9px;
@@ -232,7 +230,7 @@
   flex: 0 0 9px;
   border-radius: 50%;
   background: var(--amber);
-  box-shadow: 0 0 0 4px rgba(242,179,71,.11);
+  box-shadow: 0 0 0 4px rgba(242,179,71,.13);
 }
 
 .orders-attention-message {
@@ -245,6 +243,77 @@
   border-radius: 8px;
   background: rgba(101,168,255,.08);
   font-size: 13px;
+}
+
+.orders-attention-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.orders-jump-step,
+.orders-jump-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  border: 1px solid var(--line);
+  background: rgba(255,255,255,.03);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.orders-jump-step { width: 30px; border-radius: 8px; font-size: 16px; line-height: 1; }
+.orders-jump-main { min-width: 92px; padding: 0 10px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+
+.new-orders .orders-jump-step:hover,
+.new-orders .orders-jump-main:hover { border-color: rgba(242,179,71,.55); background: rgba(242,179,71,.1); }
+.unread-messages .orders-jump-step:hover,
+.unread-messages .orders-jump-main:hover { border-color: rgba(101,168,255,.55); background: rgba(101,168,255,.1); }
+
+.orders-attention-nav kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--muted);
+  font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.orders-jump-open { white-space: nowrap; }
+.orders-jump-open kbd { border-color: rgba(255,255,255,.25); color: inherit; }
+
+/* Спалах рядка, до якого щойно перейшли: кольором його мітки. */
+.order-row.is-jump-target {
+  --jump-tint: 255, 255, 255;
+  outline: 2px solid rgba(var(--jump-tint), .7);
+  outline-offset: -2px;
+  animation: order-jump-flash 1.8s ease-out forwards;
+}
+.order-row.is-new-order.is-jump-target { --jump-tint: 242, 179, 71; }
+.order-row.has-unread-messages.is-jump-target { --jump-tint: 101, 168, 255; }
+
+@keyframes order-jump-flash {
+  0%, 45% { outline-color: rgba(var(--jump-tint), .7); }
+  100% { outline-color: rgba(var(--jump-tint), 0); }
+}
+
+/* На дотику клавіш немає — підказки N/M лише заважають. */
+@media (hover: none), (max-width: 760px) {
+  .orders-attention-nav kbd { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-row.is-jump-target { animation: none; }
 }
 
 .order-new-flag {
