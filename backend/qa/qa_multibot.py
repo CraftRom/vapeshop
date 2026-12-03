@@ -147,7 +147,34 @@ r.check(state.status_code == 200 and state.json()["bots"] == [], "системн
 r.check(state.json()["primary"]["botId"] == 777001 and state.json()["primary"]["username"] == "elfar1_bot",
         "основний бот описаний з BOT_TOKEN")
 r.check(c.get("/api/bots", headers=M).status_code == 403, "менеджер не керує ботами")
+import logging  # noqa: E402
+
+
+class _Rejections(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.records = []
+
+    def emit(self, record):
+        if getattr(record, "event", "") in ("bot.change.rejected", "http.validation_failed"):
+            self.records.append(record)
+
+
+rejections = _Rejections()
+logging.getLogger().addHandler(rejections)
+for name in ("api.request", "api.routers.bots"):
+    logging.getLogger(name).addHandler(rejections)
 r.check(c.post("/api/bots", json={"token": "not-a-token"}, headers=A).status_code == 422, "сміття замість токена відхилено")
+r.check(c.post("/api/bots", json={"title": "x"}, headers=A).status_code == 422, "запит без токена відхилено")
+reasons = [(getattr(rec, "event", ""), getattr(rec, "reason", "") or getattr(rec, "fields", "")) for rec in rejections.records]
+r.check(any(ev == "bot.change.rejected" and "не схоже на токен" in why for ev, why in reasons),
+        "причина відмови при додаванні бота записана в журнал", reasons)
+r.check(any(ev == "http.validation_failed" and "body.token" in why for ev, why in reasons),
+        "помилка перевірки полів записує, яке поле не пройшло", reasons)
+r.check(not any("not-a-token" in str(vars(rec)) for rec in rejections.records), "значення полів (токени) у журнал не потрапляють")
+logging.getLogger().removeHandler(rejections)
+for name in ("api.request", "api.routers.bots"):
+    logging.getLogger(name).removeHandler(rejections)
 r.check(c.post("/api/bots", json={"token": STRANGER_TOKEN}, headers=A).status_code == 422, "токен, який Telegram не прийняв, відхилено")
 r.check(c.post("/api/bots", json={"token": TOKEN + "A" * 30}, headers=A).status_code in (409, 422),
         "основний бот не додається вдруге")
@@ -229,6 +256,34 @@ boot_resp = c.get("/api/shop/bootstrap", headers=H2)
 r.check(boot_resp.status_code == 200, "Mini App із додаткового бота автентифікується", boot_resp.text[:200])
 r.check(c.get("/api/shop/bootstrap", headers=signed(9102, STRANGER_TOKEN)).status_code == 401, "чужий бот не проходить")
 r.check(c.get("/api/shop/bootstrap", headers=init_data(9103)).status_code == 200, "основний бот працює як раніше")
+import logging  # noqa: E402
+from shop.client_logging import get_logger as storefront_logger  # noqa: E402
+
+
+class _Grab(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.records = []
+
+    def emit(self, record):
+        self.records.append(record)
+
+
+grab = _Grab()
+storefront_logger().addHandler(grab)
+launch = {"event": "storefront.launch", "level": "info", "message": "Вітрина запущена"}
+c.post("/api/shop/client-log", json=launch, headers=H2)
+c.post("/api/shop/client-log", json=launch, headers=init_data(9103))
+c.post("/api/shop/client-log", json=launch)
+c.post("/api/shop/client-log", json=launch, headers={"X-Telegram-Init-Data": "query_id=x&hash=bad"})
+storefront_logger().removeHandler(grab)
+seen = [getattr(rec, "bot", None) for rec in grab.records]
+r.check(len(seen) == 4 and seen[0] == "@elfar_two_bot" and getattr(grab.records[0], "botId", None) == 888002,
+        "запуск Mini App у журналі показує бота, з якого її відкрито", seen)
+r.check(getattr(grab.records[1], "botPrimary", None) is True, "запуск з основного бота позначено як основний", seen)
+r.check(seen[2] is None and seen[3] is None, "без підпису чи з поганим підписом запис усе одно приймається, без бота", seen)
+r.check(not any("hash=" in str(vars(rec)) for rec in grab.records), "initData у журнал вітрини не потрапляє")
+
 own_config = c.get("/api/shop/config", headers=H2).json()
 main_config = c.get("/api/shop/config", headers=init_data(9103)).json()
 r.check(own_config["shop_name"] == "Другий магазин", "Mini App додаткового бота підписаний його назвою", own_config.get("shop_name"))
