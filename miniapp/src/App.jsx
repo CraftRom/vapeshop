@@ -141,6 +141,12 @@ export default function App() {
   const viewRef = useRef('catalog')
   viewRef.current = checkingOut ? 'checkout' : tab
 
+  // Назва вікна — назва магазину того бота, з якого відкрито Mini App.
+  const shopName = config?.shop_name
+  useEffect(() => {
+    if (shopName) document.title = shopName
+  }, [shopName])
+
   useEffect(() => {
     ready()
     applyTheme()

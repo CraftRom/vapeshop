@@ -72,10 +72,12 @@ async def shop_name() -> str:
     """Назва магазину з налаштувань, із відкотом на .env при збої бази."""
     try:
         async with open_repo() as repo:
-            return (await get_shop_settings(repo)).shop_name
+            name = (await get_shop_settings(repo)).shop_name
     except Exception:
         log.warning("Не вдалося прочитати налаштування для привітання", exc_info=True)
-        return settings.shop_name
+        name = settings.shop_name
+    from shop import bots
+    return bots.shop_name(name)
 
 
 async def send_greeting(target) -> None:

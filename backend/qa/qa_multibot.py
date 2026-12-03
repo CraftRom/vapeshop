@@ -203,6 +203,14 @@ token = bots.active.set(profile)
 try:
     r.check(app_link("chat_5") == "https://t.me/elfar_two_bot?startapp=chat_5", "кнопка чату веде в Mini App свого бота", app_link("chat_5"))
     r.check(chat_link("ref") == "https://t.me/elfar_two_bot?start=ref" and bot_name() == "elfar_two_bot", "посилання на чат — теж свого бота")
+    r.check(bots.shop_name("ELFAR") == "Другий магазин", "додатковий бот має власну назву магазину", bots.shop_name("ELFAR"))
+finally:
+    bots.active.reset(token)
+r.check(bots.shop_name("ELFAR") == "ELFAR", "основний бот і панель — назва з налаштувань")
+untitled = bots.BotProfile(bot_id=5, token="", username="x_bot", title=" ")
+token = bots.active.set(untitled)
+try:
+    r.check(bots.shop_name("ELFAR") == "ELFAR", "без назви бота — назва з налаштувань")
 finally:
     bots.active.reset(token)
 r.check(app_link("chat_5") == "https://t.me/elfarshop_bot/elfar?startapp=chat_5", "основний контекст не змінився")
@@ -221,6 +229,10 @@ boot_resp = c.get("/api/shop/bootstrap", headers=H2)
 r.check(boot_resp.status_code == 200, "Mini App із додаткового бота автентифікується", boot_resp.text[:200])
 r.check(c.get("/api/shop/bootstrap", headers=signed(9102, STRANGER_TOKEN)).status_code == 401, "чужий бот не проходить")
 r.check(c.get("/api/shop/bootstrap", headers=init_data(9103)).status_code == 200, "основний бот працює як раніше")
+own_config = c.get("/api/shop/config", headers=H2).json()
+main_config = c.get("/api/shop/config", headers=init_data(9103)).json()
+r.check(own_config["shop_name"] == "Другий магазин", "Mini App додаткового бота підписаний його назвою", own_config.get("shop_name"))
+r.check(main_config["shop_name"] != "Другий магазин", "Mini App основного бота — назва магазину", main_config.get("shop_name"))
 client = run(with_repo(lambda repo: repo.get_user_by_tg(9101)))
 r.check(client.bot_id == 888002, "клієнт записаний на бота, з якого відкрив магазин", client.bot_id)
 r.check(run(with_repo(lambda repo: repo.get_user_by_tg(9103))).bot_id is None, "клієнт основного лишається з NULL")
@@ -336,6 +348,40 @@ first, again, profile_seen, stored = run(middleware_flow())
 r.check(first == "handled" and again is None, "повторний update_id того ж бота не обробляється вдруге")
 r.check(profile_seen is not None and profile_seen.bot_id == 888002, "обробник бачить бота апдейта в контексті")
 r.check(stored.bot_id == 888002, "людина, що написала додатковому боту, записана на нього")
+
+print("\n[бот] привітання й кнопка магазину під бота")
+from bot.handlers import start as start_handlers  # noqa: E402
+from bot import texts as bot_texts  # noqa: E402
+
+
+class _Msg:
+    def __init__(self):
+        self.answers = []
+
+    async def answer(self, text, **kwargs):
+        self.answers.append(text)
+
+
+async def greet():
+    class _State:
+        async def clear(self):
+            return None
+    token = bots.active.set(profile)
+    try:
+        async with Session() as session:
+            repo = SqlRepository(session)
+            person = await repo.get_user_by_tg(9101)
+            person.age_confirmed = True
+            started, again = _Msg(), _Msg()
+            await start_handlers.cmd_start(started, None, repo, person, _State())
+            await start_handlers.cmd_shop(again, repo, person)
+    finally:
+        bots.active.reset(token)
+    return started.answers, again.answers
+
+started, again = run(greet())
+r.check(started and "Ласкаво просимо до Другий магазин" in started[0], "/start у додатковому боті вітає його назвою", started[:1])
+r.check(again == [bot_texts.OPEN_SHOP_HINT], "кнопка «Відкрити магазин» не повторює привітання, лише дає вхід", again)
 
 print("\n[вебхук] апдейти всіх ботів однією адресою")
 import api.routers.telegram as tg  # noqa: E402
