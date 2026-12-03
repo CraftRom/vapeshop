@@ -62,7 +62,8 @@ function AddBot({ onDone, onClose }) {
           <input className="input" value={token} onChange={(e) => setToken(e.target.value)}
                  autoComplete="off" spellCheck={false} required placeholder="123456789:AA…" />
         </Field>
-        <Field label="Назва в панелі" hint="Необовʼязково. Без неї — імʼя бота з Telegram.">
+        <Field label="Назва магазину в цьому боті"
+               hint="Так бот вітає клієнтів і так підписаний його Mini App. Порожньо — імʼя бота з Telegram.">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} />
         </Field>
         <Field label="Коротка назва Mini App"
@@ -104,7 +105,8 @@ function EditBot({ item, onDone, onClose }) {
   return (
     <Modal title={`@${item.username}`} onClose={onClose}>
       <form onSubmit={submit} className="bots-form">
-        <Field label="Назва в панелі">
+        <Field label="Назва магазину в цьому боті"
+               hint="Так бот вітає клієнтів і так підписаний його Mini App. Порожньо — назва з налаштувань магазину.">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} />
         </Field>
         <Field label="Коротка назва Mini App" hint="Порожньо — головний Mini App бота.">

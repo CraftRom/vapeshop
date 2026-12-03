@@ -369,6 +369,19 @@ def current_profile() -> BotProfile | None:
     return active.get()
 
 
+def shop_name(default: str) -> str:
+    """Назва магазину для клієнта поточного бота.
+
+    Додатковий бот має власну назву («Назва магазину» в панелі, за
+    замовчуванням — імʼя бота в Telegram): так він вітається й так
+    підписаний відкритий з нього Mini App. Основний бот і панель —
+    назва з налаштувань магазину.
+    """
+    profile = active.get()
+    title = (profile.title or "").strip() if profile is not None and not profile.primary else ""
+    return title or default
+
+
 # ------------------------------------------------------------------- Mini App
 
 

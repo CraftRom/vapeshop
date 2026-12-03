@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, Message
 
 from bot import keyboards as kb
 from bot import texts
+from shop import bots
 from shop.services.shop_settings import get_shop_settings
 from shop.entities import User
 from shop.repo.base import Repository
@@ -55,7 +56,7 @@ async def cmd_start(
 
     shop = await get_shop_settings(repo)
     await message.answer(
-        texts.WELCOME.format(shop=escape(shop.shop_name)), reply_markup=kb.main_menu()
+        texts.WELCOME.format(shop=escape(bots.shop_name(shop.shop_name))), reply_markup=kb.main_menu()
     )
     await _offer_shop(message)
 
@@ -69,7 +70,7 @@ async def age_yes(callback: CallbackQuery, repo: Repository, user: User) -> None
         f"Продаж — від {shop.min_age} років."
     )
     await callback.message.answer(
-        texts.WELCOME.format(shop=escape(shop.shop_name)), reply_markup=kb.main_menu()
+        texts.WELCOME.format(shop=escape(bots.shop_name(shop.shop_name))), reply_markup=kb.main_menu()
     )
     await _offer_shop(callback.message)
     await callback.answer()
@@ -95,9 +96,8 @@ async def cmd_shop(message: Message, repo: Repository, user: User) -> None:
     if not user.age_confirmed:
         await message.answer(texts.age_gate(shop.min_age), reply_markup=kb.age_gate())
         return
-    await message.answer(
-        texts.WELCOME.format(shop=escape(shop.shop_name)), reply_markup=kb.main_menu()
-    )
+    # Привітання вже було на /start. Повторювати його на кожне натискання
+    # нижньої кнопки — засмічувати чат: досить кнопки входу в магазин.
     await _offer_shop(message)
 
 

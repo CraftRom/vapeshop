@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from api.schemas import CategoryOut, SubcategoryOut, ProductOut
+from shop import bots
 from shop.links import app_link
 from api.webapp_auth import InitDataError, parse_any_init_data, parse_init_data, require_webapp_user
 from shop.entities import OrderStatus, User
@@ -329,7 +330,7 @@ class CheckoutOut(BaseModel):
 
 def _config(shop, user) -> ShopConfigOut:
     return ShopConfigOut(
-        shop_name=shop.shop_name, currency=shop.currency, min_age=shop.min_age,
+        shop_name=bots.shop_name(shop.shop_name), currency=shop.currency, min_age=shop.min_age,
         age_confirmed=user.age_confirmed,
         referral_enabled=shop.referral_enabled,
         referral_percent=shop.referral_percent,
