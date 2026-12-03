@@ -21,6 +21,19 @@ const CREATABLE_ROLES = [
     hint: 'Додатково змінює платіжні реквізити й керує обліковими записами' },
 ]
 
+// Що відкриває кожна роль — для попередження про зміну ролі. Права
+// перевіряє сервер; тут лише пояснення. Раніше roleChange викликався, але не
+// був оголошений: зміна ролі у формі валила сторінку «Команда».
+const ROLE_ACCESS = {
+  admin: ['Замовлення, клієнти й чати', 'Налаштування магазину й модулі', 'Облікові записи менеджерів', 'Інфраструктура, журнали й резервні копії'],
+  shop_admin: ['Замовлення, клієнти й чати', 'Налаштування магазину, доставки й реквізити', 'Облікові записи менеджерів'],
+  operator: ['Замовлення, клієнти й чати'],
+}
+export function roleChange(from, to) {
+  const before = ROLE_ACCESS[from] || [], after = ROLE_ACCESS[to] || []
+  return { lost: before.filter((item) => !after.includes(item)), gained: after.filter((item) => !before.includes(item)) }
+}
+
 const MIN_PASSWORD_LENGTH = 12
 const MAX_PASSWORD_LENGTH = 128
 const characterCount = (value) => [...value].length

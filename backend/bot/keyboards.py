@@ -23,32 +23,6 @@ def to_private_chat() -> InlineKeyboardMarkup:
     )
 
 
-def faq_reply(with_shop: bool = True) -> InlineKeyboardMarkup:
-    """Кнопки під автоматичною відповіддю.
-
-    Магазин відкриваємо через Named Mini App, а не прямий ``/app/`` URL:
-    Telegram сам створює коректний launch context з initData.
-    """
-    rows = []
-    if with_shop:
-        rows.append([InlineKeyboardButton(text="🛍 Відкрити магазин", url=app_link())])
-    rows.append([InlineKeyboardButton(text="💬 Питання менеджеру", callback_data="faq:human")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def faq_support_reply(with_shop: bool = True) -> InlineKeyboardMarkup | None:
-    """Кнопки під FAQ-відповіддю всередині активної підтримки.
-
-    Кнопка «Питання менеджеру» тут зайва: клієнт уже знаходиться в /ask і
-    початкове повідомлення вже бачить команда в панелі.
-    """
-    if not with_shop:
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🛍 Відкрити магазин", url=app_link())]
-    ])
-
-
 def open_shop() -> InlineKeyboardMarkup:
     """Надійний вхід у магазин через Named Mini App Telegram."""
     return InlineKeyboardMarkup(inline_keyboard=[

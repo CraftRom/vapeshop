@@ -334,23 +334,17 @@ const Conversation = memo(function Conversation({ threadId, onBack, onStatus, on
         {!loading && messages.length === 0 ? (
           <div className="support-no-messages faint">Повідомлень ще немає.</div>
         ) : messages.map((message) => {
-          const automatic = message.direction === 'out' && message.is_automatic
           return (
             <div
               key={message.id}
               data-message-id={message.id}
               data-direction={message.direction}
-              className={`support-bubble ${message.direction === 'out' ? 'mine' : ''} ${automatic ? 'automatic' : ''}`}
+              className={`support-bubble ${message.direction === 'out' ? 'mine' : ''}`}
             >
               <div className="bubble-head faint support-message-head">
                 <span className="support-message-author">
-                  {automatic ? 'Бот' : (message.direction === 'out' ? message.author || 'Менеджер' : message.author || 'Клієнт')}
+                  {message.direction === 'out' ? message.author || 'Менеджер' : message.author || 'Клієнт'}
                 </span>
-                {automatic && (
-                  <span className="support-auto-badge" title="Відповідь сформована автоматично системою FAQ">
-                    Автовідповідь
-                  </span>
-                )}
                 <span className="support-message-time">
                   {message.created_at ? dateTime(message.created_at) : ''}
                 </span>

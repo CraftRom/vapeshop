@@ -79,9 +79,10 @@ r.check(long_in.status_code==201 and len(fake.sent)>=before+2,'long customer not
 async def automatic():
  async with Session() as session:
   repo=SqlRepository(session);user=await repo.get_user(uid)
-  await support_chat.save_automatic_reply(repo,user,tid,'<b>FAQ</b> &amp; info')
+  # Старі автовідповіді в історії збережені з Telegram-HTML.
+  await repo.add_support_message_if_open({'thread_id':tid,'user_id':user.id,'direction':'out','author':'Бот','text':'<b>FAQ</b> &amp; info','tg_message_id':None,'is_read':True,'is_automatic':True})
 asyncio.run(automatic())
-r.check(c.get(url+'/messages',headers=H).json()['items'][-1]['text']=='FAQ & info','automatic Telegram HTML becomes safe plain client text')
+r.check(c.get(url+'/messages',headers=H).json()['items'][-1]['text']=='FAQ & info','legacy bot Telegram HTML becomes safe plain client text')
 r.check(c.post(url+'/messages',headers=H,json={**payload,'user_id':999}).status_code==422,'extra identity fields rejected')
 r.check(c.get(base+'/9999999999999999999999',headers=H).status_code==422,'oversized path ID rejected before SQL')
 closed=c.post(url+'/close',headers=H)
