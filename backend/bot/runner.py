@@ -21,6 +21,7 @@ import time
 from contextlib import suppress
 from datetime import datetime, timezone
 
+from aiogram.exceptions import TelegramNotFound, TelegramUnauthorizedError
 from aiogram.types import BotCommand
 from aiogram.utils.backoff import BackoffConfig
 
@@ -33,9 +34,20 @@ from shop.telegram_menu import storefront_url, sync_menu
 log = logging.getLogger("bot")
 
 RELOAD_SECONDS = 30
-# Бот, який не пройшов перевірку, пробуємо знову не частіше ніж раз на 5 хвилин:
-# мережевий збій мине сам, а відкликаний токен не варто смикати щоразу.
+# Відкликаний чи невірний токен сам не виправиться: пробуємо раз на 5 хвилин
+# (або одразу, щойно токен змінять у панелі).
 FAILED_RETRY_SECONDS = 300
+# Мережевий збій чи 5xx Telegram мине за секунди. 2026-12-03 о 20:04 такий
+# збій збігся зі стартом процесу, і додатковий бот мовчав повні 5 хвилин.
+# Тепер — 15 с, далі вдвічі довше після кожної невдачі, до тих самих 5 хвилин.
+NETWORK_RETRY_SECONDS = 15
+
+
+def retry_delay(exc: BaseException, attempt: int) -> float:
+    """Через скільки секунд знову пробувати підключити бота."""
+    if isinstance(exc, (TelegramUnauthorizedError, TelegramNotFound)):
+        return FAILED_RETRY_SECONDS
+    return min(NETWORK_RETRY_SECONDS * 2 ** max(attempt - 1, 0), FAILED_RETRY_SECONDS)
 # Скільки апдейтів обробляються одночасно на весь процес. Без межі сплеск
 # (розсилка з кнопкою, на яку натиснули тисячі людей) відкрив би тисячі
 # з'єднань до бази; з межею зайві чекають у черзі aiogram.
@@ -121,7 +133,8 @@ class Supervisor:
         self.stopping = asyncio.Event()
         # token → юзернейм для вже підготовлених ботів; невдалі — token → помилка.
         self._ready: dict[str, str] = {}
-        self._failed: dict[str, float] = {}
+        # token → (коли пробувати знову за time.monotonic(), скільки невдач поспіль).
+        self._failed: dict[str, tuple[float, int]] = {}
         self.restarts = 0
 
     def stop(self) -> None:
@@ -143,9 +156,16 @@ class Supervisor:
                 username = await prepare(bot, public_url)
             except Exception as exc:
                 message = f"{type(exc).__name__}: {exc}"
-                self._failed[profile.token] = time.monotonic()
-                log.error("Додатковий бот @%s не запущено: %s", profile.name or profile.bot_id, message,
-                          extra={"event": "bot.extra.failed", "botId": profile.bot_id})
+                attempt = self._failed.get(profile.token, (0.0, 0))[1] + 1
+                delay = retry_delay(exc, attempt)
+                self._failed[profile.token] = (time.monotonic() + delay, attempt)
+                # Мережа мине сама — це попередження. Відкликаний токен або збій, що
+                # не минає хвилинами (пауза дійшла до максимуму), — помилка для людини.
+                level = logging.ERROR if delay >= FAILED_RETRY_SECONDS else logging.WARNING
+                log.log(level, "Додатковий бот @%s не запущено: %s. Наступна спроба через %d с",
+                        profile.name or profile.bot_id, message, delay,
+                        extra={"event": "bot.extra.failed", "botId": profile.bot_id,
+                               "attempt": attempt, "retryInSeconds": int(delay)})
                 await _record(profile, error=message)
                 continue
             self._failed.pop(profile.token, None)
@@ -166,8 +186,15 @@ class Supervisor:
         return tuple(sorted(tokens))
 
     def _waiting(self, token: str) -> bool:
-        failed_at = self._failed.get(token)
-        return failed_at is not None and time.monotonic() - failed_at < FAILED_RETRY_SECONDS
+        failed = self._failed.get(token)
+        return failed is not None and time.monotonic() < failed[0]
+
+    def _tick(self) -> float:
+        """Як довго чекати до наступної перевірки: до найближчого повтору, але не довше за reload."""
+        if not self._failed:
+            return self.reload_seconds
+        soonest = min(retry_at for retry_at, _ in self._failed.values()) - time.monotonic()
+        return max(min(0.5, self.reload_seconds), min(self.reload_seconds, soonest + 0.1))
 
     def _forget_stale(self) -> None:
         """Токени, яких більше немає в реєстрі, забуваємо разом із помилками."""
@@ -206,7 +233,7 @@ class Supervisor:
         stopping = asyncio.create_task(self.stopping.wait())
         try:
             while True:
-                done, _ = await asyncio.wait({polling, stopping}, timeout=self.reload_seconds,
+                done, _ = await asyncio.wait({polling, stopping}, timeout=self._tick(),
                                              return_when=asyncio.FIRST_COMPLETED)
                 if polling in done:
                     polling.result()  # помилка polling — нагору, як і раніше

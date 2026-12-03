@@ -35,11 +35,14 @@ c = TestClient(app)
 EXTRA_TOKEN = "888002:" + "E" * 35
 OTHER_TOKEN = "888003:" + "O" * 35
 BROKEN_TOKEN = "888004:" + "B" * 35
+FLAKY_TOKEN = "888005:" + "F" * 35
+FLAKY_FAILURES = {"left": 1}
 STRANGER_TOKEN = "999009:" + "S" * 35
 KNOWN = {
     EXTRA_TOKEN: {"id": 888002, "username": "elfar_two_bot", "first_name": "ELFar Два", "is_bot": True},
     OTHER_TOKEN: {"id": 888003, "username": "elfar_three_bot", "first_name": "ELFar Три", "is_bot": True},
     BROKEN_TOKEN: {"id": 888004, "username": "elfar_broken_bot", "first_name": "Зламаний", "is_bot": True},
+    FLAKY_TOKEN: {"id": 888005, "username": "elfar_flaky_bot", "first_name": "Мережа", "is_bot": True},
     TOKEN: {"id": 777001, "username": "elfar1_bot", "first_name": "ELFar", "is_bot": True},
 }
 
@@ -85,7 +88,15 @@ class Tg:
 
     async def get_me(self):
         if self.token == BROKEN_TOKEN:
-            raise RuntimeError("Unauthorized")
+            from aiogram.exceptions import TelegramUnauthorizedError
+            from aiogram.methods import GetMe
+            raise TelegramUnauthorizedError(method=GetMe(), message="Unauthorized")
+        if self.token == FLAKY_TOKEN and FLAKY_FAILURES["left"] > 0:
+            # Як 2026-12-03 о 20:04: Telegram на мить недоступний саме на старті.
+            FLAKY_FAILURES["left"] -= 1
+            from aiogram.exceptions import TelegramNetworkError
+            from aiogram.methods import GetMe
+            raise TelegramNetworkError(method=GetMe(), message="Cannot connect to host api.telegram.org:443")
         me = KNOWN[self.token]
         return SimpleNamespace(id=me["id"], username=me["username"], first_name=me["first_name"], is_bot=True)
 
@@ -482,6 +493,7 @@ r.check(row["orders"] == 1 and row["users"] >= 2 and float(row["revenue"]) > 0, 
 r.check(state["primary"]["orders"] == 0, "основний бот не отримав чужого замовлення")
 
 print("\n[polling] один процес, усі боти паралельно, перезапуск на зміни")
+from bot import runner as bot_runner  # noqa: E402
 from bot.runner import Supervisor  # noqa: E402
 
 
@@ -521,13 +533,33 @@ async def supervise():
             break
         await asyncio.sleep(0.02)
     second = [b.token for b in dp.runs[-1][0]] if len(dp.runs) >= 2 else []
+    # Мережевий збій на старті: бот повертається за секунди, а не за 5 хвилин.
+    bot_runner.NETWORK_RETRY_SECONDS = 0.2
+    await with_repo(lambda repo: repo.add_telegram_bot({
+        "bot_id": 888005, "token": FLAKY_TOKEN, "username": "elfar_flaky_bot", "enabled": True}))
+    for _ in range(300):
+        if any(FLAKY_TOKEN in [b.token for b in run_[0]] for run_ in dp.runs):
+            break
+        await asyncio.sleep(0.02)
+    flaky_back = any(FLAKY_TOKEN in [b.token for b in run_[0]] for run_ in dp.runs)
+    broken_waits = sup._waiting(BROKEN_TOKEN)
     sup.stop()
     await asyncio.wait_for(task, 5)
     broken = await with_repo(lambda repo: repo.get_telegram_bot(added["id"]))
     three = bots.bot_for(bots.profile_for_id(888003))
-    return first, second, options, broken, sup.restarts, three
+    return first, second, options, broken, sup.restarts, three, flaky_back, broken_waits
 
-first, second, options, broken, restarts, three = run(supervise())
+first, second, options, broken, restarts, three, flaky_back, broken_waits = run(supervise())
+r.check(flaky_back and FLAKY_FAILURES["left"] == 0, "бот, якому на старті завадив мережевий збій, підключається за секунди")
+r.check(broken_waits, "бот із відкликаним токеном чекає довшої паузи, ніж мережевий збій")
+from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError  # noqa: E402
+from aiogram.methods import GetMe  # noqa: E402
+bot_runner.NETWORK_RETRY_SECONDS = 15
+net = TelegramNetworkError(method=GetMe(), message="x")
+r.check([bot_runner.retry_delay(net, n) for n in (1, 2, 3, 6, 9)] == [15, 30, 60, 300, 300],
+        "мережа: 15 с, далі вдвічі довше, не більше 5 хвилин")
+r.check(bot_runner.retry_delay(TelegramUnauthorizedError(method=GetMe(), message="x"), 1) == 300,
+        "відкликаний токен: одразу 5 хвилин")
 r.check(first[0] == TOKEN and EXTRA_TOKEN in first, "основний і додатковий бот опитуються разом", first)
 r.check(BROKEN_TOKEN not in first and "Unauthorized" in broken["last_error"], "бот із відкликаним токеном пропущено, причина видна в панелі")
 r.check(options.get("handle_signals") is False and options.get("tasks_concurrency_limit") and options.get("close_bot_session") is False,
