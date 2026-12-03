@@ -14,6 +14,18 @@ from shop.services.status_messages import is_permanent_delivery_error
 
 log = logging.getLogger("telegram")
 BASE = f"https://api.telegram.org/bot{settings.bot_token}"
+
+
+def _base(token: str | None = None) -> str:
+    """Адреса Bot API для конкретного бота. Без токена — основний."""
+    return f"https://api.telegram.org/bot{token or settings.bot_token}"
+
+
+def _redact(text: str, token: str | None = None) -> str:
+    for secret in {token or "", settings.bot_token or ""}:
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    return text
 _TIMEOUT = httpx.Timeout(15.0)
 _MAX_ATTEMPTS = 3
 
@@ -38,12 +50,12 @@ def _retry_after(data: object, attempt: int) -> float:
     return retry_after_seconds(value, default=min(.6 * attempt, 2.0))
 
 
-async def _call(method: str, payload: dict) -> tuple[bool, str | None]:
+async def _call(method: str, payload: dict, token: str | None = None) -> tuple[bool, str | None]:
     """Retry rejected floods and pre-connect failures, never an ambiguous write."""
     async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False) as client:
         for attempt in range(1, _MAX_ATTEMPTS + 1):
             try:
-                response = await client.post(f'{BASE}/{method}', json=payload)
+                response = await client.post(f'{_base(token)}/{method}', json=payload)
             except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
                 if attempt == _MAX_ATTEMPTS:
                     return False, "З'єднання з Telegram не встановлено"
@@ -59,9 +71,7 @@ async def _call(method: str, payload: dict) -> tuple[bool, str | None]:
                 return False, 'Telegram повернув некоректну відповідь; доставку не підтверджено'
             if data.get('ok') is True:
                 return True, None
-            error = str(data.get('description') or f'HTTP {response.status_code}')[:500]
-            if settings.bot_token:
-                error = error.replace(settings.bot_token, '[redacted]')
+            error = _redact(str(data.get('description') or f'HTTP {response.status_code}')[:500], token)
             try:
                 code = int(data.get('error_code') or response.status_code)
             except (ValueError, TypeError):
@@ -77,14 +87,17 @@ async def _call(method: str, payload: dict) -> tuple[bool, str | None]:
     return False, 'Telegram не підтвердив доставку'
 
 
-async def notify_user(tg_id: int, text: str) -> bool:
-    return (await notify_user_detailed(tg_id, text)).delivered
+async def notify_user(tg_id: int, text: str, *, token: str | None = None) -> bool:
+    return (await notify_user_detailed(tg_id, text, token=token)).delivered
 
 
-async def notify_user_detailed(tg_id: int, text: str) -> DeliveryResult:
-    """Надсилає повідомлення й не втрачає причину невдачі."""
+async def notify_user_detailed(tg_id: int, text: str, *, token: str | None = None) -> DeliveryResult:
+    """Надсилає повідомлення й не втрачає причину невдачі.
+
+    ``token`` — бот клієнта (shop.bots.token_for_user); без нього основний.
+    """
     ok, error = await _call(
-        "sendMessage", {"chat_id": tg_id, "text": text, "parse_mode": "HTML"}
+        "sendMessage", {"chat_id": tg_id, "text": text, "parse_mode": "HTML"}, token
     )
     return DeliveryResult(
         delivered=ok,
@@ -99,24 +112,35 @@ async def send_broadcast_message(
     photo_url: str | None = None,
     button_text: str | None = None,
     button_url: str | None = None,
+    *,
+    token: str | None = None,
 ) -> tuple[bool, str | None]:
     from shop.services.broadcast_content import local_media_name
     if photo_url and local_media_name(photo_url):
-        result = await send_broadcast_once(tg_id, text, photo_url, button_text, button_url)
+        result = await send_broadcast_once(tg_id, text, photo_url, button_text, button_url, token=token)
         return result.status == 'sent', result.error
     payload: dict = {"chat_id": tg_id, "parse_mode": "HTML"}
 
     if button_text and button_url:
         payload["reply_markup"] = {
-            "inline_keyboard": [[{"text": button_text, "url": canonical_button_url(button_url)}]]
+            "inline_keyboard": [[{"text": button_text, "url": _button_url(button_url, token)}]]
         }
 
     if photo_url:
         payload |= {"photo": photo_url, "caption": text}
-        return await _call("sendPhoto", payload)
+        return await _call("sendPhoto", payload, token)
 
     payload["text"] = text
-    return await _call("sendMessage", payload)
+    return await _call("sendMessage", payload, token)
+
+
+def _button_url(url: str, token: str | None) -> str:
+    """Кнопка розсилки веде в Mini App того бота, яким вона надсилається."""
+    url = canonical_button_url(url)
+    if not token or token == settings.bot_token:
+        return url
+    from shop import bots
+    return bots.localize_url(url, bots.token_bot_id(token))
 
 
 @dataclass(frozen=True)
@@ -129,7 +153,8 @@ class BroadcastDeliveryResult:
 async def send_broadcast_once(tg_id: int, text: str, photo_url: str | None = None,
                               button_text: str | None = None,
                               button_url: str | None = None, *, text_format: str = 'html',
-                              client: httpx.AsyncClient | None = None) -> BroadcastDeliveryResult:
+                              client: httpx.AsyncClient | None = None,
+                              token: str | None = None) -> BroadcastDeliveryResult:
     """One durable queue attempt; never repeat an ambiguous network outcome.
 
     The recipient journal owns retries and the shared client reuses connections.
@@ -147,7 +172,7 @@ async def send_broadcast_once(tg_id: int, text: str, photo_url: str | None = Non
         payload['parse_mode'] = 'HTML'
     if button_text and button_url:
         payload["reply_markup"] = {"inline_keyboard": [[{
-            "text": button_text, "url": canonical_button_url(button_url)}]]}
+            "text": button_text, "url": _button_url(button_url, token)}]]}
     method = "sendPhoto" if photo_url else "sendMessage"
     payload.update({"photo": photo_url, "caption": text} if photo_url else {"text": text})
     try:
@@ -156,9 +181,9 @@ async def send_broadcast_once(tg_id: int, text: str, photo_url: str | None = Non
                 payload.pop('photo', None)
                 fields = {key: json.dumps(value, ensure_ascii=False) if isinstance(value, dict) else str(value)
                           for key, value in payload.items()}
-                return await connection.post(f"{BASE}/{method}", data=fields,
+                return await connection.post(f"{_base(token)}/{method}", data=fields,
                     files={'photo': ('broadcast.jpg', photo, 'image/jpeg')})
-            return await connection.post(f"{BASE}/{method}", json=payload)
+            return await connection.post(f"{_base(token)}/{method}", json=payload)
         if client is not None:
             response = await post(client)
         else:
@@ -172,9 +197,7 @@ async def send_broadcast_once(tg_id: int, text: str, photo_url: str | None = Non
             return BroadcastDeliveryResult("unknown", "Некоректна відповідь Telegram")
         if data.get("ok") is True:
             return BroadcastDeliveryResult("sent")
-        error = str(data.get("description") or f"HTTP {response.status_code}")[:500]
-        if settings.bot_token:
-            error = error.replace(settings.bot_token, '[redacted]')
+        error = _redact(str(data.get("description") or f"HTTP {response.status_code}")[:500], token)
         try:
             code = int(data.get("error_code") or response.status_code)
         except (TypeError, ValueError):

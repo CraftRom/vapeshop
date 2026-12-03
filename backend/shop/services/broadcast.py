@@ -49,6 +49,10 @@ async def send_chunk(repo: Repository, broadcast: Broadcast, size: int) -> tuple
     semaphore = asyncio.Semaphore(CONCURRENCY)
     client = None
 
+    from shop import bots
+    await bots.refresh()
+    bot_of: dict[int, int] = {}
+
     async def deliver(user_id, tg_id):
         async with semaphore:
             if lost.is_set():
@@ -65,7 +69,9 @@ async def send_chunk(repo: Repository, broadcast: Broadcast, size: int) -> tuple
                 return
             result = await send_broadcast_once(tg_id, current.text, current.photo_url,
                                                 current.button_text, current.button_url,
-                                                text_format=current.text_format, client=client)
+                                                text_format=current.text_format, client=client,
+                                                # Людині пишемо тим ботом, з яким у неї чат.
+                                                token=bots.token_for_bot_id(bot_of.get(user_id)))
             status = result.status
             next_at = None
             if status == "retry":
@@ -89,6 +95,8 @@ async def send_chunk(repo: Repository, broadcast: Broadcast, size: int) -> tuple
         rate = min(max(int(shop.broadcast_rate_per_second or RATE_PER_SECOND), 1), MAX_RATE_PER_SECOND)
         size = max(1, min(int(size), 1000))
         recipients = await repo.segment_recipients(current.segment or {}, current.cursor_id, size)
+        if bots.extras():
+            bot_of.update(await repo.user_bot_ids([uid for uid, _ in recipients]))
         # End the read transaction before other sessions start short write transactions.
         # Repository reads do not commit; a no-op heartbeat commits and fences ownership.
         if not await repo.heartbeat_broadcast(current.id, owner, LEASE_SECONDS):

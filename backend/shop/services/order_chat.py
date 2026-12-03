@@ -17,6 +17,7 @@ from html import escape
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from shop import bots
 from shop.links import app_link
 from shop.entities import STATUS_LABELS, Order, OrderStatus
 from shop.repo.base import Repository
@@ -103,6 +104,7 @@ async def announce_accepted(
         "відповідь надійде в цей чат."
     )
     try:
+        bot = await bots.for_user(bot, user)
         sent = await bot.send_message(user.tg_id, text, reply_markup=chat_keyboard(order.id))
     except Exception as exc:
         await _remember_delivery(repo, user, False, exc)
@@ -146,6 +148,7 @@ async def send_to_client(
     try:
         # У Mini App видно всю історію саме цього замовлення; Named Mini App
         # не залежить від PUBLIC_URL, тому запасний ForceReply більше не потрібен.
+        bot = await bots.for_user(bot, user)
         markup = chat_keyboard(order.id)
         sent = await bot.send_message(
             user.tg_id,
@@ -194,6 +197,7 @@ async def send_tracking(bot, repo: Repository, order: Order, tracking: str) -> b
         "Натисніть на номер, щоб скопіювати."
     )
     try:
+        bot = await bots.for_user(bot, user)
         sent = await bot.send_message(user.tg_id, text, reply_markup=chat_keyboard(order.id))
     except Exception as exc:
         await _remember_delivery(repo, user, False, exc)
@@ -238,6 +242,7 @@ async def send_tracking_update(bot, repo: Repository, order: Order, tracking: st
         )
         return False
     try:
+        bot = await bots.for_user(bot, user)
         sent = await bot.send_message(
             user.tg_id,
             f"📦 <b>Замовлення №{order.id}: накладну оновлено</b>\n\n"
@@ -449,7 +454,9 @@ async def save_incoming(
     try:
         from shop.services.notifications import topic_kwargs
 
-        await bot.send_message(
+        # Адмінський чат знає лише основного бота, хоч би звідки писав клієнт.
+        staff_bot = await bots.staff(bot)
+        await staff_bot.send_message(
             shop.admin_chat_id,
             f"💬 <b>Питання по замовленню №{order.id}</b>\n"
             f"Від: {who}\n\n{esc(text)}\n\n"

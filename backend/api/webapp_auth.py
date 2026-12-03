@@ -88,13 +88,41 @@ def parse_init_data(init_data: str, bot_token: str, max_age: int = MAX_AGE_SECON
     return pairs
 
 
+SIGNATURE_MISMATCH = "Підпис не збігається"
+
+
+def parse_any_init_data(init_data: str, max_age: int = MAX_AGE_SECONDS):
+    """initData від будь-якого бота магазину. Повертає (поля, профіль бота).
+
+    Mini App підписує initData токеном того бота, з якого її відкрили.
+    Основний перевіряється першим — це звичайний випадок; додаткові лише
+    тоді, коли підпис основного не зійшовся. Усі інші помилки (прострочено,
+    зіпсовано) від токена не залежать і повертаються одразу.
+    """
+    from shop import bots
+
+    tokens = bots.init_data_tokens() or [(settings.bot_token, None)]
+    mismatch: InitDataError | None = None
+    for token, profile in tokens:
+        try:
+            return parse_init_data(init_data, token, max_age), profile
+        except InitDataError as exc:
+            if str(exc) != SIGNATURE_MISMATCH:
+                raise
+            mismatch = exc
+    raise mismatch or InitDataError("Не заданий BOT_TOKEN")
+
+
 async def require_webapp_user(
     x_telegram_init_data: str = Header(default=""),
     repo: Repository = Depends(get_repo),
 ) -> User:
     """Покупець, який відкрив Mini App. Створюється при першому заході."""
+    from shop import bots
+
+    await bots.refresh()
     try:
-        data = parse_init_data(x_telegram_init_data, settings.bot_token)
+        data, profile = parse_any_init_data(x_telegram_init_data)
     except InitDataError as exc:
         # Не кожен 401 є атакою. Telegram не оновлює initData в уже
         # відкритому WebView, тому прострочення — нормальний lifecycle
@@ -124,7 +152,7 @@ async def require_webapp_user(
         raise HTTPException(401, "У initData немає користувача")
 
     referral_code = data.get("start_param")
-    user, _ = await get_or_create_user(
+    user, created = await get_or_create_user(
         repo,
         tg_id=int(tg_id),
         username=tg_user.get("username"),
@@ -143,4 +171,14 @@ async def require_webapp_user(
     if user.is_blocked:
         security.record("security.customer.blocked", actor=str(tg_id))
         raise HTTPException(403, "Доступ обмежено")
+    # Mini App відкрили з цього бота: замовлення запишуться на нього, а
+    # кнопки у відповідях поведуть у нього ж.
+    if profile is not None:
+        bots.active.set(profile)
+        # Бота, яким людині писати, змінює лише повідомлення в чаті (його
+        # ставить middleware бота): Mini App за прямим посиланням відкривається
+        # і без чату. Виняток — людина, яку ми бачимо вперше: інших чатів
+        # із нею не знаємо, а цей бот щойно відкрив їй магазин.
+        if created and not profile.primary:
+            await bots.remember_user_profile(repo, user, profile)
     return user

@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram import Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
 from bot import __main__ as entry
+from bot import runner
 
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -33,19 +34,27 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.dp = NS(start_polling=AsyncMock())
         repo = MagicMock()
         repo.__aenter__.return_value = NS()
+        log = MagicMock()
         mocks = {
             "init_db": AsyncMock(), "build_bot": MagicMock(return_value=self.bot),
             "build_dispatcher": MagicMock(return_value=self.dp),
+            "log": log,
+        }
+        # Підготовка бота й цикл polling живуть у bot/runner.py (кілька ботів).
+        runner_mocks = {
             "open_repo": MagicMock(return_value=repo),
             "get_shop_settings": AsyncMock(return_value=NS(public_url="https://shop.invalid")),
             "sync_menu": AsyncMock(return_value=True),
-            "log": MagicMock(),
+            "log": log,
         }
-        self.mocks = mocks
+        self.mocks = {**mocks, **runner_mocks}
         self.patcher = patch.multiple(entry, **mocks)
+        self.runner_patcher = patch.multiple(runner, **runner_mocks)
         self.patcher.start()
+        self.runner_patcher.start()
 
     async def asyncTearDown(self):
+        self.runner_patcher.stop()
         self.patcher.stop()
         await self.session.close()  # Cleanup if an assertion fails.
 

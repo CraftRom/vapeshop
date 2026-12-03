@@ -8,7 +8,7 @@ export const isAdministrativeRole = (role) => role === 'admin' || role === 'shop
 export function canAccessPage(role, pathname) {
   if (!Object.hasOwn(ROLE_TITLES, role)) return false
   try { pathname = decodeURIComponent(String(pathname)).toLowerCase() } catch { return false }
-  if (/^\/(logs|backups)(\/|$)/.test(pathname)) return role === 'admin'
+  if (/^\/(logs|backups|bots)(\/|$)/.test(pathname)) return role === 'admin'
   if (/^\/operators(\/|$)/.test(pathname)) return isAdministrativeRole(role)
   return true
 }

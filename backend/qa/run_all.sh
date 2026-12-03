@@ -137,6 +137,7 @@ run_node commerce tests/commerce.mjs dashboard
 run_node commerce-dom tests/commerce.dom.mjs dashboard
 run_node catalog-import tests/catalog-import.dom.mjs dashboard
 run_node backups-ui tests/backups.dom.mjs dashboard
+run_node bots-ui tests/bots.dom.mjs dashboard
 run_node dialog tests/dialog.mjs dashboard
 # styles.mjs reads the production CSS from dashboard/dist. In CI this runner
 # goes before `npm test --prefix dashboard`, so a fresh checkout has no build:
@@ -256,6 +257,7 @@ run storage-lifecycle qa/qa_storage_lifecycle.py
 run logs-api qa/qa_logs_api.py
 run log-sections qa/qa_log_sections.py
 run backups-api qa/qa_backups_api.py
+run multibot qa/qa_multibot.py
 run status-flow qa/qa_status_flow.py
 run stats-business qa/qa_stats_business.py
 run acquisition qa/qa_acquisition_analytics.py

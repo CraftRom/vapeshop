@@ -87,6 +87,10 @@ class User(Base):
     # магазин: статуси не приходять, реквізити не приходять, а людина
     # думає, що про неї забули.
     bot_reachable: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # Через якого бота людина востаннє зверталась (Telegram ID бота). NULL —
+    # основний бот із BOT_TOKEN. Писати людині можна лише тим ботом, з яким
+    # у неї відкритий чат, тож відповіді, статуси й розсилки йдуть саме ним.
+    bot_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
 
     referral_code: Mapped[str] = mapped_column(String(12), unique=True, index=True)
     referrer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -216,6 +220,8 @@ class Order(Base):
     attribution: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
     checkout_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     receipt_file_id: Mapped[str | None] = mapped_column(String(255))
+    # Бот, через якого оформлено замовлення (Telegram ID). NULL — основний.
+    bot_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
 
     # contact_name лишається повним ПІБ одним рядком — на нього спираються
     # пошук, сповіщення й уся наявна історія. Складові зберігаємо окремо,
@@ -379,6 +385,33 @@ class BroadcastDelivery(Base):
     error: Mapped[str | None] = mapped_column(Text)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramBot(Base):
+    """Додатковий робочий бот магазину.
+
+    Основний бот задається BOT_TOKEN і в таблиці не зберігається. Тут —
+    додаткові: з іншою назвою й аватаркою, але з тим самим магазином,
+    каталогом, кошиком і менеджерами. Токен зашифровано тим самим ключем,
+    що й інтеграційні секрети.
+    """
+
+    __tablename__ = "telegram_bots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bot_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
+    token: Mapped[str] = mapped_column(Text)
+    username: Mapped[str] = mapped_column(String(64), default="")
+    title: Mapped[str] = mapped_column(String(128), default="")
+    # Коротка назва Mini App у BotFather (t.me/<бот>/<назва>). Порожньо —
+    # посилання на головний Mini App бота: t.me/<бот>?startapp=…
+    miniapp_short_name: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    last_error: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class Setting(Base):

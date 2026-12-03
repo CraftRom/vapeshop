@@ -15,7 +15,7 @@ import logging
 import time
 from collections import OrderedDict
 
-from api.webapp_auth import InitDataError, parse_init_data
+from api.webapp_auth import InitDataError, parse_any_init_data
 from shop.config import settings
 from shop.security_log import record
 
@@ -117,7 +117,7 @@ async def check_signed_write(path: str, method: str, header: str) -> bool:
     if not group or not header:
         return True
     try:
-        parsed = parse_init_data(header, settings.bot_token)
+        parsed = parse_any_init_data(header)[0]
         tg_id = parsed["user"]["id"]
     except (InitDataError, KeyError, TypeError):
         return True

@@ -222,6 +222,9 @@ async def send_pdf(
     if not bot:
         raise HTTPException(503, "Бот недоступний — PDF не надіслано")
     from api.chat_media import send_pdf_to_client
+    from shop import bots
+    # PDF іде тим ботом, з яким у клієнта чат.
+    bot = await bots.for_user(bot, user)
     attachment, sent = await send_pdf_to_client(bot, user.tg_id, file, f"📄 Документ до звернення №{thread_id}")
     author = who.name or who.login
     saved = await repo.add_support_message_if_open({

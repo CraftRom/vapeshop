@@ -12,7 +12,6 @@ import logging
 from bot import keyboards as kb
 from bot import texts
 from shop.config import settings
-from shop.services.shop_settings import current
 from shop.repo.factory import open_repo
 from shop.services.shop_settings import get_shop_settings
 
@@ -63,7 +62,9 @@ def is_greeting_trigger(text: str | None) -> bool:
     if _matches(lowered, PUBLIC_COMMANDS):
         return True
 
-    username = (current().bot_username or "").lstrip("@").lower()
+    from shop.links import bot_name
+
+    username = bot_name().lower()
     return bool(username) and f"@{username}" in lowered
 
 

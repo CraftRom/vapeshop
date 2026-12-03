@@ -125,7 +125,9 @@ def test_durable_import_jobs_migration_keeps_applied_receipts(postgres):
         INSERT INTO catalog_imports (digest,status,result,created_at) VALUES ('applied','running','{"rows":1}',now());
         INSERT INTO catalog_imports (digest,status,result,created_at) VALUES ('interrupted','running','',now());
     """)
-    postgres(upgrade_sql('d7e3a91c5b20:head'))
+    # До ревізії, яку перевіряє тест, а не до head: пізніші міграції змінюють
+    # таблиці (users, orders), яких у цій мінімальній базі немає.
+    postgres(upgrade_sql('d7e3a91c5b20:a3d9b6e14f02'))
     result=postgres("SELECT digest,status,rows_done,attempts FROM catalog_imports ORDER BY digest; SELECT version_num FROM alembic_version;")
     assert 'digest = "applied"' in result.stdout and 'status = "done"' in result.stdout
     assert 'interrupted' not in result.stdout and 'a3d9b6e14f02' in result.stdout
@@ -138,6 +140,40 @@ def test_durable_import_jobs_migration_keeps_applied_receipts(postgres):
     postgres(downgrade.stdout)
     result=postgres("SELECT digest FROM catalog_imports; SELECT version_num FROM alembic_version;")
     assert 'applied' in result.stdout and 'queued-job' not in result.stdout and 'd7e3a91c5b20' in result.stdout
+
+
+def test_telegram_bots_migration_upgrade_and_downgrade(postgres):
+    head_baseline(postgres, 'a3d9b6e14f02')
+    postgres("""
+        CREATE TABLE users (id INTEGER PRIMARY KEY, tg_id BIGINT);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, total NUMERIC(12,2));
+        INSERT INTO users VALUES (1, 100);
+        INSERT INTO orders VALUES (1, 1, 350);
+    """)
+    postgres(upgrade_sql('a3d9b6e14f02:b7c2e5f9a1d4'))
+    result = postgres("""
+        INSERT INTO telegram_bots (bot_id, token) VALUES (888002, 'enc:v1:x');
+        SELECT bot_id, username, enabled, last_error FROM telegram_bots;
+        SELECT bot_id IS NULL AS primary_user FROM users;
+        SELECT bot_id IS NULL AS primary_order FROM orders;
+        SELECT version_num FROM alembic_version;
+    """)
+    assert 'enabled = "t"' in result.stdout and 'username = ""' in result.stdout
+    assert 'primary_user = "t"' in result.stdout and 'primary_order = "t"' in result.stdout
+    assert 'b7c2e5f9a1d4' in result.stdout
+    duplicate = postgres("INSERT INTO telegram_bots (bot_id, token) VALUES (888002, 'y');", expect_error=True)
+    assert 'ix_telegram_bots_bot_id' in duplicate.stderr
+    downgrade = subprocess.run([sys.executable, '-m', 'alembic', 'downgrade', 'b7c2e5f9a1d4:a3d9b6e14f02', '--sql'],
+        cwd=BACKEND, env={**os.environ, 'PYTHONPATH': str(BACKEND), 'DATABASE_URL': 'postgresql+asyncpg://qa:qa@localhost/qa'},
+        text=True, capture_output=True, timeout=30)
+    assert downgrade.returncode == 0, downgrade.stderr
+    postgres(downgrade.stdout)
+    result = postgres("""
+        SELECT to_regclass('public.telegram_bots') IS NULL AS gone;
+        SELECT count(*) AS kept FROM orders;
+        SELECT version_num FROM alembic_version;
+    """)
+    assert 'gone = "t"' in result.stdout and 'kept = "1"' in result.stdout and 'a3d9b6e14f02' in result.stdout
 
 
 def test_commerce_channel_and_queue_expressions_on_real_postgres(postgres):
