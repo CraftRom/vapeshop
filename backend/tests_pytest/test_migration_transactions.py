@@ -176,6 +176,33 @@ def test_telegram_bots_migration_upgrade_and_downgrade(postgres):
     assert 'gone = "t"' in result.stdout and 'kept = "1"' in result.stdout and 'a3d9b6e14f02' in result.stdout
 
 
+def test_telegram_bots_timestamps_not_null_migration(postgres):
+    head_baseline(postgres, 'b7c2e5f9a1d4')
+    postgres("""
+        CREATE TABLE telegram_bots (id INTEGER PRIMARY KEY, bot_id BIGINT NOT NULL, token TEXT NOT NULL,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT now(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT now());
+        INSERT INTO telegram_bots VALUES (1, 888002, 'enc:v1:x', NULL, NULL);
+    """)
+    postgres(upgrade_sql('b7c2e5f9a1d4:c4e8a2d6f1b3'))
+    result = postgres("""
+        SELECT count(*) AS filled FROM telegram_bots WHERE created_at IS NOT NULL AND updated_at IS NOT NULL;
+        SELECT string_agg(is_nullable, ',') AS nullable FROM information_schema.columns
+         WHERE table_name = 'telegram_bots' AND column_name IN ('created_at', 'updated_at');
+        SELECT version_num FROM alembic_version;
+    """)
+    assert 'filled = "1"' in result.stdout and 'nullable = "NO,NO"' in result.stdout
+    assert 'c4e8a2d6f1b3' in result.stdout
+    downgrade = subprocess.run([sys.executable, '-m', 'alembic', 'downgrade', 'c4e8a2d6f1b3:b7c2e5f9a1d4', '--sql'],
+        cwd=BACKEND, env={**os.environ, 'PYTHONPATH': str(BACKEND), 'DATABASE_URL': 'postgresql+asyncpg://qa:qa@localhost/qa'},
+        text=True, capture_output=True, timeout=30)
+    assert downgrade.returncode == 0, downgrade.stderr
+    postgres(downgrade.stdout)
+    result = postgres("""
+        SELECT string_agg(is_nullable, ',') AS nullable FROM information_schema.columns
+         WHERE table_name = 'telegram_bots' AND column_name IN ('created_at', 'updated_at');
+    """)
+    assert 'nullable = "YES,YES"' in result.stdout
+
 def test_commerce_channel_and_queue_expressions_on_real_postgres(postgres):
     from sqlalchemy import select,func
     from sqlalchemy.dialects import postgresql
