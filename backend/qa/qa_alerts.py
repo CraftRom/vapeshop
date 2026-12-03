@@ -59,13 +59,15 @@ class Spy(TelegramErrorHandler):
 
 # ------------------------------------------------------------------ рівень
 
-print("\n--- беремо лише помилки ---")
+print("\n--- за замовчуванням беремо лише помилки ---")
 handler = TelegramErrorHandler("api")
-r.check(handler.level == logging.ERROR, "поріг — ERROR", handler.level)
+# Поріг самого обробника — WARNING: нижче не опускається жоден розділ.
+# Що саме слати, вирішують правила розділів; типове правило — ERROR.
+r.check(handler.level == logging.WARNING, "нижня межа обробника — WARNING", handler.level)
 for level, expected in [(logging.DEBUG, False), (logging.INFO, False),
                         (logging.WARNING, False), (logging.ERROR, True),
                         (logging.CRITICAL, True)]:
-    passes = level >= handler.level
+    passes = handler.wants(record(level=level))
     r.check(passes == expected, f"{logging.getLevelName(level)} → "
                                 f"{'шлемо' if expected else 'мовчимо'}")
 

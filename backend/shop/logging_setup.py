@@ -132,6 +132,17 @@ class JsonFormatter(logging.Formatter):
             if key not in _STANDARD and not key.startswith("_"):
                 payload[key] = redact(value)
 
+        # Розділ — сайт, панель, бот… Пишемо в кожен рядок, щоб відбір у
+        # панелі не вгадував його за непрямими ознаками. Контекст запиту
+        # підказує, звідки прийшов виклик: запис сервісу замовлень сам по
+        # собі не знає, що його спричинив сайт.
+        try:
+            from shop.log_sections import classify, current_section
+
+            payload["section"] = classify(payload, current_section.get())
+        except Exception:
+            payload["section"] = "system"
+
         if record.exc_info:
             payload["error"] = redact(self.formatException(record.exc_info))
 

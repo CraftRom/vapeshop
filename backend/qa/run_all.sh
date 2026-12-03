@@ -254,6 +254,7 @@ run logging qa/qa_logging.py
 run storefront-log qa/qa_storefront_logging.py
 run storage-lifecycle qa/qa_storage_lifecycle.py
 run logs-api qa/qa_logs_api.py
+run log-sections qa/qa_log_sections.py
 run backups-api qa/qa_backups_api.py
 run status-flow qa/qa_status_flow.py
 run stats-business qa/qa_stats_business.py

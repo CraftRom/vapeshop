@@ -98,6 +98,10 @@ class ShopSettings:
     admin_topic_id: int
     chat_topic_id: int
     error_topic_id: int
+    # Правила сповіщень за розділами журналу (JSON). Порожньо — типові:
+    # помилки з усіх розділів, події безпеки від «notice». Редагується
+    # зі сторінки журналу, а не з форми налаштувань.
+    log_alert_rules: str
     admin_ids: str
     # Бот і Mini App
     bot_username: str
@@ -178,6 +182,7 @@ class ShopSettings:
             admin_topic_id=settings.admin_topic_id,
             chat_topic_id=settings.chat_topic_id,
             error_topic_id=settings.error_topic_id,
+            log_alert_rules=settings.log_alert_rules,
             admin_ids=settings.admin_ids,
             bot_username=settings.bot_username,
             miniapp_short_name=settings.miniapp_short_name,

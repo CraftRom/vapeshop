@@ -38,12 +38,96 @@ RATE_LIMIT = 10
 
 MAX_TEXT = 3500
 
+# ---------------------------------------------------------------- правила
+#
+# Канал і гілка ті самі, що й завжди (admin_chat_id / error_topic_id), а
+# от що туди слати — вирішується окремо для кожного розділу журналу.
+# Сайт, що віддає 500 клієнтам, і бот, якого Telegram на хвилину не
+# дочекався, — різні за вагою речі, і один спільний поріг змушував або
+# терпіти шум, або вимикати сповіщення взагалі.
+#
+# За замовчуванням усе як раніше: помилки (ERROR і вище) з усіх розділів,
+# події безпеки від «notice».
+
+ALERT_LEVELS = ("warning", "error", "critical")
+
+
+def default_rules() -> dict[str, dict]:
+    from shop.log_sections import SECTIONS
+
+    return {s.id: {"enabled": True, "level": s.alert_level} for s in SECTIONS}
+
+
+def _levels_for(section: str) -> tuple[str, ...]:
+    if section == "security":
+        from shop.security_log import SEVERITIES
+
+        return tuple(x for x in SEVERITIES if x != "info") or SEVERITIES
+    return ALERT_LEVELS
+
+
+def normalize_rules(raw) -> dict[str, dict]:
+    """Правила з бази поверх типових. Невідоме й биті значення відкидаємо.
+
+    Зламаний запис у налаштуваннях не має вимикати сповіщення: лишаються
+    типові правила, тобто рівно та поведінка, що була до їх появи.
+    """
+    rules = default_rules()
+    if isinstance(raw, str):
+        import json
+
+        try:
+            raw = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            raw = {}
+    if not isinstance(raw, dict):
+        return rules
+    for section, value in raw.items():
+        if section not in rules or not isinstance(value, dict):
+            continue
+        if "enabled" in value:
+            rules[section]["enabled"] = bool(value["enabled"])
+        level = str(value.get("level", "")).lower()
+        if level in _levels_for(section):
+            rules[section]["level"] = level
+    return rules
+
+
+def rules() -> dict[str, dict]:
+    try:
+        from shop.services.shop_settings import current
+
+        return normalize_rules(getattr(current(), "log_alert_rules", ""))
+    except Exception:
+        return default_rules()
+
+
+def record_section(record: logging.LogRecord, service: str = "") -> str:
+    """Розділ запису — тим самим правилом, що й у файлі журналу."""
+    try:
+        from shop.log_sections import classify, current_section
+
+        data = {
+            "section": getattr(record, "section", ""),
+            "logger": record.name,
+            "event": getattr(record, "event", ""),
+            "path": getattr(record, "path", ""),
+            "security": getattr(record, "security", False),
+            "service": service,
+        }
+        return classify(data, current_section.get())
+    except Exception:
+        return "system"
+
 
 class TelegramErrorHandler(logging.Handler):
     """Обробник журналу, що пересилає помилки в гілку каналу."""
 
     def __init__(self, service: str) -> None:
-        super().__init__(level=logging.ERROR)
+        # Поріг самого обробника — WARNING: нижче не опускається жоден
+        # розділ. Чи слати конкретний запис, вирішують правила розділу
+        # (за замовчуванням — ERROR і вище, як і раніше).
+        super().__init__(level=logging.WARNING)
         self.service = service
         self._seen: dict[str, float] = {}
         self._sent: deque[float] = deque()
@@ -52,6 +136,20 @@ class TelegramErrorHandler(logging.Handler):
         self._tasks: set[asyncio.Task] = set()
 
     # ---------------------------------------------------------- фільтри
+
+    def wants(self, record: logging.LogRecord) -> bool:
+        """Чи потрібне сповіщення про цей запис за правилами розділу."""
+        if record.levelno < self.level:
+            return False
+        rule = rules().get(record_section(record, self.service))
+        if rule is None:
+            return record.levelno >= logging.ERROR
+        if not rule["enabled"]:
+            return False
+        threshold = logging.getLevelName(rule["level"].upper())
+        if not isinstance(threshold, int):
+            threshold = logging.ERROR
+        return record.levelno >= threshold
 
     def _fingerprint(self, record: logging.LogRecord) -> str:
         """Відбиток помилки: місце в коді плюс тип винятку.
@@ -90,8 +188,12 @@ class TelegramErrorHandler(logging.Handler):
     # ----------------------------------------------------------- формат
 
     def _compose(self, record: logging.LogRecord) -> str:
+        from shop.log_sections import title
+
+        mark = "🟠" if record.levelno < logging.ERROR else "🔴"
         parts = [
-            f"🔴 <b>{self.service}</b> · {record.levelname}",
+            f"{mark} <b>{_escape(title(record_section(record, self.service)))}</b> · "
+            f"{self.service} · {record.levelname}",
             "",
             f"<b>{_escape(record.getMessage())[:400]}</b>",
         ]
@@ -122,8 +224,10 @@ class TelegramErrorHandler(logging.Handler):
                 or self._rate_exceeded(now):
             return
         try:
-            asyncio.get_running_loop().create_task(
+            task = asyncio.get_running_loop().create_task(
                 self._deliver(f"{icon} <b>{self.service}</b>\n\n{_escape(text)[:MAX_TEXT - 100]}"))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
         except RuntimeError:
             pass
 
@@ -131,6 +235,8 @@ class TelegramErrorHandler(logging.Handler):
         if self._sending:
             return
         try:
+            if not self.wants(record):
+                return
             now = time.monotonic()
             fingerprint = self._fingerprint(record)
             if self._is_repeat(fingerprint, now):
@@ -145,7 +251,7 @@ class TelegramErrorHandler(logging.Handler):
             # мережевим запитом не можна.
             # Keep a reference: the loop holds tasks only weakly, and an
             # unreferenced task can be garbage-collected mid-send.
-            task = loop.create_task(self._deliver(text))
+            task = loop.create_task(self._deliver(text, record_section(record, self.service)))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         except RuntimeError:
@@ -155,40 +261,87 @@ class TelegramErrorHandler(logging.Handler):
         except Exception:
             pass
 
-    async def _deliver(self, text: str) -> None:
+    async def _deliver(self, text: str, section: str = "system") -> None:
         self._sending = True
         try:
-            from shop.config import settings
-            from shop.services.shop_settings import current
-
-            shop = current()
-            chat_id = shop.admin_chat_id
-            topic_id = shop.error_topic_id
-            if not chat_id or not settings.bot_token:
-                return
-
-            import httpx
-
-            payload = {
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            }
-            if topic_id:
-                payload["message_thread_id"] = topic_id
-
-            async with httpx.AsyncClient(timeout=10) as client:
-                await client.post(
-                    f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
-                    json=payload,
-                )
+            result = await send_to_channel(text)
+            # Слід у журналі про кожну спробу. Раніше невдала доставка не
+            # лишала нічого: канал мовчав, і не було як відрізнити «помилок
+            # немає» від «сповіщення не доходять». Пишемо, поки _sending
+            # піднято, — тож самі ці записи в канал не підуть.
+            if result["ok"]:
+                log.info("Сповіщення надіслано", extra={
+                    "event": "alerts.sent", "section": "system",
+                    "alertSection": section})
+            elif result.get("reason") != "not_configured":
+                log.warning("Сповіщення не доставлено: %s", result.get("description", ""),
+                            extra={"event": "alerts.failed", "section": "system",
+                                   "alertSection": section,
+                                   "status": result.get("status", "")})
         except Exception:
             # Мовчки: інакше невдала відправка сповіщення про помилку
             # породжує нову помилку, і так по колу.
             pass
         finally:
             self._sending = False
+
+
+def target() -> dict:
+    """Куди йдуть сповіщення: той самий чат і гілка, що й раніше."""
+    from shop.config import settings
+    from shop.services.shop_settings import current
+
+    shop = current()
+    return {
+        "chatId": shop.admin_chat_id or 0,
+        "topicId": shop.error_topic_id or 0,
+        "botConfigured": bool(settings.bot_token),
+        "configured": bool(shop.admin_chat_id and settings.bot_token),
+    }
+
+
+async def send_to_channel(text: str) -> dict:
+    """Надіслати повідомлення в канал і гілку помилок. Результат — словник.
+
+    Окремою функцією, бо нею ж користується кнопка «Перевірити канал» у
+    панелі: перевірка має йти рівно тим шляхом, яким ідуть справжні
+    сповіщення, інакше вона нічого не доводить.
+    """
+    from shop.config import settings
+
+    where = target()
+    if not where["configured"]:
+        return {"ok": False, "reason": "not_configured",
+                "description": "Не вказано чат сповіщень або токен бота"}
+
+    import httpx
+
+    payload = {
+        "chat_id": where["chatId"],
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if where["topicId"]:
+        payload["message_thread_id"] = where["topicId"]
+
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
+                json=payload,
+            )
+    except Exception as exc:
+        return {"ok": False, "reason": "network",
+                "description": type(exc).__name__}
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    ok = response.status_code == 200 and bool(body.get("ok"))
+    return {"ok": ok, "status": response.status_code,
+            "reason": "" if ok else "telegram",
+            "description": str(body.get("description", ""))[:300]}
 
 
 def _escape(text: str) -> str:
@@ -243,9 +396,13 @@ class TelegramSecurityHandler(TelegramErrorHandler):
             return False
         from shop.security_log import ALERT_FROM, SEVERITIES
 
+        rule = rules().get("security") or {"enabled": True, "level": ALERT_FROM}
+        if not rule["enabled"]:
+            return False
+        floor = rule["level"] if rule["level"] in SEVERITIES else ALERT_FROM
         severity = getattr(record, "severity", "notice")
         try:
-            return SEVERITIES.index(severity) >= SEVERITIES.index(ALERT_FROM)
+            return SEVERITIES.index(severity) >= SEVERITIES.index(floor)
         except ValueError:
             return True
 
@@ -295,6 +452,10 @@ class TelegramSecurityHandler(TelegramErrorHandler):
 
         parts.append(f"\n<code>{_escape(getattr(record, 'event', ''))}</code>")
         return "\n".join(parts)[:MAX_TEXT]
+
+    def wants(self, record: logging.LogRecord) -> bool:
+        # Рівень запису тут нічого не вирішує — лише критичність події.
+        return True
 
     def emit(self, record: logging.LogRecord) -> None:
         if not self.filter(record):

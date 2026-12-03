@@ -154,6 +154,50 @@ async function uploadChatPdf(path, file) {
   return response.json()
 }
 
+// Параметри відбору журналу — однакові для екрана й для файлу.
+function logParams({
+  level, event, search, severity, limit, since, until, requestId, full,
+}) {
+  const params = new URLSearchParams()
+  if (full) {
+    params.set('full', '1')
+    return params
+  }
+  params.set('limit', String(limit || 200))
+  if (level) params.set('level', level)
+  if (event) params.set('event', event)
+  if (search) params.set('search', search)
+  if (severity) params.set('severity', severity)
+  if (since) params.set('since', since)
+  if (until) params.set('until', until)
+  if (requestId) params.set('requestId', requestId)
+  return params
+}
+
+// Файл від сервера через fetch із токеном і тимчасове посилання.
+async function saveFile(path, fallbackName) {
+  const response = await authorizedFetch(`${BASE}${path}`, {}, 300000)
+  if (!response.ok) {
+    let message = `Не вдалося скачати: ${response.status}`
+    try {
+      const body = await response.json()
+      if (body?.detail) message = String(body.detail)
+    } catch {
+      // Тіло не JSON — лишаємо код відповіді
+    }
+    throw new Error(message)
+  }
+  const disposition = response.headers.get('content-disposition') || ''
+  const name = disposition.match(/filename="?([^";]+)"?/)?.[1] || fallbackName
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
 async function request(path, { method = 'GET', body, params } = {}) {
   const url = new URL(`${BASE}${path}`, window.location.origin)
   if (params) {
@@ -485,54 +529,49 @@ export const api = {
 
   logs: {
     services: () => request('/logs/services'),
-    events: (service) => request(`/logs/events?service=${encodeURIComponent(service)}`),
+    // Розділи журналу (сайт, панель, бот…) зі зведенням за добу.
+    sections: (hours = 24) => request('/logs/sections', { params: { hours } }),
+    events: ({ section, service } = {}) => request('/logs/events', {
+      params: service ? { service } : { section: section || 'all' },
+    }),
 
     // Через fetch із токеном: файл віддається лише системному
     // адміністраторові, а тег <a> заголовків не надсилає.
     //
     // Фільтри передаємо ті самі, що й на екран: файл має містити рівно
     // те, що людина бачить, і стільки записів, скільки вона вибрала.
-    // Раніше сюди не йшло нічого, і «скачати» завжди віддавало весь файл.
+    // full — увесь розділ (або файл сервісу) з усіма прокрученими копіями.
     download: async ({
-      service, level, event, search, severity, limit, since, until, full,
+      section, service, level, event, search, severity, limit, since, until,
+      requestId, full,
     }) => {
-      const params = new URLSearchParams()
-      if (full) {
-        params.set('full', '1')
-      } else {
-        params.set('limit', String(limit))
-        if (level) params.set('level', level)
-        if (event) params.set('event', event)
-        if (search) params.set('search', search)
-        if (severity) params.set('severity', severity)
-        if (since) params.set('since', since)
-        if (until) params.set('until', until)
-      }
-      const response = await authorizedFetch(
-        `${BASE}/logs/${encodeURIComponent(service)}/download?${params}`, {}, 120000,
-      )
-      if (!response.ok) throw new Error(`Не вдалося скачати: ${response.status}`)
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `elfar-${service}${full ? '-full' : ''}.log`
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      const params = logParams({
+        level, event, search, severity, limit, since, until, requestId, full,
+      })
+      const path = service
+        ? `/logs/${encodeURIComponent(service)}/download`
+        : `/logs/sections/${encodeURIComponent(section || 'all')}/download`
+      await saveFile(`${path}?${params}`,
+        `elfar-${service || section || 'all'}${full ? '-full' : ''}.log`)
     },
-    read: ({ service, level, event, search, severity, limit, since, until }) => {
+    // Сирі файли (поточні й прокручені) одним архівом.
+    archive: (scope = 'all') => saveFile(
+      `/logs/archive?scope=${encodeURIComponent(scope)}`, `elfar-logs-${scope}.zip`),
+    read: ({
+      section, service, level, event, search, severity, limit, since, until, requestId,
+    }) => {
       // URLSearchParams, а не склеювання рядків: у пошуку буває будь-що,
-      // включно з пробілами та кирилицею, і ручне екранування тут
-      // рано чи пізно зламалося б.
-      const params = new URLSearchParams({ service, limit: String(limit) })
-      if (level) params.set('level', level)
-      if (event) params.set('event', event)
-      if (search) params.set('search', search)
-      if (severity) params.set('severity', severity)
-      if (since) params.set('since', since)
-      if (until) params.set('until', until)
+      // включно з пробілами та кирилицею.
+      const params = logParams({
+        level, event, search, severity, limit, since, until, requestId,
+      })
+      if (service) params.set('service', service)
+      else params.set('section', section || 'all')
       return request(`/logs?${params.toString()}`)
     },
+    alerts: () => request('/logs/alerts'),
+    saveAlerts: (rules) => request('/logs/alerts', { method: 'PUT', body: { rules } }),
+    testAlert: (section) => request('/logs/alerts/test', { method: 'POST', body: { section } }),
   },
 
   operators: {
