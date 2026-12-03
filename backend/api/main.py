@@ -238,9 +238,28 @@ async def browser_logout(request: Request, response: Response, repo=Depends(get_
 
 
 @app.get("/api/health", tags=["service"])
-async def health():
-    """Публічна liveness-перевірка без версій, конфігурації та внутрішніх деталей."""
-    return {"status": "ok"}
+async def health(deep: bool = False):
+    """Публічна liveness-перевірка без версій, конфігурації та внутрішніх деталей.
+
+    ``?deep=1`` — для зовнішнього монітора (UptimeRobot, Better Stack): 503,
+    якщо не відповідає база або замовк виконавець, що вже працював (бот,
+    планувальник, копії). Без деталей: лише ``degraded``.
+    """
+    if not deep:
+        return {"status": "ok"}
+    from sqlalchemy import text
+    from fastapi.responses import JSONResponse
+    from shop.db import session_scope
+    from shop.worker_health import all_silent
+    healthy = not all_silent()
+    try:
+        async with session_scope() as session:
+            healthy = healthy and (await session.scalar(text("SELECT 1"))) == 1
+    except Exception:
+        healthy = False
+    if healthy:
+        return {"status": "ok"}
+    return JSONResponse({"status": "degraded"}, status_code=503, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/debug/database", tags=["service"])
