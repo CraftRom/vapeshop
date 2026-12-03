@@ -223,14 +223,9 @@ run headers qa/qa_headers.py
 run transport-sec qa/qa_transport_security.py
 run security-log qa/qa_security_log.py
 run database qa/qa_db.py
-run auto-replies qa/qa_auto_replies.py
-run faq qa/qa_faq.py
-run faq-intent-router qa/qa_faq_intent_router.py
-run faq-delivery qa/qa_dynamic_delivery_faq.py
-run faq-flow qa/qa_faq_flow.py
+run no-auto-replies qa/qa_no_auto_replies.py
 run support qa/qa_support.py
 run panel-notify qa/qa_panel_notifications.py
-run faq-public qa/qa_faq_public.py
 run env qa/qa_env.py
 run docs qa/qa_docs.py
 run legal qa/qa_legal.py

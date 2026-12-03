@@ -439,8 +439,8 @@ class SupportMessage:
     file_kind: str | None = None
     file_name: str | None = None
     is_read: bool = False
-    # True лише для відповіді, яку сформувала FAQ-система. Автор при цьому
-    # зберігається як «Бот»; клієнт цю службову ознаку не бачить.
+    # True лише для старих автовідповідей FAQ в історії (автовідповіді
+    # прибрано, нові такі записи не створюються). Автор — «Бот».
     is_automatic: bool = False
     created_at: datetime | None = None
 

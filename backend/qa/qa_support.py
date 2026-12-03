@@ -248,12 +248,8 @@ async def scenario():
     r.check(second_created and second.id != first.id and second.status == "open",
             "наступний /ask створює нову окрему сесію")
 
-    automatic = await support_chat.save_automatic_reply(
-        repo, repo.user, second.id, "Автоматична відповідь FAQ"
-    )
-    r.check(automatic is not None and automatic.direction == "out"
-            and automatic.author == "Бот" and automatic.is_automatic is True,
-            "FAQ-відповідь у підтримці зберігається як вихідна від Бота з is_automatic")
+    r.check(not hasattr(support_chat, "save_automatic_reply"),
+            "автовідповідей у підтримці немає: відповідає лише менеджер")
 
     old = await repo.get_support_thread(first.id)
     r.check(old.status == "closed", "старий чат лишається закритою історією")
@@ -352,14 +348,10 @@ def static_contracts():
             "API не має неявного reopen")
     r.check('Відкрити знову' not in dashboard and 'Це звернення завершено' in dashboard,
             "панель не пропонує перевідкриття закритої історії")
-    r.check('support.save_automatic_reply' in handler and 'decision = faq.decide(text, shop=shop, context=context)' in handler
-            and 'faq.render(rule, shop)' in handler and 'has_attachment=True' in handler,
-            "/ask використовує smart FAQ decision/context, а вкладення не перехоплюються автоматикою")
-    r.check('is_automatic: bool = False' in schema and 'is_automatic' in models,
-            "API і модель мають явну службову ознаку автоматичної відповіді")
-    r.check('Автовідповідь' in dashboard and "automatic ? 'Бот'" in dashboard,
-            "dashboard показує бейдж автовідповіді та автора Бот")
-
+    r.check('import faq' not in handler and '_support_auto_reply' not in handler,
+            "/ask не має автовідповідей: кожне повідомлення чекає менеджера")
+    r.check('Автовідповідь' not in dashboard and 'is_automatic' not in dashboard,
+            "панель не має бейджа автовідповіді")
 
 static_contracts()
 asyncio.run(scenario())

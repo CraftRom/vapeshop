@@ -71,9 +71,6 @@ for _page in ("dashboard/src/pages/Operators.jsx", "dashboard/src/pages/Instruct
           f"{_page.split('/')[-1]}: підказка про пароль збігається з кодом", _promised)
 from shop.services.wishlist import MAX_LISTS
 check(MAX_LISTS >= 1, "списки бажаного існують")
-from bot import faq
-pub = {r.key for r in faq.RULES if r.public}
-check({"delivery","payment","age","order"} <= pub, "бот сам відповідає про доставку, оплату, вік", pub)
 
 print("\n--- розділи інструкції відповідають меню ---")
 # Menu items live in commerce.js (one table filtered per role by roles.js).

@@ -202,13 +202,6 @@
   background: rgba(139, 123, 240, 0.14);
 }
 
-/* Службове оформлення бачить тільки dashboard. У Telegram клієнту
-   is_automatic взагалі не рендериться. */
-.support-bubble.automatic {
-  border-color: rgba(79, 216, 165, 0.28);
-  background: rgba(79, 216, 165, 0.07);
-}
-
 .support-message-head {
   display: flex;
   align-items: center;
@@ -227,21 +220,6 @@
 }
 
 .support-message-time:not(:empty)::before { content: '· '; }
-
-.support-auto-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px;
-  padding: 2px 7px;
-  border: 1px solid rgba(79, 216, 165, 0.28);
-  border-radius: 999px;
-  color: var(--mint);
-  background: rgba(79, 216, 165, 0.08);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .01em;
-  white-space: nowrap;
-}
 
 .support-no-messages { margin: auto; }
 

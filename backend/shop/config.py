@@ -90,16 +90,6 @@ class Settings(BaseSettings):
     # покупцеві й недоступна насправді опція коштує скасованого
     # замовлення.
     delivery_courier_enabled: bool = False
-    auto_replies_enabled: bool = True
-    faq_private_enabled: bool = True
-    faq_support_enabled: bool = True
-    # Відповіді бота на ключові слова в групових чатах. За замовчуванням
-    # увімкнені — так було й до появи перемикача.
-    faq_public_enabled: bool = True
-    # Те саме, але окремо для робочого чату з замовленнями. Вимкнено за
-    # замовчуванням: там працює команда, і довідка для клієнтів посеред
-    # їхньої розмови — чистий шум.
-    faq_admin_chat_enabled: bool = False
     # Припущена вага однієї позиції, кг. Точної ваги товарів у каталозі
     # немає, тож розрахунок і подається як приблизний.
     delivery_weight_per_item: float = 0.5

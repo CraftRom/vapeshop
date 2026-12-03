@@ -578,6 +578,10 @@ function CrmEditPanel({ order, onSave }) {
   const options = snap.writeOptions || {}
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Синхронний замок від подвійного натискання «Зберегти»: setBusy
+  // застосовується лише після рендеру. Раніше busyRef не був оголошений,
+  // і кожне збереження падало з ReferenceError — у CRM нічого не йшло.
+  const busyRef = useRef(false)
   const [form, setForm] = useState(() => crmEditInitial(order))
   const initialRef = useRef(crmEditInitial(order))
 

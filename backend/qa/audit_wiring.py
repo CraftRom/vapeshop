@@ -63,7 +63,7 @@ must = [
  "backend/shop/services/wishlist.py","backend/shop/services/passwords.py","backend/shop/services/broadcast.py",
  "backend/api/main.py","backend/api/auth.py","backend/api/schemas.py","backend/api/webapp_auth.py",
  "backend/bot/factory.py","backend/bot/middlewares.py","backend/bot/keyboards.py","backend/bot/texts.py",
- "backend/bot/greeting.py","backend/bot/handlers/chat.py","backend/bot/handlers/group.py",
+ "backend/bot/greeting.py","backend/bot/handlers/chat.py","backend/bot/payment_claim.py",
  "backend/tests_repo.py","backend/tests_contracts.py","backend/qa/run_all.sh",
  "miniapp/package.json","miniapp/vite.config.js","miniapp/index.html","miniapp/Dockerfile","miniapp/nginx.conf",
  "miniapp/src/App.jsx","miniapp/src/api.js","miniapp/src/telegram.js","miniapp/src/styles.css",
@@ -85,7 +85,7 @@ for r in ["catalog","orders","customers","promos","broadcasts","stats","operator
 
 print("\n=== БОТ ===")
 factory = read("backend/bot/factory.py")
-for h in ["group","admin","start","catalog","cart","checkout","profile","chat"]:
+for h in ["admin","start","catalog","cart","checkout","profile","chat"]:
     check(f"{h}.router" in factory, f"хендлер зареєстровано: {h}")
 for m in ["PrivateOnlyMiddleware","RepositoryMiddleware","BlockedUserMiddleware","AgeGateMiddleware"]:
     check(m in factory, f"мідлвар: {m}")
@@ -250,10 +250,8 @@ check("action-elfar-nginx-deny.conf" in read("deploy/bootstrap.sh"),
 greeting = read("backend/bot/greeting.py")
 check("/start" not in str(__import__("re").search(r"PUBLIC_COMMANDS = \(([^)]*)\)", greeting).group(1)),
       "/start не є публічною командою — інакше кожен новачок у групі збуджує бота")
-check("PUBLIC_COOLDOWN" in read("backend/bot/middlewares.py"),
-      "у публічних чатах є пауза між загальними відповідями")
-check("_is_personal" in read("backend/bot/faq.py"),
-      "персональні питання не отримують відповіді в групі")
+check(not (root / "backend/bot/faq.py").exists() and "PUBLIC_COOLDOWN" not in read("backend/bot/middlewares.py"),
+      "автовідповідей (FAQ) у ботах немає: у групі бот відповідає лише на /shop")
 
 # Ролі: значення на фронті мають збігатися з переліком на бекенді.
 _roles_py = read("backend/shop/entities.py")
@@ -700,17 +698,6 @@ check("ADMIN_COMMANDS" in mw_src and "ADMIN_CALLBACKS" in mw_src,
       "адмінський чат має вузьку щілину, а не дозвіл на все")
 check("in_admin_chat and is_staff" in mw_src,
       "щілина вимагає і потрібного чату, і людини з персоналу")
-check("SOCIAL_KEYS" in mw_src, "привітання в групі не спрацьовують без згадки")
-check("_mentions_other_bot" in mw_src, "бот не встряє у звернення до чужого бота")
-check("public=True" in mw_src, "у групу йде стисла форма відповіді")
-check("public_answer" in read("backend/bot/faq.py"), "правила мають груповий варіант тексту")
-faq_src = read("backend/bot/faq.py")
-check("_has_typo" in faq_src, "матчер терпить друкарські помилки")
-check("MatchDecision" in faq_src and "_candidate(rule, text, normalized, fuzzy=False)" in faq_src
-      and "_candidate(rule, text, normalized, fuzzy=True)" in faq_src,
-      "точні збіги ранжуються до fuzzy fallback у smart FAQ router")
-check("CHAT_FLOOR" in mw_src, "є нижня межа між відповідями в чаті")
-check("user_id" in mw_src, "пауза персональна: інший учасник отримає відповідь")
 
 check("render-nginx.sh" in boot, "bootstrap готує конфіг nginx із шаблона")
 
