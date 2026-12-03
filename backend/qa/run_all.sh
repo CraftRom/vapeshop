@@ -150,6 +150,7 @@ fi
 run_node styles tests/styles.mjs dashboard
 run_node catalog-ux tests/catalog-ux.mjs dashboard
 run_node support-ux tests/support-ux.mjs dashboard
+run_node declared-refs tests/declared-refs.mjs dashboard
 run_node support-multiwindow tests/support-multiwindow.mjs dashboard
 run_node notifications tests/notifications.mjs dashboard
 # Ці три набори існували, але в зведення не входили. Два з них уже падали
