@@ -353,7 +353,9 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           return true
         })
         setCityHits((old) => [...(cityPage === 1 ? [] : old), ...additions])
-        setCityMore(Boolean(data.has_more) && additions.length > 0)
+        // Сторінка без нових пунктів (усі без відділень) — ще не кінець
+        // списку. Зупиняємось лише тоді, коли провайдер повертає повтори.
+        setCityMore(Boolean(data.has_more) && (additions.length > 0 || incoming.length === 0))
       } catch (err) {
         if (!alive) return
         setCityError(directoryUnavailable(err)
@@ -434,6 +436,8 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   // розрахунок вимагав вибору з довідника, тож без ключа Нової пошти
   // покупець не бачив узагалі нічого про вартість доставки.
   const hasCity = Boolean(cityPick) || form.city.trim().length > 1
+  // CityRef для розрахунку: обраного відділення (є і в сіл), інакше пункту.
+  const priceCityRef = selectedPoint?.city_ref || cityPick?.ref || ''
   useEffect(() => {
     if (!hasCity) {
       setShipping(null)
@@ -443,7 +447,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     const timer = setTimeout(async () => {
       try {
         const data = await api.delivery.price(
-          cityPick?.ref || '', cityPick?.settlement_ref || '',
+          priceCityRef, cityPick?.settlement_ref || '',
           form.delivery_method, form.payment_method,
         )
         if (alive) setShipping(data)
@@ -456,7 +460,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       alive = false
       clearTimeout(timer)
     }
-  }, [cityPick, hasCity, form.delivery_method, form.payment_method])
+  }, [cityPick, priceCityRef, hasCity, form.delivery_method, form.payment_method])
 
   /** Номер із Telegram замість набору руками. */
   const pullPhone = async () => {
@@ -561,7 +565,12 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   const pickPoint = (point) => {
     setSelectedPoint(point)
     setPointsOpen(false)
-    setForm((f) => ({ ...f, address: point.label, delivery_warehouse_ref: point.ref }))
+    // У села пошук пункту дає лише SettlementRef, а накладна потребує
+    // CityRef. Відділення знає свій CityRef — беремо його.
+    setForm((f) => ({
+      ...f, address: point.label, delivery_warehouse_ref: point.ref,
+      delivery_city_ref: point.city_ref || f.delivery_city_ref,
+    }))
   }
 
   const pickMethod = (method) => {

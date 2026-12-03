@@ -1266,7 +1266,7 @@ async def delivery_warehouses(
         raise _directory_error(exc) from exc
     return {"items": [
         {"ref": w.ref, "number": w.number, "label": w.label,
-         "short": w.short, "is_postomat": w.is_postomat}
+         "short": w.short, "is_postomat": w.is_postomat, "city_ref": w.city_ref}
         for w in result["items"]
     ], "page": page, "has_more": result["has_more"]}
 
@@ -1345,13 +1345,19 @@ async def delivery_price(
     # за порожнє місце, а покупець однаково побачить, що воно приблизне.
     if not key or not sender or not (city_ref or settlement_ref):
         return fallback
+    # getDocumentPrice приймає лише CityRef. SettlementRef (село без
+    # CityRef) перевізник гарантовано відхиляє, тож не витрачаємо на це
+    # запит до Нової пошти: щойно покупець обере відділення, вітрина
+    # пришле CityRef відділення.
+    if not city_ref:
+        return fallback
 
     try:
         sender_ref = await np.city_ref_by_name(key, sender)
         if not sender_ref:
             return fallback
         price = await np.document_price(
-            key, sender_ref, city_ref or settlement_ref,
+            key, sender_ref, city_ref,
             to_door=method == "courier" and shop.delivery_courier_enabled,
             # Оголошена вартість — сума товарів: страхування рахують від
             # неї, і знижка на неї не впливає, бо везуть саме товар.

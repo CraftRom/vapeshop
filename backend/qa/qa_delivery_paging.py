@@ -69,6 +69,41 @@ async def main():
     assert streets['items'][0]['name'] == 'Широка'
     print('PASS courier street suggestions')
 
+    # Апостроф: у базі перевізника «Об’єднання», а людина пише «Обʼєднання».
+    # Провайдер знаходить рядок, а наш локальний фільтр раніше його відкидав.
+    np.reset_cache()
+    apostrophe_rows = [{"Ref": "wh-ap", "Number": "5", "CityRef": "city-of-branch",
+                        "Description": "Відділення №5: вул. Об’єднання, 3",
+                        "ShortAddress": "Об’єднання, 3", "CategoryOfWarehouse": "Branch"}]
+
+    async def apostrophe_post(payload):
+        requests.append(payload)
+        return {'success': True, 'data': apostrophe_rows}
+
+    np._post = apostrophe_post
+    found = await np.warehouses(key, 'city-ref', query="Обʼєднання")
+    assert [w.ref for w in found] == ['wh-ap'], found
+    assert found[0].city_ref == 'city-of-branch', found[0]
+    print("PASS apostrophe variants match; warehouse keeps its CityRef")
+
+    # has_more рахується від того варіанту (CityRef/SettlementRef), чиї
+    # рядки показані, а не від будь-якої повної сторінки.
+    np.reset_cache()
+    full = [{"Ref": f"v-{i}", "Number": str(i), "Description": f"Відділення №{i}",
+             "CategoryOfWarehouse": "Branch", "CityRef": "c"} for i in range(1, 51)]
+
+    async def variant_post(payload):
+        props = payload['methodProperties']
+        if 'CityRef' in props:
+            return {'success': True, 'data': [full[0]]}
+        return {'success': True, 'data': full if props.get('Page') == '1' else []}
+
+    np._post = variant_post
+    response = await np.warehouses(key, 'city-ref', page=1, return_meta=True)
+    assert len(response['items']) == 1 and response['has_more'] is False, response
+    print('PASS has_more follows the variant that is shown')
+    np._post = fake_post
+
     blocked=True
     np.reset_cache()
     try:
