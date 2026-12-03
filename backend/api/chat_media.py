@@ -164,13 +164,32 @@ def inline_mime(kind: str, name: str | None) -> str:
     return {'photo': 'image/jpeg', 'voice': 'audio/ogg'}.get(kind, 'application/octet-stream')
 
 
+async def _locate(bot, file_id: str):
+    """getFile у того бота, якому належить file_id.
+
+    Вкладення клієнта додаткового бота належать йому, а панель тримає під
+    рукою основного. Чужий file_id Telegram відхиляє миттєво, тож пробуємо
+    ботів по черзі; без додаткових ботів це рівно один виклик, як і раніше.
+    """
+    from shop import bots
+
+    await bots.refresh()
+    error = None
+    for candidate in bots.owners(bot):
+        try:
+            return await candidate.get_file(file_id), candidate
+        except Exception as exc:  # noqa: BLE001 - пробуємо наступного
+            error = exc
+    raise error or LookupError('no bot')
+
+
 async def telegram_chat_file_response(bot, target):
     """Bound the upstream download and media type; all owners checked by caller."""
     if not getattr(target, 'file_id', None):
         raise HTTPException(410, 'Вкладення більше недоступне')
     try:
         async with _DOWNLOAD_SLOTS:
-            info = await bot.get_file(target.file_id)
+            info, bot = await _locate(bot, target.file_id)
             if getattr(info, 'file_size', None) and info.file_size > DOWNLOAD_LIMIT:
                 raise HTTPException(413, 'Файл завеликий для отримання через Telegram (понад 20 МБ)')
             content = await bot.download_file(info.file_path)

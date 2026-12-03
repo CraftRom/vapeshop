@@ -29,8 +29,23 @@ def canonical_button_url(url: str) -> str:
     return url
 
 
+def _extra_profile():
+    """Додатковий бот поточного контексту або None (основний)."""
+    from shop.bots import current_profile
+
+    profile = current_profile()
+    return profile if profile is not None and not profile.primary and profile.name else None
+
+
 def bot_name() -> str:
-    """Юзернейм бота без «собаки». Порожній рядок, якщо не заданий."""
+    """Юзернейм бота без «собаки». Порожній рядок, якщо не заданий.
+
+    У контексті додаткового бота — його юзернейм: клієнт має повертатися
+    в той чат, з якого прийшов.
+    """
+    extra = _extra_profile()
+    if extra is not None:
+        return extra.name
     return (current().bot_username or "").lstrip("@").strip("/")
 
 
@@ -41,6 +56,9 @@ def app_link(start_param: str | None = None) -> str:
     доступний як ``initDataUnsafe.start_param``. Так реферальні посилання та
     кнопки чату відкривають саме Mini App, не втрачаючи авторизацію Telegram.
     """
+    extra = _extra_profile()
+    if extra is not None:
+        return extra.app_url(start_param)
     if not start_param:
         return NAMED_MINIAPP_URL
     payload = quote(str(start_param).strip(), safe="-_")

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from api.schemas import CategoryOut, SubcategoryOut, ProductOut
 from shop.links import app_link
-from api.webapp_auth import InitDataError, parse_init_data, require_webapp_user
+from api.webapp_auth import InitDataError, parse_any_init_data, parse_init_data, require_webapp_user
 from shop.entities import OrderStatus, User
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo, open_repo
@@ -1087,7 +1087,7 @@ async def my_order_stream(x_telegram_init_data: str = Header(default="")):
     comes from the ordinary signed endpoints.
     """
     try:
-        init = parse_init_data(x_telegram_init_data, settings.bot_token)
+        init = parse_any_init_data(x_telegram_init_data)[0]
     except InitDataError as exc:
         raise HTTPException(401, str(exc))
     tg_id = (init.get("user") or {}).get("id")
@@ -1524,7 +1524,8 @@ async def checkout(
             elif bot is None:
                 raise RuntimeError("Telegram bot недоступний")
             else:
-                await bot.send_message(user.tg_id, confirmation)
+                from shop import bots
+                await (await bots.for_user(bot, user)).send_message(user.tg_id, confirmation)
                 await repo.set_bot_reachable(user.tg_id, True)
         except Exception as exc:
             # Замовлення вже прийнято, і провал сповіщення його не скасовує.

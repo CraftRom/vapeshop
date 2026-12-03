@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.auth import authenticate, create_token, Principal, require_sysadmin, require_staff
 from api.routers import (
-    backups as backups_router, broadcasts, catalog, customers,
+    backups as backups_router, bots as bots_router, broadcasts, catalog, customers,
     logs as logs_router, media as media_router,
     integrations, orders, promos, support, shop_support, notifications, realtime,
     settings as settings_router, operators, shop as shop_router, stats, telegram, landing_pages,
@@ -314,6 +314,7 @@ async def debug_routing(request: Request, _who: Principal = Depends(require_sysa
 app.include_router(stats.router, prefix="/api/stats", tags=["stats"])
 app.include_router(logs_router.router)
 app.include_router(backups_router.router)
+app.include_router(bots_router.router)
 app.include_router(media_router.router)
 app.include_router(catalog.router, prefix="/api/catalog", tags=["catalog"])
 app.include_router(orders.router, prefix="/api/orders", tags=["orders"])

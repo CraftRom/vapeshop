@@ -527,6 +527,15 @@ export const api = {
     },
   },
 
+  // Додаткові Telegram-боти магазину (лише системний адміністратор).
+  bots: {
+    list: () => request('/bots'),
+    add: (data) => request('/bots', { method: 'POST', body: data }),
+    update: (id, data) => request(`/bots/${id}`, { method: 'PATCH', body: data }),
+    check: (id) => request(`/bots/${id}/check`, { method: 'POST' }),
+    remove: (id) => request(`/bots/${id}`, { method: 'DELETE' }),
+  },
+
   logs: {
     services: () => request('/logs/services'),
     // Розділи журналу (сайт, панель, бот…) зі зведенням за добу.

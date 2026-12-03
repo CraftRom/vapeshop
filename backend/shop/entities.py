@@ -68,6 +68,8 @@ class User:
     # False — бот не може написати цій людині: вона не відкривала з ним
     # чат або заблокувала його.
     bot_reachable: bool = True
+    # Telegram ID бота, через якого людина востаннє зверталась. None — основний.
+    bot_id: int | None = None
     referrer_id: int | None = None
     bonus_balance: Decimal = Decimal(0)
     # Денормалізовані лічильники. У SQL їх можна було б порахувати JOIN'ом,
@@ -178,6 +180,8 @@ class Order:
     # а не створено поточним запитом. У БД не зберігається.
     checkout_replayed: bool = False
     receipt_file_id: str | None = None
+    # Бот, через якого оформлено замовлення. None — основний.
+    bot_id: int | None = None
     contact_name: str | None = None
     contact_surname: str | None = None
     contact_patronymic: str | None = None

@@ -73,6 +73,11 @@ async def build_order_text(repo: Repository, order: Order, user: User) -> str:
     )
     if order.comment:
         text += f"\n\nКоментар: {esc(order.comment)}"
+    if getattr(order, "bot_id", None):
+        from shop import bots
+        profile = bots.profile_for_id(order.bot_id)
+        label = f"@{profile.name}" if profile and profile.name else str(order.bot_id)
+        text += f"\n\nЧерез бота: {esc(label)}"
     return text
 
 
@@ -109,8 +114,11 @@ async def notify_new_order(bot, repo: Repository, order: Order, user: User) -> b
         return False
 
     from bot import keyboards as kb
+    from shop import bots
 
     try:
+        # Адмінський чат знає лише основного бота, хоч би звідки прийшло замовлення.
+        bot = await bots.staff(bot)
         await send_html(
             bot, shop.admin_chat_id,
             await build_order_text(repo, order, user),
@@ -139,7 +147,9 @@ async def notify_cancelled_by_client(bot, repo, order, user) -> None:
         return
 
     who = f"@{esc(user.username)}" if user.username else esc(user.first_name or "клієнт")
+    from shop import bots
     try:
+        bot = await bots.staff(bot)
         await bot.send_message(
             shop.admin_chat_id,
             f"🚫 <b>Замовлення №{order.id} скасоване покупцем</b>\n"
@@ -161,9 +171,18 @@ async def notify_receipt(bot, repo, order, attachment) -> bool:
     if not shop.admin_chat_id:
         return False
     from bot import keyboards as kb
+    from shop import bots
     try:
+        # Квитанцію отримав бот клієнта, а в адмінський чат пише основний:
+        # чужий file_id Telegram не прийме, тож за потреби файл
+        # перезавантажується.
+        source = bot
+        bot = await bots.staff(bot)
+        owner = None if bots.is_primary(source) else bots.profile_of(source).bot_id
+        file = await bots.media_for(bot, attachment["file_id"], owner=owner,
+                                    filename=attachment.get("file_name") or "receipt")
         send = bot.send_photo if attachment["file_kind"] == "photo" else bot.send_document
-        await send(shop.admin_chat_id, attachment["file_id"],
+        await send(shop.admin_chat_id, file,
                    caption=f"Квитанція до замовлення №{order.id}",
                    reply_markup=kb.admin_order(order.id, order.payment_method, order.status),
                    **topic_kwargs(shop.admin_topic_id))

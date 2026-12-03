@@ -271,7 +271,7 @@ check("SERVICES = (" in _logs_py,
       "імʼя сервісу з білого списку — воно підставляється у шлях до файлу")
 check("/logs" in read("dashboard/src/App.jsx"), "сторінка журналу є в маршрутах")
 _roles_js = read("dashboard/src/roles.js")
-check("navigationFor" in read("dashboard/src/App.jsx") and "(logs|backups)" in _roles_js
+check("navigationFor" in read("dashboard/src/App.jsx") and "(logs|backups|bots)" in _roles_js
       and "return role === 'admin'" in _roles_js,
       "пункт меню видно лише системному адміністратору")
 check("/api/logs" in read("backend/api/request_log.py"),
@@ -663,7 +663,8 @@ check("set_bot_reachable" in _flow and "flow.apply_status" in _admin_bot,
       "результат доставки запамʼятовується")
 check("delivery.permanent" in _flow,
       "тимчасовий 502/timeout не позначає клієнта недоступним")
-_bot_main = read("backend/bot/__main__.py")
+# Сам цикл polling живе в bot/runner.py (кілька ботів), запуск — у __main__.
+_bot_main = read("backend/bot/__main__.py") + read("backend/bot/runner.py")
 check("drop_pending_updates=False" in _bot_main,
       "рестарт polling не викидає накопичені повідомлення")
 check("BackoffConfig" in _bot_main and "min_delay=5.0" in _bot_main,

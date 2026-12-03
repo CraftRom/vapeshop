@@ -741,6 +741,40 @@ class Repository(ABC):
     async def forget_catalog_import(self, digest: str, *, only_done: bool = False) -> None:
         """Прибирає квитанцію: явний повтор (only_done) або імпорт не прийнято."""
 
+    # ------------------------------------------------- telegram bots
+
+    @abstractmethod
+    async def list_telegram_bots(self) -> list[dict]:
+        """Додаткові боти (токен — у зашифрованому вигляді)."""
+
+    @abstractmethod
+    async def get_telegram_bot(self, record_id: int) -> dict | None:
+        """Один додатковий бот за id запису."""
+
+    @abstractmethod
+    async def add_telegram_bot(self, data: dict) -> dict:
+        """Додає бота. ValueError, якщо такий bot_id уже є."""
+
+    @abstractmethod
+    async def update_telegram_bot(self, record_id: int, fields: dict) -> dict | None:
+        """Змінює поля бота; None, якщо його немає."""
+
+    @abstractmethod
+    async def delete_telegram_bot(self, record_id: int) -> bool:
+        """Видаляє бота; його клієнти повертаються до основного."""
+
+    @abstractmethod
+    async def set_user_bot(self, tg_id: int, bot_id: int | None) -> bool:
+        """Через якого бота людина звертається (None — основний). Пише лише зміну."""
+
+    @abstractmethod
+    async def user_bot_ids(self, user_ids: list[int]) -> dict[int, int]:
+        """{user_id: bot_id} для клієнтів не основного бота."""
+
+    @abstractmethod
+    async def telegram_bot_stats(self) -> dict[int | None, dict]:
+        """Клієнти, замовлення й виручка за ботами."""
+
     # ------------------------------------------------------ lifecycle
 
     async def close(self) -> None:

@@ -60,6 +60,7 @@ const Settings = page(() => import('./pages/Settings'))
 const Operators = page(() => import('./pages/Operators'))
 const Logs = page(() => import('./pages/Logs'))
 const Backups = page(() => import('./pages/Backups'))
+const Bots = page(() => import('./pages/Bots'))
 const Instructions = page(() => import('./pages/Instructions'))
 const OrderPage = page(() => import('./pages/OrderPage'))
 
@@ -302,6 +303,7 @@ export default function App() {
         <Route path="/operators" element={<Protected><Operators /></Protected>} />
         <Route path="/logs" element={<Protected><Logs /></Protected>} />
         <Route path="/backups" element={<Protected><Backups /></Protected>} />
+        <Route path="/bots" element={<Protected><Bots /></Protected>} />
         <Route path="/instructions" element={<Protected><Instructions /></Protected>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

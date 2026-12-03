@@ -289,15 +289,20 @@ async def _notify_status(repo, bot, before: Order, fresh: Order, status: OrderSt
     from shop.services.status_messages import compose
     from shop.telegram import notify_user_detailed
 
+    from shop import bots
+
     shop = await get_shop_settings(repo)
+    # Бот клієнта — до тексту: посилання в ньому мають вести в його Mini App.
+    profile = await bots.use_user(before.user)
     text = compose(fresh, status, shop) or f"Замовлення №{before.id}: статус — «{STATUS_LABELS[status]}»."
     # Через переданого бота — того самого, що надсилає «Прийнято» й ТТН.
     # notify_user_detailed лишається запасним шляхом, коли екземпляра бота
     # немає (API без вебхука): так усі статуси доходять однаково.
     if bot is not None and hasattr(bot, "send_message"):
+        bot = await bots.for_user(bot, before.user)
         delivery = await _send_via_bot(bot, before.user.tg_id, text)
     else:
-        delivery = await notify_user_detailed(before.user.tg_id, text)
+        delivery = await notify_user_detailed(before.user.tg_id, text, token=profile.token or None)
     # Успішна доставка підтверджує зв'язок, постійна відмова («chat not
     # found», blocked) — навпаки. Тимчасові збої стан клієнта не змінюють.
     if delivery.delivered:
@@ -338,7 +343,9 @@ async def _notify_referrer(repo, bot, order: Order, reward) -> None:
         return
     from shop.services.shop_settings import get_shop_settings
     shop = await get_shop_settings(repo)
+    from shop import bots
     try:
+        bot = await bots.for_user(bot, referrer)
         await bot.send_message(
             referrer.tg_id,
             f"🎁 Вам нараховано {format_money(reward)} {shop.currency} бонусів "

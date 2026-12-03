@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import OrderedDict
 
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -12,12 +13,64 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 from bot import keyboards as kb
 from bot import texts
 from bot.greeting import is_command_trigger, is_private_only_command, send_greeting
+from shop.bots import active, profile_of, remember_user_bot
 from shop.services.shop_settings import current, get_shop_settings
 from shop.repo.factory import open_repo
 from shop.services.shop_service import get_or_create_user
 
 
 log = logging.getLogger(__name__)
+
+
+class BotContextMiddleware(BaseMiddleware):
+    """Ставить поточного бота в контекст апдейта й відсіює повтори.
+
+    Обробники в усіх ботів спільні; відрізняє їх лише бот, яким прийшов
+    апдейт. Посилання на Mini App і чат (shop.links) читають його з
+    контексту, тож клієнт додаткового бота отримує кнопки свого бота.
+
+    Повтори: після перезапуску polling (у панелі додали бота) Telegram
+    віддає ще раз останню пачку, offset якої не встиг підтвердитись, а
+    вебхук повторює апдейт, на який не дочекався відповіді. Друге «Оформити»
+    не повинно створити друге замовлення, тож нещодавні update_id кожного
+    бота пам'ятаємо.
+    """
+
+    SEEN_LIMIT = 20_000
+
+    def __init__(self) -> None:
+        self._seen: OrderedDict[tuple[int, int], None] = OrderedDict()
+
+    def _duplicate(self, bot, event) -> bool:
+        update_id = getattr(event, "update_id", None)
+        bot_id = getattr(bot, "id", None)
+        if not isinstance(update_id, int) or not isinstance(bot_id, int):
+            return False
+        key = (bot_id, update_id)
+        if key in self._seen:
+            return True
+        self._seen[key] = None
+        while len(self._seen) > self.SEEN_LIMIT:
+            self._seen.popitem(last=False)
+        return False
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        bot = data.get("bot")
+        if self._duplicate(bot, event):
+            log.info("Повторний апдейт %s пропущено", getattr(event, "update_id", "?"),
+                     extra={"event": "bot.update.duplicate", "updateId": getattr(event, "update_id", 0)})
+            return None
+        token = active.set(profile_of(bot)) if bot is not None else None
+        try:
+            return await handler(event, data)
+        finally:
+            if token is not None:
+                active.reset(token)
 
 
 class RepositoryMiddleware(BaseMiddleware):
@@ -48,6 +101,9 @@ class RepositoryMiddleware(BaseMiddleware):
                 if chat is not None and chat.type == "private" and not user.bot_reachable:
                     await repo.set_bot_reachable(user.tg_id, True)
                     user.bot_reachable = True
+                # Відтепер людині пишемо тим ботом, яким вона звернулась.
+                if chat is not None and chat.type == "private" and data.get("bot") is not None:
+                    await remember_user_bot(repo, user, data["bot"])
                 # WebApp.requestContact() НЕ повертає номер у JavaScript.
                 # Telegram надсилає власний контакт користувача повідомленням
                 # боту; саме тут зберігаємо його у профілі, щоб Mini App міг

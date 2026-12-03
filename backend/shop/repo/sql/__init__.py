@@ -23,9 +23,10 @@ from shop.repo.sql.wishlists import WishlistsMixin
 from shop.repo.sql.support import SupportMixin
 from shop.repo.sql.notifications import NotificationsMixin
 from shop.repo.sql.staff import StaffMixin
+from shop.repo.sql.bots import BotsMixin
 
 
-class SqlRepository(UsersMixin, CatalogMixin, CartMixin, OrdersMixin, PromosMixin, BroadcastsMixin, StatsMixin, ConfigurationMixin, MaintenanceMixin, OrderChatMixin, WishlistsMixin, SupportMixin, NotificationsMixin, StaffMixin, Repository):
+class SqlRepository(UsersMixin, CatalogMixin, CartMixin, OrdersMixin, PromosMixin, BroadcastsMixin, StatsMixin, ConfigurationMixin, MaintenanceMixin, OrderChatMixin, WishlistsMixin, SupportMixin, NotificationsMixin, StaffMixin, BotsMixin, Repository):
     def __init__(self, session: AsyncSession) -> None:
         self.s = session
 

@@ -1,0 +1,19 @@
+/* Сторінка «Боти»: основний і додаткові боти магазину. */
+.bots-page { min-width: 0; }
+.bots-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.bots-list > li { border: 1px solid var(--line-soft); border-radius: 12px; padding: 12px 14px; display: grid; gap: var(--space-3); }
+.bots-list > li.off { opacity: .72; }
+.bots-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3) var(--space-6); }
+.bots-main { display: grid; gap: 4px; min-width: 0; }
+.bots-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.bots-stats { display: flex; gap: var(--space-4); margin: 0; }
+.bots-stats > div { display: grid; gap: 2px; }
+.bots-stats dt { font-size: 12px; color: var(--muted); }
+.bots-stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bots-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bots-form { display: grid; gap: var(--space-3); }
+.bots-form footer { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 640px) {
+  .bots-stats { width: 100%; justify-content: space-between; }
+  .bots-actions .btn { flex: 1 1 calc(50% - 8px); min-height: 44px; }
+}

@@ -188,9 +188,10 @@ async def _notify_staff(bot, repo: Repository, thread_id: int, user, text: str) 
         return
 
     who = f"@{esc(user.username)}" if user.username else esc(user.first_name or "клієнт")
+    from shop import bots
     try:
         await send_html(
-            bot, shop.admin_chat_id,
+            await bots.staff(bot), shop.admin_chat_id,
             "🆘 <b>Нове звернення в підтримку</b>\n"
             f"Від: {who}\n\n{esc(text)}\n\n"
             f"<i>Відповісти: панель → Підтримка → чат #{thread_id}</i>",
@@ -217,7 +218,9 @@ async def send_to_client(
         return False, None
 
     signature = f"\n\n<i>{esc(author)}</i>" if author else ""
+    from shop import bots
     try:
+        bot = await bots.for_user(bot, user)
         # Reply-клавіатуру тут не чіпаємо. Вона вже встановлена на вході
         # в /ask. Це прибирає гонку: якщо менеджер закрив чат одночасно з
         # відповіддю, пізніше доставлена відповідь не поверне кнопку
@@ -257,7 +260,9 @@ async def notify_closed_by_staff(bot, repo: Repository, thread, author: str, rep
     if not user or user.bot_reachable is False:
         return False
     who = f" менеджером {esc(author)}" if author else " менеджером"
+    from shop import bots
     try:
+        bot = await bots.for_user(bot, user)
         await bot.send_message(
             user.tg_id,
             f"✅ <b>Звернення #{thread.id} завершено{who}</b>\n\n"

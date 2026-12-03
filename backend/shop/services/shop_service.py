@@ -296,11 +296,16 @@ async def create_order(
         ) if part
     ) or contact_name
 
+    from shop.bots import current_bot_id as _current_bot_id
+
     draft = Order(
         id=0, user_id=user.id, subtotal=subtotal, discount=discount,
         bonus_used=bonus_used, total=total, promo_code_id=promo_id,
         attribution=attribution or {"source": "telegram_bot", "medium": "bot", "channel":"telegram_bot"},
         payment_method=payment_method, checkout_key=(checkout_key or "").strip() or None,
+        # Бот, через якого оформлено (contextvar ставить middleware бота або
+        # автентифікація Mini App). None — основний.
+        bot_id=_current_bot_id(),
         # CRM queue-state записується разом із самим замовленням. Інакше
         # crash після COMMIT order, але до окремого UPDATE crm_state лишав
         # валідне замовлення назавжди поза синхронізацією.

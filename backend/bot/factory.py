@@ -49,8 +49,8 @@ def build_dispatcher() -> Dispatcher:
         admin, cart, catalog, chat, checkout, profile, start,
     )
     from bot.middlewares import (
-        AgeGateMiddleware, BlockedUserMiddleware, PrivateOnlyMiddleware,
-        RepositoryMiddleware,
+        AgeGateMiddleware, BlockedUserMiddleware, BotContextMiddleware,
+        PrivateOnlyMiddleware, RepositoryMiddleware,
     )
 
     storage = build_storage()
@@ -58,6 +58,9 @@ def build_dispatcher() -> Dispatcher:
     isolation = create_isolation(lock_kwargs={"timeout": 300}) \
         if callable(create_isolation) else SimpleEventIsolation()
     dp = Dispatcher(storage=storage, events_isolation=isolation)
+    # Один диспетчер обслуговує всіх ботів магазину: роутери спільні, а
+    # бот апдейта потрапляє в контекст до будь-якої іншої обробки.
+    dp.update.outer_middleware(BotContextMiddleware())
 
     for observer in (dp.message, dp.callback_query):
         # PrivateOnlyMiddleware — найпершим: у публічному чаті апдейт не має
@@ -93,7 +96,7 @@ def bot_id() -> str:
     return (settings.bot_token or "").split(":", 1)[0] or "0"
 
 
-def webhook_path() -> str:
+def webhook_path(for_bot: int | str | None = None) -> str:
     """Адреса вебхука: секрет плюс ідентифікатор бота.
 
     Ідентифікатор потрібен через болючий сценарій зміни бота. Раніше адреса
@@ -105,4 +108,4 @@ def webhook_path() -> str:
     Тепер апдейти від чужого бота відсіюються за шляхом.
     """
     secret = settings.webhook_secret or "hook"
-    return f"/api/telegram/{secret}/{bot_id()}"
+    return f"/api/telegram/{secret}/{for_bot or bot_id()}"

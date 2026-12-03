@@ -7,6 +7,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, Message
 
 from bot import keyboards as kb
+from shop import bots
 from shop.telegram_text import split_html, units, answer_html, CAPTION_LIMIT
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.exceptions import TelegramBadRequest
@@ -112,10 +113,16 @@ async def open_product(callback: CallbackQuery, repo: Repository, user: User) ->
     if photo:
         # Keep the old card until the replacement was delivered successfully.
         caption = header if details else text
-        await callback.message.answer_photo(
-            photo, caption=caption if units(caption) <= CAPTION_LIMIT else None,
+        # file_id фото належить основному боту; додатковий отримує файл
+        # перезавантаженим один раз, далі — зі свого кешу.
+        current_bot = getattr(callback, "bot", None)
+        media = await bots.media_for(current_bot, photo) if product.photo_file_id else photo
+        sent = await callback.message.answer_photo(
+            media, caption=caption if units(caption) <= CAPTION_LIMIT else None,
             reply_markup=markup if units(caption) <= CAPTION_LIMIT else None,
         )
+        if media is not photo:
+            bots.remember_media(current_bot, photo, sent)
         if units(caption) > CAPTION_LIMIT:
             await answer_html(callback.message, header, reply_markup=markup)
     else:

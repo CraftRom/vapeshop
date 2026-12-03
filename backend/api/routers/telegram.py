@@ -19,7 +19,6 @@ from fastapi import APIRouter, Header, HTTPException, Request, status
 from fastapi.security.utils import get_authorization_scheme_param
 
 from bot.factory import bot_id, build_bot, build_dispatcher, webhook_path
-from aiogram.types import BotCommand
 
 from shop import security_log as security
 from shop.config import canonical_public_url, settings
@@ -55,6 +54,10 @@ def _instances():
         _bot = build_bot()
         _dp = build_dispatcher()
         _bot_token = settings.bot_token
+        from shop import bots
+
+        # Один екземпляр основного бота на процес — і для панелі, і для пулу.
+        bots.adopt(_bot)
     return _bot, _dp
 
 
@@ -75,6 +78,10 @@ async def close_bot() -> None:
     сповіщення про помилку.
     """
     global _bot, _dp, _bot_token
+    from shop import bots
+
+    # Пул додаткових ботів (сповіщення їхнім клієнтам, вебхуки) — теж.
+    await bots.close_all()
     if _bot is None:
         return
     try:
@@ -106,6 +113,21 @@ def webhook_header_secret() -> str:
     """
     material = f"telegram-webhook:{settings.webhook_secret}".encode()
     return hmac.new(settings.jwt_secret.encode(), material, hashlib.sha256).hexdigest()
+
+
+async def _webhook_bot(hook_bot_id: str):
+    """Бот за ідентифікатором зі шляху: True — основний, Bot — додатковий, None — чужий."""
+    if hook_bot_id == bot_id():
+        return True
+    if not hook_bot_id.isdecimal():
+        return None
+    from shop import bots
+
+    await bots.refresh()
+    profile = bots.profile_for_id(int(hook_bot_id))
+    if profile is None or profile.primary:
+        return None
+    return bots.bot_for(profile)
 
 
 @router.post("/telegram/{secret}/{hook_bot_id}")
@@ -142,18 +164,20 @@ async def telegram_webhook(
         security.record("security.webhook.bad_secret", reason="підпис заголовка")
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
 
-    if hook_bot_id != bot_id():
+    target = await _webhook_bot(hook_bot_id)
+    if target is None:
         # Апдейт від бота, який у нас більше не налаштований
         log.warning(
-            "Апдейт від бота %s, а налаштований %s. У старого бота лишився "
-            "вебхук — зніміть його: /api/telegram-detach",
-            hook_bot_id, bot_id(),
+            "Апдейт від бота %s, якого немає серед ботів магазину. У старого бота "
+            "лишився вебхук — зніміть його: /api/telegram-detach",
+            hook_bot_id,
         )
         security.record("security.webhook.foreign_bot",
                         reason=f"{hook_bot_id} замість {bot_id()}")
         raise HTTPException(status.HTTP_409_CONFLICT, "Цей бот більше не обслуговується")
 
-    bot, dp = _instances()
+    main_bot, dp = _instances()
+    bot = main_bot if target is True else target
     try:
         update = Update.model_validate(await request.json(), context={"bot": bot})
     except (json.JSONDecodeError, ValidationError):
@@ -222,33 +246,26 @@ async def setup_webhook(authorization: str = Header(default="")):
 
     bot, _ = _instances()
     url = public_url + webhook_path()
-    # secret_token: Telegram підписує ним кожен апдейт у заголовку
-    # X-Telegram-Bot-Api-Secret-Token. Секрет у шляху лишається як був —
-    # він потрібен, щоб чужий запит не дійшов навіть до обробника, — але
-    # шлях видно всюди: у логах nginx, у Referer, у будь-якому проксі
-    # дорогою. Заголовок не видно ніде, і саме він доводить, що апдейт
-    # справді від Telegram, а не підкинутий тим, хто підгледів адресу.
-    await bot.set_webhook(
-        url,
-        drop_pending_updates=False,
-        secret_token=webhook_header_secret(),
-    )
-
-    # Синя кнопка біля поля вводу — головний вхід у вітрину.
-    # Telegram вимагає https, тож на локальному хості вона не зʼявиться.
-    shop_url = storefront_url(public_url)
-    menu_set = await sync_menu(bot, public_url)
-
+    menu_set = await _setup_one(bot, url, public_url)
     me = await bot.get_me()
-    # Перелік команд у меню біля поля вводу. Без нього користувач не знає,
-    # що бот узагалі щось розуміє, крім /start.
-    await bot.set_my_commands([
-        BotCommand(command="shop", description="Відкрити магазин"),
-        BotCommand(command="orders", description="Мої замовлення"),
-        BotCommand(command="ask", description="Написати менеджеру / техпідтримці"),
-        BotCommand(command="done", description="Завершити звернення"),
-        BotCommand(command="help", description="Довідка"),
-    ])
+    shop_url = storefront_url(public_url)
+
+    # Додаткові боти — на ту саму адресу зі своїм ідентифікатором у шляху.
+    # Збій одного не зриває налаштування решти: його видно в результаті.
+    from shop import bots
+
+    await bots.refresh(force=True)
+    extra = []
+    for profile in bots.extras():
+        extra_url = f"{public_url}{webhook_path(profile.bot_id)}"
+        try:
+            await _setup_one(bots.bot_for(profile), extra_url, public_url)
+            extra.append({"bot": f"@{profile.name}", "bot_id": profile.bot_id, "webhook_url": extra_url})
+        except Exception as exc:
+            log.warning("Вебхук бота @%s не налаштовано", profile.name, exc_info=True,
+                        extra={"event": "bot.webhook.setup_failed", "botId": profile.bot_id})
+            extra.append({"bot": f"@{profile.name}", "bot_id": profile.bot_id,
+                          "error": type(exc).__name__})
 
     info = await bot.get_webhook_info()
     return {
@@ -258,4 +275,25 @@ async def setup_webhook(authorization: str = Header(default="")):
         "pending_updates": info.pending_update_count,
         "shop_url": shop_url,
         "menu_button": "встановлено" if menu_set else "пропущено: потрібен https",
+        "extra_bots": extra,
     }
+
+
+async def _setup_one(bot, url: str, public_url: str) -> bool:
+    """Вебхук, кнопка меню й команди для одного бота."""
+    # secret_token: Telegram підписує ним кожен апдейт у заголовку
+    # X-Telegram-Bot-Api-Secret-Token. Секрет у шляху лишається як був —
+    # він потрібен, щоб чужий запит не дійшов навіть до обробника, — але
+    # шлях видно всюди: у логах nginx, у Referer, у будь-якому проксі
+    # дорогою. Заголовок не видно ніде, і саме він доводить, що апдейт
+    # справді від Telegram, а не підкинутий тим, хто підгледів адресу.
+    await bot.set_webhook(url, drop_pending_updates=False, secret_token=webhook_header_secret())
+    # Синя кнопка біля поля вводу — головний вхід у вітрину.
+    # Telegram вимагає https, тож на локальному хості вона не зʼявиться.
+    menu_set = await sync_menu(bot, public_url)
+    # Перелік команд у меню біля поля вводу. Без нього користувач не знає,
+    # що бот узагалі щось розуміє, крім /start.
+    from bot.runner import COMMANDS
+
+    await bot.set_my_commands(COMMANDS)
+    return menu_set
