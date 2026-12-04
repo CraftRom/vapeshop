@@ -21,6 +21,20 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
    `/etc/letsencrypt/live/<SITE_DOMAIN>`. Сертифікат `elfar.pp.ua` не змінюється, тож збій DNS сайту
    не зламає його подовження, а перевірка ACCORD «сертифікат ELFAR не змінився» проходить.
    Подовжує його той самий `certbot renew` у promo-controller.
+   **Або Cloudflare Origin CA — так само, як підключено ACCORD.** Cloudflare → домен сайту → SSL/TLS →
+   Origin Server → Create Certificate (RSA, hostnames `vapora.pp.ua` і `*.vapora.pp.ua`). Збережіть
+   сертифікат і ключ на сервері:
+   ```bash
+   sudo install -d -m 700 /etc/vapora/tls
+   sudo nano /etc/vapora/tls/origin.pem   # Origin Certificate
+   sudo nano /etc/vapora/tls/origin.key   # Private Key
+   sudo chmod 600 /etc/vapora/tls/origin.key
+   sudo bash deploy/site-cert.sh --origin
+   ```
+   Скрипт перевіряє пару ключ/сертифікат, підпис Cloudflare Origin CA (`deploy/tls/`), домен і строк,
+   а вже потім кладе файли й перезавантажує nginx (лише після `nginx -t`). Origin CA довіряє тільки
+   Cloudflare: проксі (помаранчева хмарка) обовʼязковий, SSL/TLS → **Full (strict)**. Подовжувати не
+   треба. Повернутися на Let's Encrypt: `site-cert.sh --replace-origin`.
 5. `python3 deploy/check-public-routes.py --site --external` — редирект на HTTPS, SPA (а не чужий upstream),
    `site-config`, закритий `/api/orders`.
 6. Панель → Налаштування → «Сайт»: назва сайту (`site_name`, за замовчуванням Vapora), заголовок головної,
