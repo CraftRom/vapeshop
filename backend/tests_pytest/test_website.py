@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import re
 import httpx
 import pytest
 import pytest_asyncio
@@ -241,7 +242,11 @@ def test_site_domain_nginx_exposes_only_storefront_api(tmp_path):
     edge = tmp_path / "accord-main.conf"
     edge.write_text("server { server_name accordniche.pp.ua shop.accordniche.pp.ua; }\n")
     out = dc.render(template, "elfar.pp.ua", [], "shop.example.com", edge)
-    site = out.split("server_name shop.example.com;", 2)[2].split("\nserver {", 1)[0]
+    site = out.split("server_name shop.example.com;", 1)[1].split("\nserver {", 1)[0]
+    # www — лише 308 на голий домен, з тим самим сертифікатом (Origin CA покриває *.домен).
+    www = out.split("server_name www.shop.example.com;", 1)[1].split("\n}", 1)[0]
+    assert "return 308 https://shop.example.com$request_uri;" in www
+    assert "server_name shop.example.com www.shop.example.com;" in out
     assert "location ~ ^/api/(public|web)/" in site
     assert "location /api/ { return 404; }" in site
     assert "$website_static" in site and "$dashboard_static" not in site
@@ -262,7 +267,8 @@ def test_site_domain_is_not_added_to_the_main_certificate(tmp_path, capsys, monk
     monkeypatch.chdir(deploy)
     for action, expected in (("domains", "elfar.pp.ua\nwww.elfar.pp.ua\n"), ("site", "shop.example.com\n")):
         monkeypatch.setattr("sys.argv", ["domain_config.py", action, "--env", str(env)])
-        exec(compile((deploy / "domain_config.py").read_text(), "domain_config.py", "exec"), {"__name__": "__main__"})
+        exec(compile((deploy / "domain_config.py").read_text(), "domain_config.py", "exec"),
+             {"__name__": "__main__", "__file__": str(deploy / "domain_config.py")})
         assert capsys.readouterr().out == expected
 
 
@@ -429,3 +435,162 @@ def test_site_nginx_block_inserts_seo_head_and_answers_real_404():
     assert "/api/public/seo/sitemap.xml" in block and "/api/public/seo/robots.txt" in block
     # Збій API не ламає сторінку: 500 auth_request — сторінка без перевірки, помилка head — типові теги.
     assert "error_page 500 = /__page_unchecked;" in block and "= /__seo_empty;" in block
+
+
+async def _seo_client(env):
+    from api.routers import seo as seo_router
+    app = FastAPI()
+    app.include_router(seo_router.router, prefix='/api/public/seo')
+    repo = SqlRepository(env.session)
+    app.dependency_overrides[get_repo] = lambda: repo
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN), repo
+
+
+@pytest.mark.asyncio
+async def test_seo_head_parity_with_accord(env, staff, monkeypatch):
+    """x-default, og:title, RSS, @id-звʼязки, CollectionPage, BlogPosting, noindex пошуку й статті."""
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    repo = SqlRepository(env.session)
+    home = await seo.head_for(repo, '/')
+    assert 'hreflang="x-default" href="https://shop.example.com/"' in home
+    assert 'type="application/rss+xml"' in home and 'https://shop.example.com/blog/rss.xml' in home
+    assert '"@id":"https://shop.example.com/#website"' in home and '"inLanguage":"uk-UA"' in home
+    assert '"publisher":{"@id":"https://shop.example.com/#organization"}' in home and '"EntryPoint"' in home
+    product = await seo.head_for(repo, '/product/1')
+    assert '<meta property="og:title" content="Рідина 30 мл" />' in product
+    assert '"@id":"https://shop.example.com/product/1-ridyna-30-ml#product"' in product
+    assert 'content="new"' in product and 'product:condition' in product
+    category = await seo.head_for(repo, '/catalog/1-ridyny')
+    assert '"@type":"CollectionPage"' in category and '"ItemList"' in category
+    assert '/product/1-ridyna-30-ml' in category and '/product/5-' not in category
+    search = await seo.head_for(repo, '/catalog?q=рідина')
+    assert 'noindex' in search and 'rel="canonical"' not in search
+    assert 'rel="canonical"' in await seo.head_for(repo, '/catalog?sort=price')
+
+    draft = {'title': 'Як обрати рідину', 'excerpt': 'Коротко', 'rubric': 'Поради', 'body': 'Текст статті ' * 30,
+             'status': 'published', 'author_name': 'Олена Коваль', 'focus_keyword': 'вибір рідини'}
+    post = (await env.post('/api/blog/posts', headers=staff, json=draft)).json()
+    assert post['focus_keyword'] == 'вибір рідини' and post['noindex'] is False
+    article = await seo.head_for(repo, f"/blog/{post['slug']}")
+    assert '"@type":"BlogPosting"' in article and '"keywords":"вибір рідини"' in article
+    assert '"author":{"@type":"Person","name":"Олена Коваль"}' in article and '"wordCount":60' in article
+    assert 'article:modified_time' in article and '"isPartOf":{"@type":"Blog"' in article
+    assert 'index, follow' in article
+    hidden = (await env.put(f"/api/blog/posts/{post['id']}", headers=staff,
+                            json={**draft, 'noindex': True, 'version': post['version']})).json()
+    assert hidden['noindex'] is True
+    article = await seo.head_for(repo, f"/blog/{post['slug']}")
+    assert 'noindex, follow' in article and await seo.page_exists(repo, f"/blog/{post['slug']}")
+    from urllib.parse import quote
+    assert '/blog/' + quote(hidden['slug']) not in await seo.sitemap(repo), 'noindex articles stay out of the sitemap'
+
+
+@pytest.mark.asyncio
+async def test_sitemap_index_sections_rss_etag_and_cache(env, staff, monkeypatch):
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache, save_shop_settings
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    seo.invalidate()
+    client, repo = await _seo_client(env)
+    async with client:
+        index = await client.get('/api/public/seo/sitemap.xml')
+        assert index.status_code == 200 and '<sitemapindex' in index.text
+        for name in ('pages', 'products', 'blog'):
+            assert f'https://shop.example.com/sitemap-{name}.xml' in index.text
+        etag = index.headers['etag']
+        assert (await client.get('/api/public/seo/sitemap.xml', headers={'If-None-Match': etag})).status_code == 304
+        products = (await client.get('/api/public/seo/sitemap-products.xml')).text
+        assert '/product/1-ridyna-30-ml' in products and '<image:loc>https://shop.example.com/media/p1.jpg' in products
+        assert re.search(r'<lastmod>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d', products), 'full ISO lastmod as in ACCORD'
+        pages = (await client.get('/api/public/seo/sitemap-pages.xml')).text
+        assert '/catalog/1-ridyny' in pages and '/contacts' in pages
+        assert (await client.get('/api/public/seo/sitemap-nope.xml')).status_code == 404
+
+        post = (await env.post('/api/blog/posts', headers=staff, json={
+            'title': 'Новини магазину', 'excerpt': 'Що нового', 'body': 'Текст статті ' * 10, 'status': 'published'})).json()
+        blog = (await client.get('/api/public/seo/sitemap-blog.xml')).text
+        from urllib.parse import quote
+        assert '/blog/' + quote(post['slug']) in blog, 'saving an article invalidates the cache'
+        rss = await client.get('/api/public/seo/blog-rss.xml')
+        assert rss.status_code == 200 and 'application/rss+xml' in rss.headers['content-type']
+        assert '<title>Новини магазину</title>' in rss.text and '<atom:link href="https://shop.example.com/blog/rss.xml"' in rss.text
+
+        # Майбутня стаття: її немає зараз, а кеш спливає до часу її виходу.
+        from datetime import datetime, timedelta, timezone
+        later = (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat()
+        await env.post('/api/blog/posts', headers=staff, json={
+            'title': 'Заплановано', 'body': 'Текст статті ' * 10, 'status': 'published', 'published_at': later})
+        await client.get('/api/public/seo/sitemap.xml')
+        cached = next(iter(seo._CACHE.values()))
+        assert cached['expires'] - __import__('time').monotonic() <= 31
+        assert '/blog/' + quote('заплановано') not in cached['docs']['blog']
+
+        await save_shop_settings(repo, {'blog_enabled': False})
+        invalidate_cache()
+        index = (await client.get('/api/public/seo/sitemap.xml')).text
+        assert 'sitemap-blog' not in index, 'settings fingerprint drops the stale cache'
+        assert (await client.get('/api/public/seo/sitemap-blog.xml')).status_code == 404
+        assert (await client.get('/api/public/seo/blog-rss.xml')).status_code == 404
+        assert 'rss+xml' not in await seo.head_for(repo, '/')
+        await save_shop_settings(repo, {'blog_enabled': True})
+        invalidate_cache()
+
+
+@pytest.mark.asyncio
+async def test_indexnow_key_file_and_debounced_notify(env, monkeypatch):
+    from shop.services import indexnow, seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    client, repo = await _seo_client(env)
+    async with client:
+        monkeypatch.setattr(settings, 'indexnow_key', '')
+        assert indexnow.key() is None
+        assert (await client.get('/api/public/seo/indexnow/abcdef12.txt')).status_code == 404
+        monkeypatch.setattr(settings, 'indexnow_key', 'bad_key!')
+        assert indexnow.key() is None, 'only [A-Za-z0-9-]{8,128}'
+        monkeypatch.setattr(settings, 'indexnow_key', 'abcdef1234567890')
+        assert (await client.get('/api/public/seo/indexnow/abcdef1234567890.txt')).text == 'abcdef1234567890'
+        assert (await client.get('/api/public/seo/indexnow/someoneelse1.txt')).status_code == 404
+
+    sent = []
+
+    async def fake_send(origin, urls):
+        sent.append((origin, urls))
+    monkeypatch.setattr(indexnow, 'send', fake_send)
+    monkeypatch.setattr(indexnow, 'DEBOUNCE_SECONDS', 0.01)
+    await seo.announce(repo, '/product/1-ridyna-30-ml')
+    await seo.announce(repo, '/product/2-kartrydzh', '//evil.example/x')
+    import asyncio
+    await asyncio.sleep(0.1)
+    assert sent == [('https://shop.example.com', ['https://shop.example.com/product/1-ridyna-30-ml',
+                                                  'https://shop.example.com/product/2-kartrydzh',
+                                                  'https://shop.example.com/sitemap.xml'])]
+    assert indexnow.urls('http://shop.example.com', '/x') == [], 'only https origins'
+
+
+def test_indexnow_key_is_editable_and_generated_in_the_env_panel():
+    from shop import env_catalog
+    from shop.config import Settings
+    item = next(i for i in env_catalog.describe(Settings) if i['field'] == 'indexnow_key')
+    assert item['group'] == 'site' and item['generate'] and not item['secret']
+    assert re.fullmatch(r'[0-9a-f]{32}', env_catalog.generate('indexnow_key'))
+    field = Settings.model_fields['indexnow_key']
+    assert env_catalog.normalize('indexnow_key', 'abc-DEF-123', field) == 'abc-DEF-123'
+    with pytest.raises(env_catalog.EnvValueError):
+        env_catalog.normalize('indexnow_key', 'has_underscore', field)
+
+
+def test_site_nginx_routes_sitemap_sections_rss_and_indexnow_before_static():
+    config, _ = _deploy_module("domain_config")
+    block = config.render("__SITE_SERVERS__", "elfar.pp.ua", [], "shop.example.com", edge_conf="/nonexistent")
+    sections = block.index('location ~ "^/sitemap-(pages|products|blog)\\.xml$"')
+    key = block.index('location ~ "^/([A-Za-z0-9-]{8,128})\\.txt$"')
+    static = block.index('location ~ "^/[A-Za-z0-9._-]+\\.(?:svg|png')
+    assert sections < static and key < static, 'regex locations match in order: API routes must come first'
+    assert "location = /blog/rss.xml" in block and "/api/public/seo/blog-rss.xml" in block
+    assert 'location ~ "^/sitemap[^/]*\\.xml$" { return 404; }' in block

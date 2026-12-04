@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from starlette.concurrency import run_in_threadpool
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from typing import Literal
 from pydantic import BaseModel
 from fastapi.responses import Response
@@ -15,7 +15,29 @@ from api.schemas import CategoryIn, CategoryOut, SubcategoryIn, SubcategoryOut, 
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 
-router = APIRouter(dependencies=[Depends(require_staff)])
+async def _seo_cache(request: Request):
+    """Будь-яка зміна каталогу скидає кеш sitemap (як invalidate() у ACCORD)."""
+    yield
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        from shop.services import seo
+        seo.invalidate()
+
+
+router = APIRouter(dependencies=[Depends(require_staff), Depends(_seo_cache)])
+
+
+async def _announce(repo, product, *, always: bool = False) -> None:
+    """IndexNow про сторінку товару (без ключа — лише скидання кешу).
+
+    always — сторінка зникла з сайту (приховано, видалено): пошуковик має
+    перевірити адресу й побачити 404 якомога раніше.
+    """
+    from api.routers.site import _sellable
+    from shop.services import seo
+    if product is None:
+        return
+    visible = _sellable(product)
+    await seo.announce(repo, *([seo.product_path(product)] if visible or always else []))
 
 
 @router.get("/categories", response_model=list[CategoryOut])
@@ -148,6 +170,7 @@ async def create_product(data: ProductIn, who: Principal = Depends(require_staff
     await safe_publish(repo, "product.created", "Новий товар у каталозі",
                        f"{product.name} · {product.stock} шт. · {product.price} ₴",
                        href=f"/catalog/products/{product.id}", entity_id=product.id, actor=who.name or who.login)
+    await _announce(repo, product)
     return product
 
 
@@ -191,6 +214,7 @@ async def _save_product(product_id, payload, repo):
         raise HTTPException(400, str(exc)) from exc
     if not product:
         raise HTTPException(404, "Товар не знайдено")
+    await _announce(repo, product, always=True)
     return product
 
 
@@ -217,6 +241,7 @@ async def set_stock(product_id: int, data: StockIn, repo: Repository = Depends(g
     product = await repo.set_stock(product_id, data.stock)
     if not product:
         raise HTTPException(404, "Товар не знайдено")
+    await _announce(repo, product)
     return product
 
 
@@ -230,14 +255,18 @@ async def adjust_stock(product_id: int, data: StockDeltaIn, repo: Repository = D
         if data.delta < 0:
             raise HTTPException(409, "Залишок уже змінився — оновіть товар")
         raise HTTPException(404, "Товар не знайдено")
+    if data.delta:
+        await _announce(repo, product)
     return product
 
 
 @router.delete("/products/{product_id}", status_code=204)
 async def delete_product(product_id: int, repo: Repository = Depends(get_repo)):
     # М'яке видалення — історія замовлень має лишитись читабельною
-    if not await repo.update_product(product_id, {"is_active": False}):
+    product = await repo.update_product(product_id, {"is_active": False})
+    if not product:
         raise HTTPException(404, "Товар не знайдено")
+    await _announce(repo, product, always=True)
 
 # ------------------------------- bulk product import / export
 from fastapi import BackgroundTasks, File, Form, UploadFile

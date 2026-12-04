@@ -199,6 +199,10 @@ class BlogPost(Base):
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
     seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Головне пошукове слово статті (keywords у JSON-LD) і заборона індексації
+    # окремої статті: її не буде в sitemap, RSS та IndexNow.
+    focus_keyword: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    noindex: Mapped[bool] = mapped_column(Boolean, default=False, server_default=_SQL_FALSE)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     created_by: Mapped[str] = mapped_column(String(64))

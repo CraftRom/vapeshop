@@ -49,10 +49,22 @@ def load_site(path):
 SITE_SERVER = '''
 server {{
     listen 80;
-    server_name {site};
+    server_name {site} www.{site};
     include /etc/nginx/deny.d/*.conf;
     location /.well-known/acme-challenge/ {{ root /var/www/certbot; }}
     location / {{ return 308 https://{site}$request_uri; }}
+}}
+# www.<сайт> — лише переадресація на головну адресу (один canonical для SEO).
+# Сертифікат Cloudflare Origin CA за замовчуванням покриває і {site}, і *.{site}.
+server {{
+    listen 443 ssl;
+    http2 on;
+    server_name www.{site};
+    include /etc/nginx/deny.d/*.conf;
+    ssl_certificate     /etc/letsencrypt/live/{site}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{site}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    return 308 https://{site}$request_uri;
 }}
 server {{
     listen 443 ssl;
@@ -102,6 +114,12 @@ server {{
     # SEO (shop/services/seo.py, як у ACCORD NICHE): robots і sitemap будує API.
     location = /robots.txt {{ proxy_pass $api_backend/api/public/seo/robots.txt; proxy_set_header Host $host; }}
     location = /sitemap.xml {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/sitemap.xml; proxy_set_header Host $host; }}
+    # Розділи sitemap, RSS блогу й ключ IndexNow. Регулярні локації — до
+    # статики нижче, інакше /sitemap-*.xml і /<ключ>.txt пішли б у збірку сайту.
+    location ~ "^/sitemap-(pages|products|blog)\\.xml$" {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/sitemap-$1.xml; proxy_set_header Host $host; }}
+    location ~ "^/sitemap[^/]*\\.xml$" {{ return 404; }}
+    location = /blog/rss.xml {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/blog-rss.xml; proxy_set_header Host $host; }}
+    location ~ "^/([A-Za-z0-9-]{{8,128}})\\.txt$" {{ limit_req zone=api burst=5 nodelay; proxy_pass $api_backend/api/public/seo/indexnow/$1.txt; proxy_set_header Host $host; }}
 
     # Спільні заголовки сторінок сайту; локації з власним add_header їх не успадковують.
     include /etc/nginx/hsts.d/*.conf;
@@ -217,7 +235,7 @@ server {{
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['primary', 'domains', 'site', 'render'])
-    parser.add_argument('--env', default='../.env')
+    parser.add_argument('--env', default=str(Path(__file__).resolve().parent.parent / '.env'))
     parser.add_argument('--template', default='nginx/app.conf.template')
     parser.add_argument('--output', default='nginx/generated/app.conf')
     args = parser.parse_args()

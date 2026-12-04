@@ -1,4 +1,4 @@
-"""SEO сайту Vapora: фрагмент <head> для SSI, перевірка сторінки, sitemap.xml, robots.txt.
+"""SEO сайту Vapora: фрагмент <head> для SSI, перевірка сторінки, sitemap, RSS, IndexNow, robots.txt.
 
 Nginx сайту передає адресу відвідувача в X-Site-Path (див. deploy/domain_config.py);
 параметр path — для ручної перевірки.
@@ -10,7 +10,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
-from shop.services import seo
+from shop.services import indexnow, seo
 
 router = APIRouter()
 
@@ -31,13 +31,46 @@ async def exists(path: str = Query("/", max_length=600), x_site_path: str | None
     return Response(status_code=204 if found else 403, headers={"Cache-Control": "no-store"})
 
 
-@router.get("/sitemap.xml", include_in_schema=False)
-async def sitemap(repo: Repository = Depends(get_repo)):
+async def _document(repo, name: str, media_type: str, if_none_match: str | None):
     try:
-        body = await seo.sitemap(repo)
+        body, etag = await seo.document(repo, name)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
-    return Response(body, media_type="application/xml; charset=utf-8", headers={"Cache-Control": "public, max-age=300"})
+    headers = {"Cache-Control": "public, max-age=300", "ETag": f'"{etag}"'}
+    if if_none_match and etag in if_none_match:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type=media_type, headers=headers)
+
+
+@router.get("/sitemap.xml", include_in_schema=False)
+async def sitemap_index(if_none_match: str | None = Header(None, max_length=200),
+                        repo: Repository = Depends(get_repo)):
+    """Індекс: /sitemap-pages.xml, /sitemap-products.xml, /sitemap-blog.xml."""
+    return await _document(repo, "index", "application/xml; charset=utf-8", if_none_match)
+
+
+@router.get("/sitemap-{section}.xml", include_in_schema=False)
+async def sitemap_section(section: str, if_none_match: str | None = Header(None, max_length=200),
+                          repo: Repository = Depends(get_repo)):
+    if section not in seo.SECTIONS:
+        raise HTTPException(404, "Not found")
+    return await _document(repo, section, "application/xml; charset=utf-8", if_none_match)
+
+
+@router.get("/blog-rss.xml", include_in_schema=False)
+async def blog_rss(if_none_match: str | None = Header(None, max_length=200),
+                   repo: Repository = Depends(get_repo)):
+    """RSS 2.0 блогу (https://<домен>/blog/rss.xml). Вимкнений блог — 404."""
+    return await _document(repo, "rss", "application/rss+xml; charset=utf-8", if_none_match)
+
+
+@router.get("/indexnow/{name}.txt", include_in_schema=False)
+async def indexnow_key(name: str):
+    """Підтвердження власника для IndexNow: https://<домен>/<ключ>.txt повертає сам ключ."""
+    key = indexnow.key()
+    if not key or name != key:
+        raise HTTPException(404, "Not found")
+    return PlainTextResponse(key, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/robots.txt", include_in_schema=False)

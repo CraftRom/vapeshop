@@ -52,9 +52,12 @@ class PostIn(BaseModel):
     status: str = Field("draft", pattern=Status)
     seo_title: str = Field("", max_length=120)
     seo_description: str = Field("", max_length=300)
+    focus_keyword: str = Field("", max_length=80)
+    noindex: bool = False
     published_at: datetime | None = None
 
-    @field_validator("title", "excerpt", "rubric", "author_name", "seo_title", "seo_description", "cover_alt")
+    @field_validator("title", "excerpt", "rubric", "author_name", "seo_title", "seo_description", "cover_alt",
+                     "focus_keyword")
     @classmethod
     def _strip(cls, value: str) -> str:
         return " ".join(str(value or "").split())
@@ -82,6 +85,7 @@ def _full(post) -> dict:
 def _admin(post) -> dict:
     return {**_full(post), "status": post.status, "version": post.version,
             "seo_title": post.seo_title, "seo_description": post.seo_description,
+            "focus_keyword": post.focus_keyword, "noindex": post.noindex,
             "created_by": post.created_by, "updated_by": post.updated_by}
 
 
@@ -128,6 +132,27 @@ def post_values(data: PostIn) -> dict:
             raise HTTPException(422, "Перед публікацією додайте текст статті")
         values["published_at"] = data.published_at or now()
     return values
+
+
+def _path(post) -> str:
+    from shop.services.seo import post_path
+    return post_path(post)
+
+
+async def announce(repo, post, *old_paths: str) -> None:
+    """Скинути кеш sitemap/RSS і повідомити IndexNow про видиму статтю.
+
+    Колишня адреса (перейменування, видалення) теж іде в IndexNow: пошуковик
+    перевірить її й побачить переадресацію чи 404 раніше, ніж за тижні.
+    """
+    from shop.services import seo
+    paths = list(old_paths)
+    if post is not None:
+        at = _aware(post.published_at)
+        live = post.status == "published" and at is not None and at <= now()
+        if live and not post.noindex:
+            paths.append(_path(post))
+    await seo.announce(repo, *(paths and [*paths, "/blog"]))
 
 
 async def reserve_slug(repo, slug, post_id):
@@ -224,13 +249,18 @@ async def create_post(data: PostIn, who: Principal = Depends(require_admin), rep
         raise
     security_log.record("blog.post.created", actor=who.login, role=who.role.value, reason=str(post.id))
     await repo.s.refresh(post)
+    await announce(repo, post)
     return _admin(post)
 
 
 @admin.put("/posts/{post_id}")
 async def update_post(post_id: int, data: PostUpdate, who: Principal = Depends(require_admin),
                       repo: Repository = Depends(get_repo)):
-    await get_post(repo, post_id)
+    # Колонки, а не обʼєкт: живий екземпляр у сесії не оновився б з RETURNING нижче.
+    before = (await repo.s.execute(select(m.BlogPost.slug, m.BlogPost.status).where(m.BlogPost.id == post_id))).first()
+    if before is None:
+        raise HTTPException(404, "Публікацію не знайдено")
+    old_path = _path(before) if before.status == "published" else ""
     values = post_values(data)
     try:
         result = await repo.s.execute(update(m.BlogPost).where(
@@ -249,13 +279,17 @@ async def update_post(post_id: int, data: PostUpdate, who: Principal = Depends(r
         await repo.s.rollback()
         raise
     security_log.record("blog.post.changed", actor=who.login, role=who.role.value, reason=str(post_id))
-    return _admin(await get_post(repo, post_id))
+    post = await get_post(repo, post_id)
+    await announce(repo, post, *([old_path] if old_path and old_path != _path(post) else []))
+    return _admin(post)
 
 
 @admin.delete("/posts/{post_id}", status_code=204)
 async def delete_post(post_id: int, who: Principal = Depends(require_admin), repo: Repository = Depends(get_repo)):
-    await get_post(repo, post_id)
+    post = await get_post(repo, post_id)
+    old_path = _path(post) if post.status == "published" else ""
     await repo.s.execute(delete(m.BlogPost).where(m.BlogPost.id == post_id))
     await repo.s.commit()
+    await announce(repo, None, *([old_path] if old_path else []))
     security_log.record("blog.post.deleted", actor=who.login, role=who.role.value, reason=str(post_id))
     return Response(status_code=204)

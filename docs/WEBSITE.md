@@ -21,6 +21,20 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
    `/etc/letsencrypt/live/<SITE_DOMAIN>`. Сертифікат `elfar.pp.ua` не змінюється, тож збій DNS сайту
    не зламає його подовження, а перевірка ACCORD «сертифікат ELFAR не змінився» проходить.
    Подовжує його той самий `certbot renew` у promo-controller.
+   **Або Cloudflare Origin CA — так само, як підключено ACCORD.** Cloudflare → домен сайту → SSL/TLS →
+   Origin Server → Create Certificate (RSA, hostnames `vapora.pp.ua` і `*.vapora.pp.ua`). Збережіть
+   сертифікат і ключ на сервері:
+   ```bash
+   sudo install -d -m 700 /etc/vapora/tls
+   sudo nano /etc/vapora/tls/origin.pem   # Origin Certificate
+   sudo nano /etc/vapora/tls/origin.key   # Private Key
+   sudo chmod 600 /etc/vapora/tls/origin.key
+   sudo bash deploy/site-cert.sh --origin
+   ```
+   Скрипт перевіряє пару ключ/сертифікат, підпис Cloudflare Origin CA (`deploy/tls/`), домен і строк,
+   а вже потім кладе файли й перезавантажує nginx (лише після `nginx -t`). Origin CA довіряє тільки
+   Cloudflare: проксі (помаранчева хмарка) обовʼязковий, SSL/TLS → **Full (strict)**. Подовжувати не
+   треба. Повернутися на Let's Encrypt: `site-cert.sh --replace-origin`.
 5. `python3 deploy/check-public-routes.py --site --external` — редирект на HTTPS, SPA (а не чужий upstream),
    `site-config`, закритий `/api/orders`.
 6. Панель → Налаштування → «Сайт»: назва сайту (`site_name`, за замовчуванням Vapora), заголовок головної,
@@ -60,10 +74,45 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 - `/sitemap.xml` і `/robots.txt` будує API. Canonical і sitemap — від `https://SITE_DOMAIN`;
 - товар `/product/<id>-<slug>`, категорія `/catalog/<id>-<slug>`; slug — транслітерація назви (та сама
   функція в `website/src/core.js` і `seo.slugify`), тож зміна назви не ламає старі посилання;
-- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex` і `Disallow`.
+- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex` і `Disallow`;
+- `www.<SITE_DOMAIN>` — лише 308 на голий домен (один canonical).
+
+Паритет з ACCORD (1.93.0):
+
+- **теги:** `hreflang` `uk` і `x-default`, окремий `og:title` (назва без хвоста «| Vapora»),
+  `<link rel="alternate" type="application/rss+xml">` на всіх сторінках, поки блог увімкнено,
+  `product:condition`, `article:modified_time` / `article:section`;
+- **JSON-LD:** головна — `Organization` (`@id …/#organization`) і `WebSite` (`@id …/#website`, `inLanguage`,
+  `publisher`, `SearchAction` з `EntryPoint`); товар — `@id …#product`, `url`, продавець посилається на ту
+  саму організацію; категорія — `CollectionPage` з `ItemList` (до 30 товарів); стаття — повний
+  `BlogPosting`: `@id`, `url`, `mainEntityOfPage`, `inLanguage`, `wordCount`, `isPartOf` Blog, автор
+  `Person` (або `Organization` для «Редакції…»), `keywords` з ключового слова, `dateModified` не раніше
+  публікації; на сторінках — хлібні крихти;
+- **пошук у списках** (`/catalog?q=`, `/blog?q=`) — `noindex` без canonical; фільтри й сортування
+  мають canonical на сам список;
+- **стаття:** у панелі поля «Ключове слово» і «Не індексувати». Неіндексована стаття відкривається за
+  посиланням (`noindex, follow`), але її немає в sitemap, RSS та IndexNow. Міграція `a1d4e8b2c6f3`;
+- **sitemap:** `/sitemap.xml` — індекс розділів `/sitemap-pages.xml` (головна, каталог, блог, контакти,
+  документи, категорії з товарами), `/sitemap-products.xml` (із фото), `/sitemap-blog.xml` (лише коли блог
+  увімкнено). `lastmod` — повний ISO-час. Кеш у процесі API: скидається при будь-якій зміні каталогу чи
+  статті, зміні домену/назви/блогу, а спливає не пізніше 10 хв або в момент виходу наступної
+  запланованої статті. `ETag` + `304`. Інші `/sitemap*.xml` — 404;
+- **RSS блогу:** `/blog/rss.xml` (RSS 2.0, 30 останніх статей, `media:content` з обкладинкою);
+- **IndexNow** (Bing, Yandex, Seznam, Naver): Налаштування → Змінні оточення → Сайт → «Ключ IndexNow» →
+  «Згенерувати на сервері» → «Застосувати зараз». Ключ публікується на `https://<SITE_DOMAIN>/<ключ>.txt`.
+  Збереження товару (видимого на сайті або щойно прихованого), залишку чи статті ставить адресу в чергу;
+  за 5 с черга йде одним запитом разом із `sitemap.xml`. Статті, що вийшли за розкладом, оголошує
+  планувальник (раз на хвилину). Збої лише пишуться в журнал. Google IndexNow не читає — для нього
+  sitemap у Search Console.
+
+Не перенесено з ACCORD: фід Google Merchant Center — правила Google Shopping забороняють рекламу
+електронних сигарет, рідин і комплектуючих, тож фід для Vapora буде відхилено (а акаунт ризикує
+блокуванням). Пагінації `?page=N` на сайті немає, тому немає й `rel=prev/next`. Логотип в
+`Organization` зʼявиться, коли в `website/public` буде растровий `logo.png` (Google вимагає ≥112 px).
 
 Після деплою: `curl -s https://<SITE_DOMAIN>/product/<id> | grep canonical`, Search Console → «Файли
-Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml`.
+Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml` (лише індекс — розділи Google знайде сам), Bing Webmaster
+Tools → той самий sitemap.
 
 ## Маршрути
 

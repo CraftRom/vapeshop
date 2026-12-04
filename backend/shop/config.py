@@ -235,6 +235,8 @@ class Settings(BaseSettings):
     site_name: str = "Vapora"
     blog_enabled: bool = True
     google_site_verification: str = ""
+    # Ключ IndexNow (Bing, Yandex…): порожньо — вимкнено. Див. shop/services/indexnow.py.
+    indexnow_key: str = ""
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""

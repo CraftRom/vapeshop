@@ -11,7 +11,7 @@ import './blog.css'
 // Блог сайту Vapora (за зразком панелі ACCORD): чернетки, відкладена
 // публікація, рубрики, SEO-поля, оптимістичне блокування версією.
 const blank = () => ({ title: '', slug: '', excerpt: '', rubric: '', body: '', cover_url: '', cover_alt: '', author_name: 'Редакція Vapora',
-  status: 'draft', published_at: '', seo_title: '', seo_description: '' })
+  status: 'draft', published_at: '', seo_title: '', seo_description: '', focus_keyword: '', noindex: false })
 const date = (value) => value ? new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
 function localDate(value) {
   if (!value) return ''
@@ -21,7 +21,8 @@ function localDate(value) {
 function formOf(post) {
   return { title: post.title, slug: post.slug, excerpt: post.excerpt || '', rubric: post.rubric || '', body: post.body || '',
     cover_url: post.cover_url || '', cover_alt: post.cover_alt || '', author_name: post.author_name, status: post.status,
-    published_at: localDate(post.published_at), seo_title: post.seo_title || '', seo_description: post.seo_description || '', version: post.version }
+    published_at: localDate(post.published_at), seo_title: post.seo_title || '', seo_description: post.seo_description || '',
+    focus_keyword: post.focus_keyword || '', noindex: Boolean(post.noindex), version: post.version }
 }
 export function postState(post) {
   if (post.status === 'published') return post.published_at && new Date(post.published_at) > new Date() ? ['Заплановано', 'warning'] : ['Опубліковано', 'success']
@@ -113,6 +114,8 @@ function Editor({ post, siteUrl, onClose, onSaved, onDeleted }) {
         {form.cover_url && <Field label="Опис обкладинки (alt)"><input aria-label="Опис обкладинки (alt)" className="input" maxLength={200} value={form.cover_alt} onChange={(e) => set('cover_alt', e.target.value)} /></Field>}
         <Field label="SEO-заголовок" hint="Порожньо — заголовок статті."><input aria-label="SEO-заголовок" className="input" maxLength={120} value={form.seo_title} onChange={(e) => set('seo_title', e.target.value)} /></Field>
         <Field label="SEO-опис" hint="Порожньо — короткий опис. Оптимально 70–160 символів."><textarea aria-label="SEO-опис" className="input" rows={3} maxLength={300} value={form.seo_description} onChange={(e) => set('seo_description', e.target.value)} /></Field>
+        <Field label="Ключове слово" hint="Головний пошуковий запит статті — потрапляє в keywords розмітки Article."><input aria-label="Ключове слово" className="input" maxLength={80} value={form.focus_keyword} onChange={(e) => set('focus_keyword', e.target.value)} /></Field>
+        <label className="catalog-check"><input type="checkbox" checked={form.noindex} onChange={(e) => set('noindex', e.target.checked)} />Не індексувати — стаття доступна за посиланням, але її немає в пошуку, sitemap і RSS</label>
         <button type="submit" className="btn primary" disabled={busy || uploading}>{busy ? 'Зберігаємо…' : form.status === 'draft' ? 'Зберегти чернетку' : form.status === 'archived' ? 'Зберегти в архіві' : form.published_at && new Date(form.published_at) > new Date() ? 'Запланувати публікацію' : 'Зберегти й опублікувати'}</button>
         {post && <button type="button" className="btn ghost danger" disabled={busy} onClick={remove}>Видалити статтю</button>}
       </aside>

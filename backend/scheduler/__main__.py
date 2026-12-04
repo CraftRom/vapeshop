@@ -22,7 +22,7 @@ from shop.config import settings
 from shop.services.salesdrive_reconciler import ACTIVE_REFRESH_SECONDS
 from shop.logging_setup import setup as setup_logging
 from scheduler.tasks import (
-    refresh_salesdrive_orders, run_backup_if_due, run_due_broadcasts,
+    announce_scheduled_posts, refresh_salesdrive_orders, run_backup_if_due, run_due_broadcasts,
     run_housekeeping, sync_salesdrive,
 )
 
@@ -42,6 +42,7 @@ SALESDRIVE_WRITE_RETRY_SECONDS = 30
 BACKUP_CHECK_SECONDS = 300
 HOUSEKEEPING_SECONDS = 24 * 3600
 WATCHDOG_SECONDS = 60
+SEO_ANNOUNCE_SECONDS = 60
 
 
 def check_workers(seen: dict) -> None:
@@ -125,6 +126,13 @@ async def tick(state: dict) -> None:
             # 24 години. Година достатньо рідка, щоб не створити retry storm,
             # але достатньо коротка для відновлення retention того ж дня.
             state["housekeeping_next_at"] = time.monotonic() + 3600
+
+    # Статті, що вийшли за розкладом, — у IndexNow (без ключа нічого не робить).
+    if _due(state, "seo_announce_next_at", SEO_ANNOUNCE_SECONDS, now=now_mono):
+        try:
+            await announce_scheduled_posts(state)
+        except Exception:
+            log.exception("Помилка під час повідомлення IndexNow")
 
     # Бот і виконавець копій: сповістити адміністратора, якщо замовкли > 5 хв.
     if _due(state, "watchdog_next_at", WATCHDOG_SECONDS, now=now_mono):
