@@ -175,6 +175,11 @@ server {{
 '''
 
 
+# Шляхи від каталогу скрипта: його запускають і з deploy/, і з кореня репозиторію.
+HERE = Path(__file__).resolve().parent
+EDGE_CONF = str(HERE / 'nginx/accord-main.conf')
+
+
 def edge_hosts(path):
     """Hosts served by the ACCORD NICHE include (nginx/accord-main.conf), if present."""
     try:
@@ -187,7 +192,7 @@ def edge_hosts(path):
     return hosts
 
 
-def check_site(site, primary, aliases, edge_conf='nginx/accord-main.conf'):
+def check_site(site, primary, aliases, edge_conf=EDGE_CONF):
     """The site domain must be its own host: never ELFAR's main/legacy or an ACCORD host."""
     if not site:
         return ''
@@ -199,7 +204,7 @@ def check_site(site, primary, aliases, edge_conf='nginx/accord-main.conf'):
     return site
 
 
-def render(template, primary, aliases, site='', edge_conf='nginx/accord-main.conf'):
+def render(template, primary, aliases, site='', edge_conf=EDGE_CONF):
     primary = domain(primary)
     aliases = [domain(v) for v in aliases]
     site = check_site(site, primary, aliases, edge_conf)
@@ -235,9 +240,9 @@ server {{
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['primary', 'domains', 'site', 'render'])
-    parser.add_argument('--env', default=str(Path(__file__).resolve().parent.parent / '.env'))
-    parser.add_argument('--template', default='nginx/app.conf.template')
-    parser.add_argument('--output', default='nginx/generated/app.conf')
+    parser.add_argument('--env', default=str(HERE.parent / '.env'))
+    parser.add_argument('--template', default=str(HERE / 'nginx/app.conf.template'))
+    parser.add_argument('--output', default=str(HERE / 'nginx/generated/app.conf'))
     args = parser.parse_args()
     try:
         primary, aliases = load(args.env)

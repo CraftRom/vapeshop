@@ -7,6 +7,7 @@ import re
 import socket
 import ssl
 import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 from domain_config import check_site, load, load_site
 
@@ -116,7 +117,8 @@ def check_site_routes(site, get, require):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--env', default='../.env')
+    # Від каталогу скрипта: працює і з deploy/, і з кореня репозиторію.
+    parser.add_argument('--env', default=str(Path(__file__).resolve().parent.parent / '.env'))
     parser.add_argument('--external', action='store_true')
     parser.add_argument('--address', default='127.0.0.1')
     parser.add_argument('--http-port', type=int, default=80)
