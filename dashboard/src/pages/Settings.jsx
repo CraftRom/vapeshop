@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, isAdmin, isSysadmin } from '../api'
 import { ErrorBar, Field, Loading, useToast } from '../components/ui'
-import { SETTINGS_CATEGORIES, categoryFor, changedSettings } from '../settingsModel'
+import { SETTINGS_CATEGORIES, SETTINGS_SECTIONS, categoryFor, changedSettings } from '../settingsModel'
+import EnvironmentManager from '../components/settings/EnvironmentManager'
 import ModuleStatus from '../components/ModuleStatus'
 import { PageHeader, SectionCard } from '../components/page'
 import { StateBadge } from '../components/StateBadge'
@@ -422,7 +423,7 @@ const LEVEL = {
  * екрана про незадану змінну дізнаються тоді, коли щось перестає
  * працювати, і причину шукають у логах.
  */
-function EnvironmentCard() {
+function EnvironmentCard({ onManage }) {
   const [items, setItems] = useState(null)
   const [error, setError] = useState('')
 
@@ -439,37 +440,30 @@ function EnvironmentCard() {
   const problems = items.filter((i) => !i.ok && i.level !== 'optional')
 
   return (
-    <div className="card u-mb-5">
-      <div className="row-between">
-        <h2 className="u-m-0">Стан оточення</h2>
+    <section className="card section-card env-health" aria-labelledby="env-health-title">
+      <div className="section-card-head">
+        <h2 id="env-health-title">Стан оточення</h2>
         <StateBadge tone={problems.length ? 'warning' : 'success'}>
           {problems.length ? `потребує уваги: ${problems.length}` : 'усе задано'}
         </StateBadge>
       </div>
-      <p className="faint">
-        Значення не показуються — лише те, задана змінна чи ні. Змінюються
-        на сервері, у налаштуваннях розгортання.
+      <p className="faint section-card-description">
+        Перевірка ключових змінних сервера. Значення не показуються — лише стан.
       </p>
-
-      <div className="table-wrap">
-        <table>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.key} style={{ opacity: i.ok ? 0.6 : 1 }}>
-                <td style={{ width: 28 }}>{i.ok ? '✓' : '✗'}</td>
-                <td><code>{i.key}</code></td>
-                <td className="faint">{i.note}</td>
-                <td>
-                  {!i.ok && (
-                    <span className="chip">{LEVEL[i.level]?.label || i.level}</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <ul className="env-health-list">
+        {items.map((i) => (
+          <li key={i.key} className={i.ok ? 'ok' : 'bad'}>
+            <span className="env-health-mark" aria-hidden="true">{i.ok ? '✓' : '✗'}</span>
+            <code>{i.key}</code>
+            <span className="faint">{i.note}</span>
+            {!i.ok && <span className="chip">{LEVEL[i.level]?.label || i.level}</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="row u-mt-3">
+        <button type="button" className="btn small" onClick={onManage}>🔐 Керувати змінними оточення</button>
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -645,12 +639,19 @@ export default function Settings() {
   const changes = changedSettings(form, initial, editableKeys())
   const dirty = Object.keys(changes).length > 0
   const groups = visibleGroups()
-  const categories = SETTINGS_CATEGORIES.filter((item) => groups.some((group) => categoryFor(group.title) === item.id))
+  // Розділ видно, якщо в ньому є доступні ролі групи. «Система» — завжди
+  // для адміністратора (стан модулів), «Змінні оточення» — лише sysadmin.
+  const categories = SETTINGS_CATEGORIES.filter((item) => {
+    if (item.id === 'env') return isSysadmin()
+    if (item.id === 'system' && isAdmin()) return true
+    return groups.some((group) => categoryFor(group.title) === item.id)
+  })
+  const current = categories.find((item) => item.id === category) || categories[0]
   const needle = query.trim().toLocaleLowerCase('uk-UA')
   const matchesNeedle = (...values) => values.filter(Boolean).join(' ').toLocaleLowerCase('uk-UA').includes(needle)
   const shownGroups = groups.filter((group) => needle
     ? [group.title, group.hint, ...group.items.flatMap((item) => [item.label, item.hint])].join(' ').toLocaleLowerCase('uk-UA').includes(needle)
-    : categoryFor(group.title) === category)
+    : categoryFor(group.title) === current?.id)
   // Parameters that match; a group found only by its title lists all of its fields.
   const searchMatches = needle ? shownGroups.flatMap((group) => {
     const items = group.items.filter((item) => matchesNeedle(item.label, item.hint))
@@ -662,6 +663,24 @@ export default function Settings() {
     field.scrollIntoView({ block: 'center', behavior: 'smooth' })
     field.querySelector('input, select, textarea, button')?.focus({ preventScroll: true })
   }
+  // Скільки незбережених змін у кожному розділі — видно в навігації
+  const pendingByCategory = {}
+  for (const group of groups) {
+    const keys = [...group.items.map((i) => i.key), group.toggle].filter(Boolean)
+    const count = keys.filter((key) => key in changes).length
+    if (count) pendingByCategory[categoryFor(group.title)] = (pendingByCategory[categoryFor(group.title)] || 0) + count
+  }
+
+  // На вузькому екрані навігація — горизонтальна стрічка: тримаємо активний
+  // розділ у полі зору, не прокручуючи саму сторінку.
+  useEffect(() => {
+    const nav = document.querySelector('.settings-nav')
+    const active = nav?.querySelector('.settings-nav-item.active')
+    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return
+    const box = nav.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    nav.scrollLeft += item.left - box.left - (box.width - item.width) / 2
+  }, [category, form !== null])
 
   useEffect(() => {
     if (!dirty) return
@@ -697,207 +716,229 @@ export default function Settings() {
   if (error && !form) return <ErrorBar error={error} />
   if (!form) return <Loading />
 
+  const envPage = !needle && current?.id === 'env'
+  const renderControl = (item) => {
+    if (item.map) return (
+      <MapEditor
+        keys={item.map}
+        value={form[item.key]}
+        options={item.key === 'salesdrive_status_map' ? sdDicts.statuses : item.key === 'salesdrive_payment_map' ? sdDicts.payments : sdDicts.deliveries}
+        optionValue={item.key === 'salesdrive_status_map' ? 'id' : 'name'}
+        onChange={(value) => setForm((f) => ({ ...f, [item.key]: value }))}
+      />
+    )
+    if (item.webhook) return (
+      <WebhookToken
+        connected={Boolean(form[item.webhook])}
+        value={form[item.key]}
+        onChange={(value) => setForm((f) => ({ ...f, [item.key]: value }))}
+      />
+    )
+    if (item.bool) return (
+      <label className="settings-switch">
+        <input
+          type="checkbox"
+          role="switch" aria-label={item.label}
+          checked={Boolean(form[item.key])}
+          onChange={(e) => setForm((f) => ({ ...f, [item.key]: e.target.checked }))}
+        />
+        <span>{form[item.key] ? 'Увімкнено' : 'Вимкнено'}</span>
+      </label>
+    )
+    return (
+      <>
+        <input
+          className="input"
+          aria-label={item.label}
+          step={item.type === 'number' ? 'any' : undefined}
+          type={item.secret ? 'password' : item.type || 'text'}
+          value={form[item.key] ?? ''}
+          onChange={set(item.key)}
+          autoComplete={item.secret ? 'new-password' : undefined}
+          placeholder={
+            item.secret
+              ? form[item.secret]
+                ? 'Збережений ключ. Впишіть новий, щоб замінити'
+                : 'Не заданий'
+              : undefined
+          }
+        />
+        {/* Секрет не читається назад: ключем Нової пошти створюються
+            накладні від імені магазину, тож у відповіді API йому не місце.
+            Замість значення показуємо стан. */}
+        {item.secret && (
+          <>
+            {form[item.secret] && <button type="button" className="btn ghost small" onClick={() => setForm((f) => ({ ...f, [item.key]: '' }))} disabled={form[item.key] === ''}>
+              {form[item.key] === '' ? 'Ключ буде видалено після збереження' : 'Відключити інтеграцію'}
+            </button>}
+            <p className="faint u-mt-2 u-mb-0">
+              {form[item.secret]
+                ? 'Підключено. Прочитати збережений ключ назад не можна: '
+                  + 'щоб замінити — впишіть новий, щоб відключити — натисніть '
+                  + '«Відключити інтеграцію» й збережіть.'
+                : `Не підключено. ${item.secretHint || ''}`}
+            </p>
+          </>
+        )}
+      </>
+    )
+  }
+
   return (
     <>
       <PageHeader
         help="settings"
         title="Налаштування"
-        description="Магазин, автоматизація та інтеграції — за розділами"
-        actions={<>
-          <div className="row">
-            <button className="btn ghost" onClick={reset} disabled={!dirty || busy}>
-              Скасувати
-            </button>
-            <button className="btn" onClick={save} disabled={!dirty || busy}>
-              {busy ? 'Збереження…' : 'Зберегти'}
-            </button>
-          </div>
-        </>}
+        description="Усе, що визначає роботу магазину, — за логічними розділами"
       />
 
       <ErrorBar error={error} />
 
-      <ModuleStatus />
+      <div className="settings-layout">
+        <aside className="settings-sidebar">
+          <input className="input settings-search" type="search" aria-label="Пошук налаштувань" placeholder="🔎 Знайти налаштування…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <nav className="settings-nav" aria-label="Розділи налаштувань">
+            {SETTINGS_SECTIONS.map((section) => {
+              const items = categories.filter((item) => item.section === section.id)
+              if (!items.length) return null
+              return (
+                <div className="settings-nav-section" key={section.id}>
+                  <span className="settings-nav-heading">{section.label}</span>
+                  {items.map((item) => {
+                    const active = current?.id === item.id && !needle
+                    return (
+                      <button type="button" key={item.id} className={`settings-nav-item ${active ? 'active' : ''}`}
+                        onClick={() => { setCategory(item.id); setQuery('') }}
+                        aria-current={active ? 'page' : undefined}>
+                        <span className="settings-nav-icon" aria-hidden="true">{item.icon}</span>
+                        <span className="settings-nav-text">
+                          <strong>{item.label}</strong>
+                          <small>{item.description}</small>
+                        </span>
+                        {pendingByCategory[item.id] > 0 && <span className="settings-nav-count" title="Незбережені зміни">{pendingByCategory[item.id]}</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </nav>
+        </aside>
 
-      <div className="settings-tools">
-        <input className="input" type="search" aria-label="Пошук налаштувань" placeholder="Знайти налаштування…" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <nav className="settings-tabs" aria-label="Розділи налаштувань" tabIndex={0}>
-          {categories.map((item) => <button type="button" className={`btn ghost small ${category === item.id && !needle ? 'active' : ''}`} key={item.id}
-            aria-pressed={category === item.id && !needle} onClick={() => { setCategory(item.id); setQuery('') }}>
-            {item.label}
-          </button>)}
-        </nav>
-      </div>
-      {needle && shownGroups.length > 0 && (
-        <div className="settings-search-result" role="status">
-          <p className="faint">Знайдено параметрів: {searchMatches.length} · розділів: {shownGroups.length}</p>
-          {/* UI-013: результат називає розділ і параметр і веде прямо до поля. */}
-          <ul className="settings-search-matches">
-            {searchMatches.slice(0, 12).map(({ group, item }) => (
-              <li key={item.key}>
-                <button type="button" className="settings-search-match" onClick={() => jumpToSetting(item.key)}>
-                  <span>{group.title}</span> → <strong>{item.label}</strong>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!shownGroups.length && <div className="card"><p>Нічого не знайдено. Спробуйте іншу назву.</p></div>}
-      <fieldset className="settings-form" disabled={busy}>
-      {shownGroups.map((group) => (
-        <SectionCard
-          key={group.title}
-          title={group.title}
-          description={group.hint}
-          actions={group.toggle && (
-            <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                role="switch" aria-label={group.title}
-                checked={Boolean(form[group.toggle])}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, [group.toggle]: e.target.checked }))
-                }
-              />
-              {form[group.toggle] ? 'Увімкнено' : 'Вимкнено'}
-            </label>
+        <div className="settings-main">
+          {needle ? (
+            <header className="settings-main-head">
+              <h2>Пошук: «{query.trim()}»</h2>
+              <p className="faint">Знайдено параметрів: {searchMatches.length} · розділів: {shownGroups.length}</p>
+            </header>
+          ) : current && (
+            <header className="settings-main-head">
+              <span className="settings-main-icon" aria-hidden="true">{current.icon}</span>
+              <div>
+                <h2>{current.label}</h2>
+                <p className="faint">{current.description}</p>
+              </div>
+            </header>
           )}
-        >
-          {/* Поля вимкненого модуля лишаються видимими, лише приглушеними:
-              їх треба налаштувати ДО того, як вмикати */}
-          <div className={group.toggle && !form[group.toggle] ? 'settings-paused' : ''}>
-          {group.items.map((item) => (
-            <Field key={item.key} id={`setting-${item.key}`} label={item.label} hint={item.hint}>
-              {item.map ? (
-                <MapEditor
-                  keys={item.map}
-                  value={form[item.key]}
-                  options={item.key === 'salesdrive_status_map' ? sdDicts.statuses : item.key === 'salesdrive_payment_map' ? sdDicts.payments : sdDicts.deliveries}
-                  optionValue={item.key === 'salesdrive_status_map' ? 'id' : 'name'}
-                  onChange={(value) => setForm((f) => ({ ...f, [item.key]: value }))}
-                />
-              ) : item.webhook ? (
-                <WebhookToken
-                  connected={Boolean(form[item.webhook])}
-                  value={form[item.key]}
-                  onChange={(value) => setForm((f) => ({ ...f, [item.key]: value }))}
-                />
-              ) : item.bool ? (
-                <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    role="switch" aria-label={item.label}
-                    checked={Boolean(form[item.key])}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, [item.key]: e.target.checked }))
-                    }
-                  />
-                  {form[item.key] ? 'Увімкнено' : 'Вимкнено'}
-                </label>
-              ) : (
-              <input
-                className="input"
-                aria-label={item.label}
-                step={item.type === 'number' ? 'any' : undefined}
-                type={item.secret ? 'password' : item.type || 'text'}
-                value={form[item.key] ?? ''}
-                onChange={set(item.key)}
-                autoComplete={item.secret ? 'new-password' : undefined}
-                placeholder={
-                  item.secret
-                    ? form[item.secret]
-                      ? 'Збережений ключ. Впишіть новий, щоб замінити'
-                      : 'Не заданий'
-                    : undefined
-                }
-              />
-              )}
-              {/* Секрет не читається назад: ключем Нової пошти
-                  створюються накладні від імені магазину, тож у
-                  відповіді API йому не місце. Замість значення
-                  показуємо стан — цього досить, щоб зрозуміти, чи
-                  все налаштовано. */}
-              {item.secret && (
-                <>
-                {form[item.secret] && <button type="button" className="btn ghost small" onClick={() => setForm((f) => ({ ...f, [item.key]: '' }))} disabled={form[item.key] === ''}>
-                  {form[item.key] === '' ? 'Ключ буде видалено після збереження' : 'Відключити інтеграцію'}
-                </button>}
-                <p className="faint u-mt-2 u-mb-0">
-                  {form[item.secret]
-                    ? 'Підключено. Прочитати збережений ключ назад не можна: '
-                      + 'щоб замінити — впишіть новий, щоб відключити — натисніть '
-                      + '«Відключити інтеграцію» й збережіть.'
-                    // Підказка своя для кожного ключа. Раніше текст про місто
-                    // й відділення стояв під будь-яким секретом.
-                    : `Не підключено. ${item.secretHint || ''}`}
-                </p>
-                </>
-              )}
-            </Field>
-          ))}
-          </div>
-          {group.title === 'SalesDrive' && <>
-            <div className="row" style={{ marginTop: 10 }}>
-              <button type="button" className="btn ghost small" onClick={loadSalesDriveDictionaries} disabled={sdDictBusy}>
-                {sdDictBusy ? 'Оновлення довідників…' : 'Оновити дані SalesDrive'}
-              </button>
-              <button type="button" className="btn ghost small" onClick={autoMapSalesDrive} disabled={!sdDicts.statuses.length}>
-                Автозіставити
-              </button>
-              <StateBadge tone={sdDictError ? 'danger' : (sdDicts.statuses.length ? 'success' : 'neutral')}>
-                {sdDictError || (sdDicts.statuses.length ? `Завантажено: ${sdDicts.statuses.length} статусів, ${sdDicts.payments.length} оплат, ${sdDicts.deliveries.length} доставок` : 'Довідники ще не завантажено')}
-              </StateBadge>
+
+          {needle && shownGroups.length > 0 && (
+            <div className="settings-search-result" role="status">
+              {/* UI-013: результат називає розділ і параметр і веде прямо до поля. */}
+              <ul className="settings-search-matches">
+                {searchMatches.slice(0, 12).map(({ group, item }) => (
+                  <li key={item.key}>
+                    <button type="button" className="settings-search-match" onClick={() => jumpToSetting(item.key)}>
+                      <span>{group.title}</span> → <strong>{item.label}</strong>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <SalesDriveCheck />
-          </>}
-        </SectionCard>
-      ))}
-      </fieldset>
-      <div className="settings-save-bar" role="region" aria-label="Збереження налаштувань">
-        <span role="status">{busy ? 'Зберігаємо…' : dirty ? `Незбережених змін: ${Object.keys(changes).length}` : 'Усі зміни збережено'}</span>
-        <div className="row">
-          <button type="button" className="btn ghost small" onClick={reset} disabled={!dirty || busy}>Скасувати</button>
-          <button type="button" className="btn small" onClick={save} disabled={!dirty || busy}>{busy ? 'Збереження…' : 'Зберегти'}</button>
+          )}
+          {needle && !shownGroups.length && <div className="card"><p className="u-m-0">Нічого не знайдено. Спробуйте іншу назву.</p></div>}
+
+          {envPage ? <EnvironmentManager /> : (
+            <>
+              {!needle && current?.id === 'system' && <ModuleStatus />}
+              <fieldset className="settings-form" disabled={busy}>
+                {shownGroups.map((group) => (
+                  <SectionCard
+                    key={group.title}
+                    title={group.title}
+                    description={group.hint}
+                    className="settings-section"
+                    actions={group.toggle && (
+                      <label className="settings-switch">
+                        <input
+                          type="checkbox"
+                          role="switch" aria-label={group.title}
+                          checked={Boolean(form[group.toggle])}
+                          onChange={(e) => setForm((f) => ({ ...f, [group.toggle]: e.target.checked }))}
+                        />
+                        <span>{form[group.toggle] ? 'Увімкнено' : 'Вимкнено'}</span>
+                      </label>
+                    )}
+                  >
+                    {/* Поля вимкненого модуля лишаються видимими, лише приглушеними:
+                        їх треба налаштувати ДО того, як вмикати */}
+                    <div className={`settings-fields ${group.toggle && !form[group.toggle] ? 'settings-paused' : ''}`}>
+                      {group.items.map((item) => (
+                        <div key={item.key} className={`settings-field ${item.map || item.webhook || item.secret ? 'wide' : ''} ${item.bool ? 'switch' : ''} ${item.key in changes ? 'changed' : ''}`}>
+                          <Field id={`setting-${item.key}`} label={item.label} hint={item.hint}>
+                            {renderControl(item)}
+                          </Field>
+                        </div>
+                      ))}
+                    </div>
+                    {group.title === 'SalesDrive' && <>
+                      <div className="row" style={{ marginTop: 10 }}>
+                        <button type="button" className="btn ghost small" onClick={loadSalesDriveDictionaries} disabled={sdDictBusy}>
+                          {sdDictBusy ? 'Оновлення довідників…' : 'Оновити дані SalesDrive'}
+                        </button>
+                        <button type="button" className="btn ghost small" onClick={autoMapSalesDrive} disabled={!sdDicts.statuses.length}>
+                          Автозіставити
+                        </button>
+                        <StateBadge tone={sdDictError ? 'danger' : (sdDicts.statuses.length ? 'success' : 'neutral')}>
+                          {sdDictError || (sdDicts.statuses.length ? `Завантажено: ${sdDicts.statuses.length} статусів, ${sdDicts.payments.length} оплат, ${sdDicts.deliveries.length} доставок` : 'Довідники ще не завантажено')}
+                        </StateBadge>
+                      </div>
+                      <SalesDriveCheck />
+                    </>}
+                  </SectionCard>
+                ))}
+              </fieldset>
+
+              {isSysadmin() && !needle && current?.id === 'system' && <EnvironmentCard onManage={() => setCategory('env')} />}
+
+              {!isSysadmin() && !needle && current?.id === 'system' && (
+                <div className="card settings-note">
+                  <p className="faint u-m-0">
+                    {isAdmin()
+                      ? 'Налаштування Telegram-групи, бота й Mini App, розсилок, тихих ' +
+                        'годин, бекапів і змінні оточення змінює системний адміністратор.'
+                      : 'Реквізити оплати, налаштування магазину й список облікових ' +
+                        'записів доступні адміністратору.'}
+                  </p>
+                </div>
+              )}
+
+              <p className="faint settings-footnote">
+                Зберігаються лише змінені поля. Зміни надходять до бота протягом 30 секунд.
+                Після зміни адреси сайту або назви Mini App напишіть боту <code>/start</code>,
+                щоб оновити посилання на кнопці.
+              </p>
+
+              <div className={`settings-save-bar ${dirty ? 'dirty' : ''}`} role="region" aria-label="Збереження налаштувань">
+                <span role="status">{busy ? 'Зберігаємо…' : dirty ? `Незбережених змін: ${Object.keys(changes).length}` : 'Усі зміни збережено'}</span>
+                <div className="row">
+                  <button type="button" className="btn ghost small" onClick={reset} disabled={!dirty || busy}>Скасувати</button>
+                  <button type="button" className="btn small" onClick={save} disabled={!dirty || busy}>{busy ? 'Збереження…' : 'Зберегти'}</button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
-
-      {!isSysadmin() && (
-        <div className="card" style={{ marginBottom: 18 }}>
-          <p className="faint" style={{ margin: 0 }}>
-            {isAdmin()
-              ? 'Налаштування Telegram-групи, бота й Mini App, розсилок, тихих ' +
-                'годин і бекапів змінює системний адміністратор — той, хто має ' +
-                'доступ до сервера.'
-              : 'Реквізити оплати, налаштування магазину й список облікових ' +
-                'записів доступні адміністратору.'}
-          </p>
-        </div>
-      )}
-
-      {isSysadmin() && !needle && category === 'system' && <EnvironmentCard />}
-
-      {isSysadmin() && !needle && category === 'system' && (
-      <div className="card u-mb-5">
-        <h2 className="u-mt-0">Що змінюється лише в оточенні</h2>
-        <p className="faint" style={{ marginTop: -6 }}>
-          Ці значення навмисно не редагуються тут: доступ до панелі не має
-          означати повний контроль над ботом і базою.
-        </p>
-        <ul className="faint" style={{ margin: 0, paddingLeft: 18 }}>
-          <li><code>BOT_TOKEN</code> — ключ бота</li>
-          <li><code>JWT_SECRET</code>, <code>DASHBOARD_PASSWORD</code> — доступ до цієї панелі</li>
-          <li><code>WEBHOOK_SECRET</code>, <code>CRON_SECRET</code> — службові секрети</li>
-          <li><code>GOOGLE_APPLICATION_CREDENTIALS_JSON</code>, <code>REDIS_URL</code> — сховища</li>
-        </ul>
-      </div>
-      )}
-
-      <p className="faint">
-        Зберігаються лише змінені поля. Зміни надходять до бота
-        протягом 30 секунд. Після зміни адреси сайту або назви Mini App напишіть боту
-        <code> /start</code>, щоб оновити посилання на кнопці.
-      </p>
     </>
   )
 }

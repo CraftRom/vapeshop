@@ -21,6 +21,9 @@ async def main():
             await asyncio.to_thread(store.heartbeat)
             # Shared module-readiness heartbeat (A04); the job-store one stays for its UI.
             with suppress(Exception): await asyncio.to_thread(beat, 'maintenance')
+            # Нові ENV з панелі: мʼякий перезапуск через власний обробник SIGTERM
+            from shop.worker_health import restart_if_requested
+            with suppress(Exception): restart_if_requested('maintenance')
             with suppress(asyncio.TimeoutError): await asyncio.wait_for(stop.wait(), 5)
     heartbeat = asyncio.create_task(pulse())
     try:

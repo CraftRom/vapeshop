@@ -82,6 +82,7 @@ const CASES=[
   ['ghost button','<main class="card"><button class="btn ghost">Скасувати</button></main>'],
   ['danger button on a card','<main class="card"><button class="btn danger">Видалити</button></main>'],
   ['active settings tab','<div class="settings-tabs"><button class="btn ghost active">Магазин</button></div>'],
+  ['active settings section','<nav class="settings-nav"><button class="settings-nav-item active">Магазин</button></nav>'],
   ['active analytics tab','<div class="tabs"><button class="active">Місяць</button></div>'],
   ['current rail item','<div class="rail"><button class="current">Усі</button></div>'],
   ['current catalog page','<nav><button class="catalog-page-btn active">2</button></nav>'],

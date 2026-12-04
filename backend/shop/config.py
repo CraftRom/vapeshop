@@ -2,7 +2,7 @@ from functools import lru_cache
 from urllib.parse import quote_plus
 
 from pydantic import field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 
 
@@ -28,8 +28,28 @@ def canonical_public_url(value: str) -> str:
         netloc += f":{parts.port}"
     return urlunsplit((parts.scheme, netloc, parts.path.rstrip("/"), "", ""))
 
+class PanelOverrides(PydanticBaseSettingsSource):
+    """Значення, змінені в панелі (shop/env_store.py). Пріоритет — над .env."""
+
+    def get_field_value(self, field, field_name):  # pragma: no cover - не використовується
+        return None, field_name, False
+
+    def __call__(self) -> dict:
+        from shop import env_store
+        fields = self.settings_cls.model_fields
+        return {key: value for key, value in env_store.load_for_settings().items()
+                if key in fields}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings,
+                                   dotenv_settings, file_secret_settings):
+        # Аргументи конструктора > панель > оточення > .env > секрети
+        return (init_settings, PanelOverrides(settings_cls), env_settings,
+                dotenv_settings, file_secret_settings)
 
     # --- Telegram ---
     # Без значення за замовчуванням застосунок падав ще на імпорті, і панель

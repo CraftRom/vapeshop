@@ -94,13 +94,16 @@ services:
     command:
       - |
         set -eu
-        for d in logs backups jobs heartbeats media; do
+        for d in logs backups jobs heartbeats media env; do
           [ -d "/data/$$d" ] || continue
           chown "$${APP_UID}:$${APP_GID}" "/data/$$d"
           chmod u+rwx "/data/$$d"
         done
         # Невеликі каталоги стану: файли всередині теж мають належати застосунку.
-        chown -R "$${APP_UID}:$${APP_GID}" /data/jobs /data/heartbeats
+        chown -R "$${APP_UID}:$${APP_GID}" /data/jobs /data/heartbeats /data/env
+        # ENV, змінені з панелі, містять секрети: лише власник.
+        chmod 700 /data/env
+        chmod -R go-rwx /data/env
     environment:
       APP_UID: ${APP_UID:-1000}
       APP_GID: ${APP_GID:-1000}
@@ -110,6 +113,7 @@ services:
       - ./data/jobs:/data/jobs
       - ./data/heartbeats:/data/heartbeats
       - ./data/media:/data/media
+      - ./data/env:/data/env
     restart: "no"
     network_mode: none
     logging: *default-logging
@@ -126,6 +130,8 @@ services:
       - ./data/media:/data/media
       - ./data/backups:/data/backups
       - ./data/jobs:/data/jobs
+      # ENV із панелі: пише лише API, решта процесів читає (shop/env_store.py)
+      - ./data/env:/data/env
     build: *backend-build
     restart: always
     command: >
@@ -133,6 +139,10 @@ services:
       --host 0.0.0.0 --port 8000
       --workers 1 --no-server-header --no-access-log --no-proxy-headers
     env_file: ../.env
+    environment:
+      # Під наглядом restart: always — процес може сам перезапуститися,
+      # щоб прочитати ENV, змінені з панелі.
+      ELFAR_SUPERVISED: "1"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -162,10 +172,15 @@ services:
     volumes:
       - ./data/heartbeats:/data/heartbeats
       - ./data/logs:/data/logs
+      - ./data/env:/data/env:ro
     build: *backend-build
     restart: always
     command: python -m bot
     env_file: ../.env
+    environment:
+      # Під наглядом restart: always — процес може сам перезапуститися,
+      # щоб прочитати ENV, змінені з панелі.
+      ELFAR_SUPERVISED: "1"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -195,6 +210,10 @@ services:
     command: python -m scheduler
     restart: always
     env_file: ../.env
+    environment:
+      # Під наглядом restart: always — процес може сам перезапуститися,
+      # щоб прочитати ENV, змінені з панелі.
+      ELFAR_SUPERVISED: "1"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -206,6 +225,7 @@ services:
       - ./data/heartbeats:/data/heartbeats
       - ./data/logs:/data/logs
       - ./data/backups:/data/backups
+      - ./data/env:/data/env:ro
     deploy:
       resources:
         limits: {memory: 512M}
@@ -224,6 +244,10 @@ services:
     command: python -m maintenance
     restart: always
     env_file: ../.env
+    environment:
+      # Під наглядом restart: always — процес може сам перезапуститися,
+      # щоб прочитати ENV, змінені з панелі.
+      ELFAR_SUPERVISED: "1"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -234,6 +258,7 @@ services:
       - ./data/logs:/data/logs
       - ./data/backups:/data/backups
       - ./data/jobs:/data/jobs
+      - ./data/env:/data/env:ro
     healthcheck:
       test: ["CMD", "python", "-c", "from shop.services.backup_jobs import configured_store; assert configured_store().worker_state()['available']"]
       interval: 15s

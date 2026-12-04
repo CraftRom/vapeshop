@@ -221,8 +221,14 @@ _mounts = {
 check(all(m.startswith("./data/") for ms in _mounts.values() for m in ms),
       "дані монтуються з одного кореня ./data", _mounts)
 # Heartbeats hold only name, build, pid and time (module readiness).
-check(sorted(_mounts["bot"]) == ["./data/heartbeats", "./data/logs"],
-      "бот бачить лише журнал і heartbeat — ні медіа, ні копій бази", _mounts["bot"])
+# ENV із панелі (docs/ENVIRONMENT.md) — лише на читання.
+check(sorted(_mounts["bot"]) == ["./data/env", "./data/heartbeats", "./data/logs"],
+      "бот бачить лише журнал, heartbeat і ENV — ні медіа, ні копій бази", _mounts["bot"])
+_env_rw = sorted(_svc for _svc, _spec in _compose["services"].items()
+                 for v in (_spec.get("volumes") or [])
+                 if v.startswith("./data/env:") and not v.endswith(":ro"))
+check(_env_rw == ["api", "data-init"],
+      "ENV із панелі пише лише API (і data-init виставляє права); решта — :ro", _env_rw)
 check("./data/media" not in _mounts["scheduler"],
       "планувальнику не потрібні медіа", _mounts["scheduler"])
 check(all(v.endswith(":ro") for v in _compose["services"]["nginx"]["volumes"] if v.startswith("./data")),

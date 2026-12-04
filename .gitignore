@@ -12,3 +12,6 @@ backend/shop/release.json
 .pytest_cache/
 # Server-managed by the ACCORD NICHE edge installer (shared-edge.sh)
 deploy/nginx/accord-main.conf
+# Runtime data on the server: backups, logs, jobs and ENV changed from the panel (secrets).
+deploy/data/*
+!deploy/data/.gitkeep

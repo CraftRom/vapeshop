@@ -610,6 +610,12 @@ export const api = {
   },
   settings: {
     environment: () => request('/settings/environment'),
+    env: {
+      get: () => request('/settings/env'),
+      update: (data) => request('/settings/env', { method: 'PUT', body: data }),
+      rollback: (data) => request('/settings/env/rollback', { method: 'POST', body: data }),
+      apply: (data) => request('/settings/env/apply', { method: 'POST', body: data }),
+    },
     salesdriveCheck: () => request('/integrations/salesdrive/check', { method: 'POST' }),
     salesdriveDictionaries: () => request('/integrations/salesdrive/dictionaries'),
     get: () => request('/settings'),

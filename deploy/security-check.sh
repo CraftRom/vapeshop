@@ -26,4 +26,14 @@ if grep -q 'limit_req zone=webhook' deploy/nginx/app.conf.template && grep -q 'z
 else
   echo 'FAIL: SalesDrive webhook без окремого rate limit'; fail=1
 fi
+# ENV, змінені з панелі, містять секрети: каталог лише для власника, у git не потрапляє.
+if [[ -d deploy/data/env ]]; then
+  mode=$(stat -c '%a' deploy/data/env)
+  if [[ "$mode" == "700" ]]; then echo 'OK: deploy/data/env закритий (700)'; else echo "FAIL: deploy/data/env має права $mode, потрібно 700"; fail=1; fi
+fi
+if git check-ignore -q deploy/data/env/overrides.json 2>/dev/null; then
+  echo 'OK: ENV із панелі не потрапляють у git'
+else
+  echo 'FAIL: deploy/data не в .gitignore — секрети з панелі можуть потрапити в коміт'; fail=1
+fi
 exit "$fail"
