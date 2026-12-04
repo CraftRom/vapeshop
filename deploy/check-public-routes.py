@@ -103,8 +103,12 @@ def check_site_routes(site, get, require):
         raise RuntimeError(f'{site} /: SSI is off — <head> tags are not inserted (ssi on in the site server block)')
     robots = get(site, '/robots.txt')
     require(robots[0] == 200 and b'Sitemap: https://' + site.encode() in robots[2], site, '/robots.txt', robots)
+    # /sitemap.xml — індекс розділів (як у ACCORD); розділ товарів — справжній urlset.
     sitemap = get(site, '/sitemap.xml')
-    require(sitemap[0] == 200 and b'<urlset' in sitemap[2], site, '/sitemap.xml', sitemap)
+    require(sitemap[0] == 200 and b'<sitemapindex' in sitemap[2]
+            and f'https://{site}/sitemap-products.xml'.encode() in sitemap[2], site, '/sitemap.xml', sitemap)
+    products = get(site, '/sitemap-products.xml')
+    require(products[0] == 200 and b'<urlset' in products[2], site, '/sitemap-products.xml (must reach the API, not the static site)', products)
     missing = get(site, '/product/999999999-check')
     require(missing[0] == 404, site, '/product/999999999 (unknown page must be HTTP 404)', missing)
     print(f'OK site {site}: HTML, asset, site-config, SEO (SSI, robots, sitemap, 404); panel API closed')
