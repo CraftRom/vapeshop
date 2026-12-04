@@ -12,17 +12,30 @@
 - категорія — /catalog/<id>-<slug>; фільтри (?sub=, ?sort=) не canonical;
 - кошик, оформлення, кабінет, пошук — noindex;
 - лише опубліковані на сайті й заповнені товари (product_quality);
-- вимкнений у налаштуваннях блог не існує ні в тегах, ні в sitemap.
+- вимкнений у налаштуваннях блог не існує ні в тегах, ні в sitemap;
+- стаття з позначкою noindex доступна за посиланням, але не індексується
+  й не потрапляє в sitemap, RSS та IndexNow;
+- пошук усередині каталогу чи блогу (?q=) — noindex без canonical.
+
+Sitemap, як і в ACCORD: /sitemap.xml — індекс розділів pages, products і blog.
+Розділи будуються з бази й кешуються, доки не зміниться вміст (збереження
+каталогу й блогу викликають invalidate()), не настане час наступної
+запланованої статті або не мине 10 хвилин — що станеться раніше.
 
 Усе екранується; JSON-LD не може закрити свій <script>.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
+from email.utils import format_datetime
+from urllib.parse import parse_qs, quote, urlsplit
+from weakref import WeakKeyDictionary
 from xml.sax.saxutils import escape as xml_escape
 
 TITLE_LIMIT = 70
@@ -42,6 +55,11 @@ _CATEGORY = re.compile(r"^/catalog/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 _BLOG_POST = re.compile(r"^/blog/([^/]{1,180})$")
 _ORDER = re.compile(r"^/order/[0-9]{1,12}$")
 _VERIFICATION = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
+BLOG_RSS_PATH = "/blog/rss.xml"
+RSS_ITEMS = 30
+ITEM_LIST_LIMIT = 30
+# Пошук усередині списків — тонкі дублікати: посилання читаємо, сторінку не індексуємо.
+_SEARCHABLE = ("/catalog", "/blog")
 
 
 def slugify(text) -> str:
@@ -129,6 +147,15 @@ class Context:
             data.update({"@id": self.origin + "/#organization", "url": self.origin + "/"})
         return data
 
+    def publisher(self) -> dict:
+        """Посилання на Organization головної, щоб пошуковик склеїв їх в одну сутність."""
+        return {"@id": self.origin + "/#organization"} if self.origin else self.organization()
+
+    @property
+    def fingerprint(self) -> tuple:
+        """Від чого залежать sitemap і RSS, крім вмісту бази."""
+        return self.origin, self.blog, self.site
+
     def breadcrumbs(self, *items: tuple[str, str]) -> dict:
         return {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": i, "name": name, **({"item": self.url(path)} if self.origin else {})}
@@ -147,10 +174,14 @@ def render(meta: dict, ctx: Context) -> str:
     if canonical:
         tags += [f'<link rel="canonical" href="{e(canonical)}" />',
                  f'<link rel="alternate" hreflang="uk" href="{e(canonical)}" />',
+                 f'<link rel="alternate" hreflang="x-default" href="{e(canonical)}" />',
                  f'<meta property="og:url" content="{e(canonical)}" />']
+    if ctx.blog and ctx.origin:
+        tags.append(f'<link rel="alternate" type="application/rss+xml" title="{e("Блог " + ctx.site)}" '
+                    f'href="{e(ctx.url(BLOG_RSS_PATH))}" />')
     tags += [f'<meta property="og:site_name" content="{e(ctx.site)}" />',
              f'<meta property="og:type" content="{e(meta.get("type", "website"))}" />',
-             f'<meta property="og:title" content="{e(meta["title"])}" />',
+             f'<meta property="og:title" content="{e(meta.get("og_title") or meta["title"])}" />',
              f'<meta property="og:description" content="{e(meta["description"])}" />',
              '<meta property="og:locale" content="uk_UA" />']
     image = ctx.absolute(meta.get("image"))
@@ -220,12 +251,15 @@ def _product_meta(product, ctx: Context) -> dict:
     photo = _photo(product)
     offer = {"@type": "Offer", "price": _money(product.price), "priceCurrency": "UAH",
              "availability": "https://schema.org/" + ("InStock" if in_stock else "OutOfStock"),
-             "itemCondition": "https://schema.org/NewCondition", "seller": ctx.organization()}
+             "itemCondition": "https://schema.org/NewCondition",
+             "seller": {"@type": "Organization", "name": ctx.site, **ctx.publisher()}}
     if ctx.origin:
         offer["url"] = ctx.url(path)
     data = {"@context": "https://schema.org", "@type": "Product", "name": product.name,
-            "sku": product.sku, "description": _text(product.description, 5000, markdown=True),
-            "offers": offer}
+            "sku": product.sku, "description": _text(product.description, 5000, markdown=True)
+            or product_description(product), "offers": offer}
+    if ctx.origin:
+        data.update({"@id": ctx.url(path) + "#product", "url": ctx.url(path)})
     group = product.subcategory_name or product.category_name
     if group:
         data["category"] = group
@@ -235,70 +269,130 @@ def _product_meta(product, ctx: Context) -> dict:
     if product.category_id and product.category_name:
         crumbs.append((product.category_name, f"/catalog/{product.category_id}-{slugify(product.category_name)}"))
     crumbs.append((product.name, path))
-    return {"title": ctx.title(product_title(product)), "description": product_description(product),
+    return {"title": ctx.title(product_title(product)), "og_title": product.name,
+            "description": product_description(product),
             "canonical": path, "type": "product", "image": photo,
             "image_alt": product.image_alt or product.name,
             "og_extra": [("product:price:amount", _money(product.price)), ("product:price:currency", "UAH"),
-                         ("product:availability", "in stock" if in_stock else "out of stock")],
+                         ("product:availability", "in stock" if in_stock else "out of stock"),
+                         ("product:condition", "new")],
             "json_ld": [data, ctx.breadcrumbs(*crumbs)]}
 
 
-def _category_meta(category, ctx: Context) -> dict:
+def _category_meta(category, ctx: Context, products=()) -> dict:
+    """Категорія — CollectionPage зі списком товарів (як сторінка бренду в ACCORD)."""
     path = category_path(category)
     description = category.seo_description or _text(
         category.description or f"{category.name} у каталозі {ctx.site}: ціни, наявність і доставка Новою поштою.",
         DESCRIPTION_LIMIT, markdown=True)
-    return {"title": ctx.title(category.seo_title or category.name), "description": _text(description, DESCRIPTION_LIMIT),
-            "canonical": path,
-            "json_ld": [ctx.breadcrumbs(("Головна", "/"), ("Каталог", "/catalog"), (category.name, path))]}
+    json_ld = []
+    if ctx.origin:
+        items = [{"@type": "ListItem", "position": i, "url": ctx.url(product_path(p)), "name": p.name}
+                 for i, p in enumerate(list(products)[:ITEM_LIST_LIMIT], 1)]
+        page = {"@context": "https://schema.org", "@type": "CollectionPage", "@id": ctx.url(path) + "#page",
+                "name": f"{category.name} — {ctx.site}", "url": ctx.url(path), "inLanguage": "uk-UA",
+                "isPartOf": {"@id": ctx.origin + "/#website"}}
+        if items:
+            page["mainEntity"] = {"@type": "ItemList", "numberOfItems": len(list(products)),
+                                  "itemListElement": items}
+        json_ld.append(page)
+    json_ld.append(ctx.breadcrumbs(("Головна", "/"), ("Каталог", "/catalog"), (category.name, path)))
+    return {"title": ctx.title(category.seo_title or category.name), "og_title": category.name,
+            "description": _text(description, DESCRIPTION_LIMIT), "canonical": path, "json_ld": json_ld}
+
+
+def post_path(post) -> str:
+    return f"/blog/{quote(post.slug, safe='')}"
+
+
+def _modified(post) -> datetime | None:
+    """Дата зміни не раніша за публікацію: заплановану статтю редагують до виходу."""
+    published, updated = _aware(post.published_at), _aware(post.updated_at)
+    if published is None:
+        return updated
+    return max(published, updated or published)
 
 
 def _post_meta(post, ctx: Context) -> dict:
-    path = f"/blog/{post.slug}"
+    # Стара адреса теж відкривається, але canonical — завжди чинна.
+    path = post_path(post)
     description = _text(post.seo_description or post.excerpt or post.body, DESCRIPTION_LIMIT, markdown=True)
+    published, modified = _aware(post.published_at), _modified(post)
+    words = len(re.findall(r"\w+", _text(post.body, 10 ** 6, markdown=True)))
+    # «Редакція …» — це організація, а не людина.
+    person = bool(post.author_name) and "Редакція" not in post.author_name
     article = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": _text(post.title, 110),
-               "description": description, "author": {"@type": "Organization", "name": post.author_name or ctx.site},
-               "publisher": ctx.organization()}
-    if post.published_at:
-        article["datePublished"] = _aware(post.published_at).isoformat()
-    if post.updated_at:
-        article["dateModified"] = _aware(post.updated_at).isoformat()
+               "description": description, "inLanguage": "uk-UA", "wordCount": words,
+               "author": {"@type": "Person" if person else "Organization", "name": post.author_name or ctx.site,
+                          **({} if person or not ctx.origin else {"url": ctx.origin + "/"})},
+               "publisher": {"@type": "Organization", "name": ctx.site, **ctx.publisher()}}
+    if ctx.origin:
+        url = ctx.url(path)
+        article.update({"@id": url + "#article", "url": url,
+                        "mainEntityOfPage": {"@type": "WebPage", "@id": url},
+                        "isPartOf": {"@type": "Blog", "@id": ctx.url("/blog"), "name": f"Блог {ctx.site}"}})
+    if published:
+        article["datePublished"] = published.isoformat()
+    if modified:
+        article["dateModified"] = modified.isoformat()
+    if getattr(post, "focus_keyword", ""):
+        article["keywords"] = post.focus_keyword
+    if post.rubric:
+        article["articleSection"] = post.rubric
     if ctx.absolute(post.cover_url):
         article["image"] = [ctx.absolute(post.cover_url)]
+    og = []
+    if published:
+        og.append(("article:published_time", published.isoformat()))
+    if modified:
+        og.append(("article:modified_time", modified.isoformat()))
+    if post.rubric:
+        og.append(("article:section", post.rubric))
+    title = _text(post.seo_title, TITLE_LIMIT) if post.seo_title else ctx.title(post.title)
+    return {"title": title, "og_title": post.seo_title or post.title, "description": description,
+            "canonical": path, "type": "article", "image": post.cover_url, "image_alt": post.cover_alt or post.title,
+            "og_extra": og, "noindex": bool(getattr(post, "noindex", False)),
+            "json_ld": [article, ctx.breadcrumbs(("Головна", "/"), ("Блог", "/blog"), (_text(post.title, 110), path))]}
+
+
+def _home_ld(ctx: Context) -> list[dict]:
+    organization = {"@context": "https://schema.org", **ctx.organization()}
+    website = {"@context": "https://schema.org", "@type": "WebSite", "name": ctx.site, "inLanguage": "uk-UA"}
     if ctx.origin:
-        article["mainEntityOfPage"] = ctx.url(path)
-    og = [("article:published_time", _aware(post.published_at).isoformat())] if post.published_at else []
-    return {"title": ctx.title(post.seo_title or post.title), "description": description, "canonical": path,
-            "type": "article", "image": post.cover_url, "image_alt": post.cover_alt or post.title, "og_extra": og,
-            "json_ld": [article, ctx.breadcrumbs(("Головна", "/"), ("Блог", "/blog"), (post.title, path))]}
+        website.update({"@id": ctx.origin + "/#website", "url": ctx.origin + "/", "publisher": ctx.publisher(),
+                        "potentialAction": {"@type": "SearchAction",
+                                            "target": {"@type": "EntryPoint",
+                                                       "urlTemplate": ctx.origin + "/search?q={search_term_string}"},
+                                            "query-input": "required name=search_term_string"}})
+    return [organization, website]
 
 
 def _static_meta(path: str, ctx: Context) -> dict | None:
     shop = ctx.shop
+    home = ("Головна", "/")
     if path == "/":
         hero = shop.site_hero_title or "Каталог магазину"
-        website = {"@context": "https://schema.org", "@type": "WebSite", "name": ctx.site}
-        if ctx.origin:
-            website.update({"url": ctx.origin + "/", "potentialAction": {
-                "@type": "SearchAction", "target": ctx.origin + "/search?q={search_term_string}",
-                "query-input": "required name=search_term_string"}})
         return {"title": _text(f"{ctx.site} — {hero}", TITLE_LIMIT),
                 "description": _text(shop.site_hero_text or f"{ctx.site}: каталог, наявність і доставка Новою поштою по Україні.",
                                      DESCRIPTION_LIMIT),
-                "canonical": "/", "json_ld": [website, {"@context": "https://schema.org", **ctx.organization()}]}
+                "canonical": "/", "json_ld": _home_ld(ctx)}
     if path == "/catalog":
         return {"title": ctx.title("Каталог"), "canonical": "/catalog",
-                "description": f"Усі категорії й товари {ctx.site} з цінами та наявністю. Доставка Новою поштою."}
+                "description": f"Усі категорії й товари {ctx.site} з цінами та наявністю. Доставка Новою поштою.",
+                "json_ld": [ctx.breadcrumbs(home, ("Каталог", "/catalog"))]}
     if path == "/blog" and ctx.blog:
         return {"title": ctx.title("Блог"), "canonical": "/blog",
-                "description": f"Статті й поради від магазину {ctx.site}."}
+                "description": f"Статті й поради від магазину {ctx.site}.",
+                "json_ld": [ctx.breadcrumbs(home, ("Блог", "/blog"))]}
     if path == "/contacts":
         return {"title": ctx.title("Контакти та підтримка"), "canonical": "/contacts",
-                "description": f"Як звʼязатися з {ctx.site}: телефон, пошта, Telegram і відповіді на часті питання."}
+                "description": f"Як звʼязатися з {ctx.site}: телефон, пошта, Telegram і відповіді на часті питання.",
+                "json_ld": [ctx.breadcrumbs(home, ("Контакти", "/contacts"))]}
     key = path.strip("/")
     if key in DOCS:
         return {"title": ctx.title(DOCS[key]), "canonical": path,
-                "description": f"{DOCS[key]} — {ctx.site}. Умови й порядок обслуговування покупців."}
+                "description": f"{DOCS[key]} — {ctx.site}. Умови й порядок обслуговування покупців.",
+                "json_ld": [ctx.breadcrumbs(home, (DOCS[key], path))]}
     return None
 
 
@@ -338,21 +432,39 @@ async def page_exists(repo, path: str) -> bool:
     return False
 
 
-async def head_for(repo, path: str) -> str:
+def _search_query(raw: str) -> bool:
+    try:
+        query = parse_qs(urlsplit(raw or "/").query, keep_blank_values=False)
+    except ValueError:
+        return False
+    return bool((query.get("q") or [""])[0].strip())
+
+
+async def _site_products(repo) -> list:
+    from api.routers.site import CATALOG_LIMIT, _sellable
+    return [p for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
+
+
+async def head_for(repo, raw_path: str) -> str:
     from shop.services.shop_settings import get_shop_settings
     ctx = Context(await get_shop_settings(repo))
-    path = _clean(path)
+    path = _clean(raw_path)
     meta = None
     if _private(path):
         meta = {"title": ctx.title("Кабінет і замовлення"), "noindex": True,
                 "description": f"{ctx.site}: сторінка покупця."}
-    elif (meta := _static_meta(path, ctx)) is None:
+    elif (meta := _static_meta(path, ctx)) is not None:
+        if path in _SEARCHABLE and _search_query(raw_path):
+            meta.update(noindex=True, canonical=None, title=ctx.title("Пошук"))
+    else:
         if match := _PRODUCT.match(path):
             product = await site_product(repo, int(match.group(1)))
             meta = _product_meta(product, ctx) if product else None
         elif match := _CATEGORY.match(path):
             category = await site_category(repo, int(match.group(1)))
-            meta = _category_meta(category, ctx) if category else None
+            if category:
+                products = [p for p in await _site_products(repo) if p.category_id == category.id]
+                meta = _category_meta(category, ctx, products)
         elif ctx.blog and (match := _BLOG_POST.match(path)):
             post = await blog_post(repo, match.group(1))
             meta = _post_meta(post, ctx) if post else None
@@ -362,48 +474,179 @@ async def head_for(repo, path: str) -> str:
     return render(meta, ctx)
 
 
-# ------------------------------------------------------------------ sitemap і robots
+# ------------------------------------------------------------------ sitemap, RSS і robots
+
+SITEMAP_TTL_SECONDS = 600
+SECTIONS = ("pages", "products", "blog")
+_CACHE: WeakKeyDictionary = WeakKeyDictionary()
+_NS = ('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+       'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"')
 
 
-def _iso(value) -> str:
+def invalidate() -> None:
+    """Вміст змінився: наступний запит перебудує sitemap і RSS."""
+    _CACHE.clear()
+
+
+def _lastmod(value) -> str:
     value = _aware(value)
-    return value.date().isoformat() if value else ""
+    return value.replace(microsecond=0).isoformat() if value else ""
 
 
-async def sitemap(repo) -> str:
-    from sqlalchemy import select
+def _url_row(loc: str, lastmod=None, images: tuple = ()) -> str:
+    parts = [f"<url><loc>{xml_escape(loc)}</loc>"]
+    if lastmod:
+        parts.append(f"<lastmod>{_lastmod(lastmod)}</lastmod>")
+    for image in images:
+        parts.append(f"<image:image><image:loc>{xml_escape(image)}</image:loc></image:image>")
+    parts.append("</url>")
+    return "".join(parts)
+
+
+def _urlset(rows: list[str]) -> str:
+    return "\n".join(['<?xml version="1.0" encoding="UTF-8"?>', f"<urlset {_NS}>", *rows[:50000], "</urlset>"]) + "\n"
+
+
+def _rfc822(value) -> str:
+    return format_datetime(_aware(value).astimezone(timezone.utc), usegmt=True)
+
+
+def _tag(name: str, value) -> str:
+    return f"<{name}>{xml_escape(str(value))}</{name}>" if value not in (None, "") else ""
+
+
+def _rss(posts, ctx: Context) -> str:
+    items = []
+    for post in posts:
+        url = ctx.url(post_path(post))
+        image = ctx.absolute(post.cover_url)
+        description = post.excerpt or post.seo_description or _text(post.body, 300, markdown=True)
+        parts = [_tag("title", post.title), _tag("link", url), f'<guid isPermaLink="true">{xml_escape(url)}</guid>',
+                 _tag("pubDate", _rfc822(post.published_at)), _tag("dc:creator", post.author_name),
+                 _tag("category", post.rubric), _tag("description", description)]
+        if image:
+            parts.append(f'<media:content url="{html.escape(image, quote=True)}" medium="image" />')
+        items.append("<item>" + "".join(p for p in parts if p) + "</item>")
+    newest = max((_modified(p) for p in posts), default=None)
+    return "\n".join([
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">',
+        "<channel>",
+        _tag("title", f"Блог {ctx.site}"),
+        _tag("link", ctx.url("/blog")),
+        f'<atom:link href="{xml_escape(ctx.url(BLOG_RSS_PATH))}" rel="self" type="application/rss+xml" />',
+        _tag("description", f"Статті й поради від магазину {ctx.site}."),
+        _tag("language", "uk"),
+        _tag("lastBuildDate", _rfc822(newest)) if newest else "",
+        *items,
+        "</channel>",
+        "</rss>",
+    ]) + "\n"
+
+
+async def _build(repo, ctx: Context) -> dict:
+    from sqlalchemy import func, select
     from shop import models as m
-    from api.routers.blog import visible_post
-    from api.routers.site import CATALOG_LIMIT, _sellable
+    now = datetime.now(timezone.utc)
+    products = await _site_products(repo)
+    posts = []
+    if ctx.blog:
+        posts = list((await repo.s.scalars(select(m.BlogPost).where(
+            m.BlogPost.status == "published", m.BlogPost.published_at <= now, m.BlogPost.noindex.is_(False))
+            .order_by(m.BlogPost.published_at.desc(), m.BlogPost.id.desc()))).all())
+    product_stamp = max((_aware(p.updated_at) for p in products if p.updated_at), default=None)
+    post_stamp = max((_modified(p) for p in posts), default=None)
+
+    product_rows = []
+    for product in sorted(products, key=lambda p: p.id):
+        image = ctx.absolute(_photo(product))
+        product_rows.append(_url_row(ctx.url(product_path(product)), product.updated_at, (image,) if image else ()))
+
+    page_rows = [_url_row(ctx.url("/"), product_stamp), _url_row(ctx.url("/catalog"), product_stamp)]
+    if ctx.blog:
+        page_rows.append(_url_row(ctx.url("/blog"), post_stamp))
+    page_rows += [_url_row(ctx.url(path)) for path in ("/contacts", *(f"/{k}" for k in DOCS))]
+    by_category: dict[int, list] = {}
+    for product in products:
+        by_category.setdefault(product.category_id, []).append(product)
+    for category in await repo.list_categories(channel="site"):
+        if category.id in by_category:
+            stamp = max((_aware(p.updated_at) for p in by_category[category.id] if p.updated_at), default=None)
+            page_rows.append(_url_row(ctx.url(category_path(category)), stamp))
+
+    blog_rows = []
+    for post in posts:
+        image = ctx.absolute(post.cover_url)
+        blog_rows.append(_url_row(ctx.url(post_path(post)), _modified(post), (image,) if image else ()))
+
+    docs = {"pages": _urlset(page_rows), "products": _urlset(product_rows)}
+    stamps = {"pages": max([s for s in (product_stamp, post_stamp) if s], default=None), "products": product_stamp}
+    if ctx.blog:
+        docs["blog"] = _urlset(blog_rows)
+        stamps["blog"] = post_stamp
+        docs["rss"] = _rss(posts[:RSS_ITEMS], ctx)
+    index = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for name in SECTIONS:
+        if name in docs:
+            lastmod = f"<lastmod>{_lastmod(stamps[name])}</lastmod>" if stamps[name] else ""
+            index.append(f"<sitemap><loc>{xml_escape(ctx.url(f'/sitemap-{name}.xml'))}</loc>{lastmod}</sitemap>")
+    index.append("</sitemapindex>")
+    docs["index"] = "\n".join(index) + "\n"
+    # Запланована стаття має зʼявитися вчасно, а не через TTL після виходу.
+    expires = time.monotonic() + SITEMAP_TTL_SECONDS
+    if ctx.blog:
+        upcoming = await repo.s.scalar(select(func.min(m.BlogPost.published_at)).where(
+            m.BlogPost.status == "published", m.BlogPost.published_at > now))
+        if upcoming is not None:
+            expires = min(expires, time.monotonic() + max(1.0, (_aware(upcoming) - now).total_seconds()))
+    return {"docs": docs, "expires": expires, "fingerprint": ctx.fingerprint,
+            "etags": {key: hashlib.sha256(value.encode()).hexdigest()[:32] for key, value in docs.items()}}
+
+
+async def document(repo, name: str = "index") -> tuple[str, str]:
+    """(xml, etag) індексу, розділу sitemap або RSS. LookupError — такого документа немає."""
     from shop.services.shop_settings import get_shop_settings
     ctx = Context(await get_shop_settings(repo))
     if not ctx.origin:
         raise LookupError("Адресу сайту не налаштовано (SITE_DOMAIN)")
-    entries: list[tuple[str, str, str]] = []  # (шлях, lastmod, фото)
-    for path in ("/", "/catalog", *(["/blog"] if ctx.blog else []), "/contacts", *(f"/{k}" for k in DOCS)):
-        entries.append((path, "", ""))
-    products = [p for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
-    with_products = {p.category_id for p in products}
-    for category in await repo.list_categories(channel="site"):
-        if category.id in with_products:
-            entries.append((category_path(category), "", ""))
-    for product in products:
-        entries.append((product_path(product), _iso(product.updated_at), ctx.absolute(_photo(product))))
-    if ctx.blog:
-        posts = await repo.s.execute(select(m.BlogPost.slug, m.BlogPost.updated_at).where(*visible_post()))
-        entries += [(f"/blog/{slug}", _iso(updated), "") for slug, updated in posts]
-    out = ['<?xml version="1.0" encoding="UTF-8"?>',
-           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
-           'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
-    for path, lastmod, image in entries:
-        item = f"<url><loc>{xml_escape(ctx.url(path))}</loc>"
-        if lastmod:
-            item += f"<lastmod>{lastmod}</lastmod>"
-        if image:
-            item += f"<image:image><image:loc>{xml_escape(image)}</image:loc></image:image>"
-        out.append(item + "</url>")
-    out.append("</urlset>")
-    return "\n".join(out) + "\n"
+    engine = getattr(getattr(repo, "s", None), "bind", None)
+    cached = _CACHE.get(engine) if engine is not None else None
+    # Змінили домен, назву чи вимкнули блог — кеш уже не про цей сайт.
+    if not cached or cached["expires"] <= time.monotonic() or cached["fingerprint"] != ctx.fingerprint:
+        cached = await _build(repo, ctx)
+        if engine is not None:
+            _CACHE[engine] = cached
+    if name not in cached["docs"]:
+        raise LookupError("Такого документа немає")
+    return cached["docs"][name], cached["etags"][name]
+
+
+async def sitemap(repo) -> str:
+    """Усі адреси одним urlset (для перевірок і тестів, яким потрібен плаский список)."""
+    rows = []
+    for name in SECTIONS:
+        try:
+            body, _ = await document(repo, name)
+        except LookupError:
+            if name == "blog":
+                continue
+            raise
+        rows += [line for line in body.splitlines() if line.startswith("<url>")]
+    return _urlset(rows)
+
+
+async def announce(repo, *paths: str) -> None:
+    """Вміст змінився: скинути кеш і (з ключем IndexNow) повідомити пошуковики."""
+    invalidate()
+    from shop.services import indexnow
+    if not indexnow.key() or not paths:
+        return
+    from shop.services.shop_settings import get_shop_settings
+    ctx = Context(await get_shop_settings(repo))
+    if ctx.origin:
+        indexnow.notify(ctx.origin, *paths)
 
 
 async def robots(repo) -> str:

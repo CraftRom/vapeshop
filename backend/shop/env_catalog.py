@@ -48,7 +48,7 @@ _GROUP_OF = {
               "cod_commission_percent", "cod_commission_fixed", "delivery_courier_enabled",
               "delivery_weight_per_item"],
     "site": ["site_url", "site_name", "site_age_gate", "blog_enabled", "google_client_id",
-             "google_site_verification", "site_hero_title", "site_hero_text", "support_hours",
+             "google_site_verification", "indexnow_key", "site_hero_title", "site_hero_text", "support_hours",
              "instagram_url", "telegram_channel_url"],
     "automation": ["timezone", "broadcast_rate_per_second", "broadcast_chunk", "quiet_hours_enabled",
                    "quiet_hours_start", "quiet_hours_end", "scheduler_interval_seconds",
@@ -67,7 +67,9 @@ SECRETS = {
 }
 
 # Сервер створює значення сам — у браузер воно не потрапляє ні разу.
-GENERATE = {"jwt_secret": 48, "webhook_secret": 32, "cron_secret": 32}
+GENERATE = {"jwt_secret": 48, "webhook_secret": 32, "cron_secret": 32, "indexnow_key": 16}
+# Ключі, які мають бути лише з латиниці, цифр і дефіса (token_urlsafe дає ще «_»).
+HEX_KEYS = {"indexnow_key"}
 
 LOCKED = {
     "postgres_user": "Задається сервісу бази під час створення — змінюється лише на сервері разом із базою",
@@ -112,6 +114,7 @@ LABELS = {
     "site_url": "Адреса сайту", "site_name": "Назва сайту", "site_age_gate": "Підтвердження віку на сайті",
     "blog_enabled": "Блог на сайті", "google_client_id": "Google Client ID",
     "google_site_verification": "Код Google Search Console",
+    "indexnow_key": "Ключ IndexNow (Bing, Yandex)",
     "novaposhta_api_key": "Ключ API Нової пошти", "salesdrive_api_key": "Ключ API SalesDrive",
     "salesdrive_webhook_token": "Токен вебхука SalesDrive", "salesdrive_form_key": "Ключ форми SalesDrive",
     "salesdrive_domain": "Субдомен SalesDrive", "salesdrive_enabled": "SalesDrive увімкнено",
@@ -140,6 +143,7 @@ HINTS = {
     "admin_ids": "Числа через кому",
     "log_level": "DEBUG, INFO, WARNING, ERROR, CRITICAL",
     "timezone": "Назва IANA, напр. Europe/Kyiv",
+    "indexnow_key": "8–128 символів: латиниця, цифри, дефіс. Краще згенерувати. Порожньо — вимкнено",
 }
 
 ENUMS = {"log_level": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]}
@@ -194,6 +198,8 @@ def describe(settings_cls) -> list[dict]:
 
 
 def generate(name: str) -> str:
+    if name in HEX_KEYS:
+        return secrets.token_hex(GENERATE[name])
     return secrets.token_urlsafe(GENERATE[name])
 
 
@@ -247,6 +253,8 @@ def _specific(name: str, text: str) -> None:
         raise EnvValueError(name, "потрібна повна адреса https://")
     if name == "public_url" and not text:
         raise EnvValueError(name, "не може бути порожньою")
+    if name == "indexnow_key" and text and not re.fullmatch(r"[A-Za-z0-9-]{8,128}", text):
+        raise EnvValueError(name, "8–128 символів: латиниця, цифри, дефіс")
     if name == "trusted_hosts" and "*" in text:
         raise EnvValueError(name, "без * — лише явні домени")
     if name == "trusted_proxy_networks":

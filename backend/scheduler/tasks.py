@@ -276,3 +276,33 @@ async def refresh_salesdrive_orders() -> dict:
             extra={"event": "salesdrive.background_refresh.pass", **result},
         )
     return result
+
+
+async def announce_scheduled_posts(state: dict) -> int:
+    """IndexNow про статті, що щойно вийшли за розкладом (як у ACCORD).
+
+    Збереження статті повідомляє лише про вже видиму сторінку; заплановану
+    ніхто не зберігає в момент виходу, тож її підхоплює планувальник.
+    Кеш sitemap у процесі API сам спливає до часу наступної статті.
+    """
+    from sqlalchemy import select
+    from shop import models as m
+    from shop.services import indexnow, seo
+    if not indexnow.key():
+        return 0
+    now = datetime.now(timezone.utc)
+    since = state.get("seo_posts_since") or now - timedelta(minutes=10)
+    async with open_repo() as repo:
+        shop = await get_shop_settings(repo)
+        ctx = seo.Context(shop)
+        if not ctx.blog or not ctx.origin:
+            state["seo_posts_since"] = now
+            return 0
+        posts = (await repo.s.scalars(select(m.BlogPost).where(
+            m.BlogPost.status == "published", m.BlogPost.noindex.is_(False),
+            m.BlogPost.published_at > since, m.BlogPost.published_at <= now))).all()
+        paths = [seo.post_path(post) for post in posts]
+    state["seo_posts_since"] = now
+    if paths:
+        await indexnow.send(ctx.origin, indexnow.urls(ctx.origin, *paths, "/blog"))
+    return len(paths)
