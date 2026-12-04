@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.auth import authenticate, create_token, Principal, require_sysadmin, require_staff
+from api.routers import site as site_router, blog as blog_router, website_shop, seo as seo_router
 from api.routers import (
     backups as backups_router, bots as bots_router, broadcasts, catalog, customers,
     logs as logs_router, media as media_router,
@@ -132,7 +134,10 @@ from urllib.parse import urlsplit
 allowed_hosts = [h.strip() for h in settings.trusted_hosts.split(",") if h.strip()]
 if not allowed_hosts:
     allowed_hosts = ["localhost", "127.0.0.1", "[::1]"]
-    for url in [settings.public_url, *settings.cors_list]:
+    # Сайт ELFAR на окремому домені (SITE_DOMAIN / ELFAR_SITE_URL з .env).
+    site_domain = os.getenv("SITE_DOMAIN", "").strip()
+    for url in [settings.public_url, *settings.cors_list, os.getenv("ELFAR_SITE_URL", ""),
+                f"https://{site_domain}" if site_domain else ""]:
         host = urlsplit(url).hostname
         if host:
             allowed_hosts.append(host)
@@ -335,6 +340,14 @@ app.include_router(integrations.router, prefix="/api/integrations", tags=["integ
 app.include_router(shop_router.router, prefix="/api/shop", tags=["shop"])
 app.include_router(shop_support.router, prefix="/api/shop/support", tags=["shop-support"])
 app.include_router(telegram.router, prefix="/api", tags=["telegram"])
+# Публічний сайт ELFAR: каталог і документи без авторизації, кабінет і
+# оформлення — за cookie-сесією сайту; блог і документи — з панелі.
+app.include_router(site_router.public, prefix="/api/public", tags=["site"])
+app.include_router(site_router.admin, prefix="/api/documents", tags=["site-admin"])
+app.include_router(blog_router.public, prefix="/api/public/blog", tags=["blog"])
+app.include_router(blog_router.admin, prefix="/api/blog", tags=["blog-admin"])
+app.include_router(website_shop.router, prefix="/api/web", tags=["website-shop"])
+app.include_router(seo_router.router, prefix="/api/public/seo", tags=["seo"])
 
 
 from fastapi.exceptions import RequestValidationError

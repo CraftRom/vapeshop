@@ -1,4 +1,4 @@
-import {inventoryState,INVENTORY} from '../commerce'
+import {inventoryState,INVENTORY,SITE_ISSUES} from '../commerce'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useProductImage } from '../components/catalog/useProductImage'
@@ -150,6 +150,7 @@ export default function Catalog() {
   const setPage=value=>setQuery('page',typeof value==='function'?value(page):value)
   const setPageSize=value=>setQuery('pageSize',value)
   const [total,setTotal]=useState(null)
+  const [attention,setAttention]=useState(0)
   const [loading,setLoading]=useState(true)
   const [loadedKey,setLoadedKey]=useState('')
   const [failedKey,setFailedKey]=useState('')
@@ -165,12 +166,13 @@ export default function Catalog() {
     const sequence = ++loadSequence.current
     setError('');setFailedKey('');setLoading(true)
     try {
-      const [cats, subs, prods] = await Promise.all([
+      const [cats, subs, prods, quality] = await Promise.all([
         api.categories.list(), api.subcategories.list(),
         api.products.list({ category_id: filter || undefined, subcategory_id: subcategory || undefined, search: search || undefined, is_new: feature === 'new' ? true : undefined, is_sale: feature === 'sale' ? true : undefined, uncategorized: feature === 'ungrouped' ? true : undefined, inventory:inventory || undefined,sort,paginated:true,limit:pageSize,offset:(page-1)*pageSize }),
+        api.products.quality().catch(() => null),
       ])
       if (sequence !== loadSequence.current) return
-      setCategories(cats); setSubcategories(subs)
+      setCategories(cats); setSubcategories(subs); setAttention(quality?.attention ?? 0)
       setProducts(prods.items);setTotal(prods.total);setLoadedKey(queryKey)
       const lastPage=Math.max(1,Math.ceil(prods.total/pageSize))
       if(page>lastPage)setQuery('page',lastPage)
@@ -309,7 +311,7 @@ export default function Catalog() {
       <div className="page-head catalog-page-head">
         <div>
           <h1>Каталог</h1>
-          <p>Єдиний каталог Mini App і бота: варіанти, ціни, залишки та публікація</p>
+          <p>Єдиний каталог бота, Mini App і сайту: ціни, залишки, публікація й SEO</p>
         </div>
         <div className="catalog-head-actions">
           <button className="btn ghost" onClick={() => api.products.exportXlsx().catch(e => notify(e.message, 'bad'))}>Експорт XLSX</button>
@@ -369,6 +371,7 @@ export default function Catalog() {
         </div>
       </div>
 
+      {attention > 0 && inventory !== 'attention' && <div className="catalog-attention" role="status"><span><strong>Потребують уваги: {attention}</strong> — активні товари без фото, опису чи категорії. Вони є в боті й Mini App, але не показуються на сайті.</span><button className="btn small" onClick={() => setQuery('inventory', 'attention')}>Показати</button></div>}
       <div className="catalog-extra-filters"><label><span>Стан товарів</span><select className="input" aria-label="Стан товарів" value={inventory} onChange={event=>setQuery('inventory',event.target.value)}><option value="">Усі стани</option>{INVENTORY.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         <label><span>Субкатегорія</span><select className="input" aria-label="Фільтр субкатегорії" value={subcategory} onChange={(e) => setQuery('subcategory', e.target.value)}><option value="">Усі субкатегорії</option>{subcategories.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_name ? ` · ${s.category_name}` : ''}</option>)}</select></label>
         <label><span>Відображення</span><select className="input" aria-label="Фільтр відображення" value={feature} onChange={(e) => setQuery('feature', e.target.value)}><option value="">Усі товари</option><option value="new">Новинки</option><option value="sale">Акції</option><option value="ungrouped">Без категорій і субкатегорій</option></select></label>
@@ -461,7 +464,7 @@ export default function Catalog() {
                 </div>
 
                 <div className="catalog-status-cell">
-                  <ProductStatus product={p} /><div className="catalog-flags">{p.is_new && <span className="chip ok">Новинка</span>}{p.is_sale && <span className="chip">Акція</span>}</div>
+                  <ProductStatus product={p} /><div className="catalog-flags">{p.is_active && p.site_issues?.length > 0 && <span className="chip warn" title={'Не на сайті: ' + p.site_issues.map((k) => SITE_ISSUES[k] || k).join('; ')}>Потребує уваги</span>}{p.is_new && <span className="chip ok">Новинка</span>}{p.is_sale && <span className="chip">Акція</span>}</div>
                 </div>
 
                 <div className="catalog-actions">

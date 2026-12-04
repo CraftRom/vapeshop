@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from shop.repo.sql._common import *  # noqa: F401,F403
+from shop.repo.sql._common import _group_channel, _product_columns
+from shop.services.product_quality import site_ready_sql
 
 
 class CatalogMixin:
@@ -11,7 +13,7 @@ class CatalogMixin:
 
     @staticmethod
     def _filters(query, category_id=None, subcategory_id=None, search=None,
-                 only_active=False, is_new=None, is_sale=None, uncategorized=False,inventory=None):
+                 only_active=False, is_new=None, is_sale=None, uncategorized=False,inventory=None, channel=None):
         if inventory:
             sellable=and_(_published(),m.Product.price>0,func.trim(m.Product.name)!='')
             conditions={
@@ -21,7 +23,9 @@ class CatalogMixin:
                 'unpriced':and_(_published(),m.Product.price<=0),
                 # Hidden on the storefront: individually or through a hidden group.
                 'hidden':not_(_published()),
-                'missing_photos':and_(sellable,func.trim(func.coalesce(m.Product.photo_url,''))=='',func.trim(func.coalesce(m.Product.photo_file_id,''))=='')}
+                'missing_photos':and_(sellable,func.trim(func.coalesce(m.Product.photo_url,''))=='',func.trim(func.coalesce(m.Product.photo_file_id,''))==''),
+                # Активні товари, яким бракує ключових даних для сайту (product_quality).
+                'attention':and_(m.Product.is_active.is_(True),not_(site_ready_sql(m.Product)))}
             query=query.where(conditions[inventory])
         if category_id is not None:
             query = query.where(CatalogMixin._category_scope(category_id))
@@ -33,21 +37,23 @@ class CatalogMixin:
             query = query.where(or_(m.Product.name_lower.contains(search.lower(), autoescape=True),
                                    m.Product.sku.icontains(search, autoescape=True),
                                    m.Product.external_sku.icontains(search, autoescape=True)))
-        if only_active:
-            query = query.where(_published())
+        if only_active or channel:
+            query = query.where(_published(channel))
         if is_new is not None:
             query = query.where(m.Product.is_new.is_(is_new))
         if is_sale is not None:
             query = query.where(m.Product.is_sale.is_(is_sale))
         return query
 
-    async def list_categories(self, only_active=False) -> list[Category]:
+    async def list_categories(self, only_active=False, channel=None) -> list[Category]:
         count = select(func.count(m.Product.id)).where(self._category_scope(m.Category.id))
-        if only_active:
+        if channel:
+            count = count.where(_published(channel))
+        elif only_active:
             count = count.where(m.Product.is_active.is_(True))
         query = select(m.Category, count.correlate(m.Category).scalar_subquery()).order_by(m.Category.sort_order, m.Category.name)
-        if only_active:
-            query = query.where(m.Category.is_active.is_(True))
+        if only_active or channel:
+            query = query.where(m.Category.is_active.is_(True), _group_channel(m.Category, channel))
         return [_category(row, cnt) for row, cnt in await self.s.execute(query)]
 
     async def get_category(self, category_id):
@@ -77,9 +83,11 @@ class CatalogMixin:
         await self._commit()
         return int(result.rowcount or 0)
 
-    async def list_subcategories(self, category_id=None, only_active=False):
+    async def list_subcategories(self, category_id=None, only_active=False, channel=None):
         counts = select(m.Product.subcategory_id, func.count(m.Product.id).label("cnt"))
-        if only_active:
+        if channel:
+            counts = counts.where(_published(channel))
+        elif only_active:
             counts = counts.where(m.Product.is_active.is_(True))
         counts = counts.group_by(m.Product.subcategory_id).subquery()
         query = (select(m.Subcategory, m.Category.name, func.coalesce(counts.c.cnt, 0))
@@ -88,8 +96,9 @@ class CatalogMixin:
                  .order_by(m.Subcategory.sort_order, m.Subcategory.name))
         if category_id is not None:
             query = query.where(m.Subcategory.category_id == category_id)
-        if only_active:
-            query = query.where(m.Subcategory.is_active.is_(True), or_(m.Subcategory.category_id.is_(None), m.Category.is_active.is_(True)))
+        if only_active or channel:
+            query = query.where(m.Subcategory.is_active.is_(True), _group_channel(m.Subcategory, channel),
+                                or_(m.Subcategory.category_id.is_(None), and_(m.Category.is_active.is_(True), _group_channel(m.Category, channel))))
         return [Subcategory(**vars(_category(row, cnt)), category_id=row.category_id, category_name=name)
                 for row, name, cnt in await self.s.execute(query)]
 
@@ -138,26 +147,26 @@ class CatalogMixin:
 
     async def list_products(self, category_id=None, search=None, only_active=False, limit=500, offset=0,
                             subcategory_id=None, is_new=None, is_sale=None, uncategorized=False,
-                            inventory=None,sort=None):
-        query = (select(m.Product, m.Category.name, m.Subcategory.name, _parents_active())
+                            inventory=None,sort=None,channel=None):
+        query = (select(*_product_columns())
                  .outerjoin(m.Category, m.Category.id == m.Product.category_id)
                  .outerjoin(m.Subcategory, m.Subcategory.id == m.Product.subcategory_id))
-        query = self._filters(query, category_id, subcategory_id, search, only_active, is_new, is_sale, uncategorized,inventory)
+        query = self._filters(query, category_id, subcategory_id, search, only_active, is_new, is_sale, uncategorized,inventory,channel)
         ordering={'name-asc':m.Product.name.asc(),'name-desc':m.Product.name.desc(),
             'price-asc':m.Product.price.asc(),'price-desc':m.Product.price.desc(),
             'stock-asc':m.Product.stock.asc(),'stock-desc':m.Product.stock.desc()}
         columns=[ordering[sort],m.Product.id] if sort else [m.Product.sort_order,m.Product.name,m.Product.id]
         query=query.order_by(*columns).limit(limit).offset(offset)
-        return [_product(row, name, subname, active) for row, name, subname, active in await self.s.execute(query.execution_options(populate_existing=True))]
+        return [_product(*row) for row in await self.s.execute(query.execution_options(populate_existing=True))]
 
     async def products_by_ids(self, ids):
         if not ids:
             return []
-        query = (select(m.Product, m.Category.name, m.Subcategory.name, _parents_active())
+        query = (select(*_product_columns())
                  .outerjoin(m.Category, m.Category.id == m.Product.category_id)
                  .outerjoin(m.Subcategory, m.Subcategory.id == m.Product.subcategory_id)
                  .where(m.Product.id.in_(list(ids))))
-        return [_product(row, name, subname, active) for row, name, subname, active in await self.s.execute(query.execution_options(populate_existing=True))]
+        return [_product(*row) for row in await self.s.execute(query.execution_options(populate_existing=True))]
 
     async def count_products(self, category_id=None, only_active=True, **filters):
         query = self._filters(select(func.count(m.Product.id)), category_id=category_id, only_active=only_active, **filters)

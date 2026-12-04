@@ -11,7 +11,7 @@ import string
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import and_, case, delete, exists, func, not_, or_, select, update
+from sqlalchemy import and_, case, delete, exists, func, not_, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, lazyload, selectinload
@@ -288,31 +288,65 @@ def _category(row, products_count: int = 0) -> Category:
         id=row.id, name=row.name, description=row.description,
         sort_order=row.sort_order, is_active=row.is_active,
         products_count=products_count,
+        show_on_site=bool(getattr(row, "show_on_site", True)),
+        show_in_miniapp=bool(getattr(row, "show_in_miniapp", True)),
+        seo_title=getattr(row, "seo_title", "") or "",
+        seo_description=getattr(row, "seo_description", "") or "",
     )
+
+
+CHANNEL_FLAGS = {"site": "show_on_site", "miniapp": "show_in_miniapp"}
+
+
+def _groups_allow(*flags: str):
+    """SQL: у всіх батьківських груп товару увімкнено кожен прапорець (correlated to m.Product)."""
+    category, sub, sub_category = aliased(m.Category), aliased(m.Subcategory), aliased(m.Category)
+    on = lambda table: [getattr(table, flag).is_(True) for flag in flags]
+    category_ok = or_(m.Product.category_id.is_(None), exists().where(
+        category.id == m.Product.category_id, *on(category)))
+    sub_ok = or_(m.Product.subcategory_id.is_(None), exists().where(
+        sub.id == m.Product.subcategory_id, *on(sub),
+        or_(sub.category_id.is_(None), exists().where(
+            sub_category.id == sub.category_id, *on(sub_category)))))
+    return and_(category_ok, sub_ok)
 
 
 def _parents_active():
     """SQL: всі батьківські групи товару активні (correlated to m.Product)."""
-    category, sub, sub_category = aliased(m.Category), aliased(m.Subcategory), aliased(m.Category)
-    category_ok = or_(m.Product.category_id.is_(None), exists().where(
-        category.id == m.Product.category_id, category.is_active.is_(True)))
-    sub_ok = or_(m.Product.subcategory_id.is_(None), exists().where(
-        sub.id == m.Product.subcategory_id, sub.is_active.is_(True),
-        or_(sub.category_id.is_(None), exists().where(
-            sub_category.id == sub.category_id, sub_category.is_active.is_(True)))))
-    return and_(category_ok, sub_ok)
+    return _groups_allow("is_active")
 
 
-def _published():
-    """Єдине правило публікації для вітрини, Mini App, бота, кошика й quote."""
-    return and_(m.Product.is_active.is_(True), _parents_active())
+def _published(channel: str | None = None):
+    """Єдине правило публікації для вітрини, Mini App, бота, кошика й quote.
+
+    channel="site" додає прапорець груп «на сайті» і готовність картки
+    (product_quality), channel="miniapp" — прапорець «у Mini App і боті».
+    """
+    if channel is None:
+        return and_(m.Product.is_active.is_(True), _parents_active())
+    from shop.services.product_quality import site_ready_sql
+    condition = and_(m.Product.is_active.is_(True), _groups_allow("is_active", CHANNEL_FLAGS[channel]))
+    return and_(condition, site_ready_sql(m.Product)) if channel == "site" else condition
+
+
+def _group_channel(table, channel: str | None):
+    """Група видима в каналі (для списків категорій і субкатегорій)."""
+    return getattr(table, CHANNEL_FLAGS[channel]).is_(True) if channel else true()
+
+
+def _product_columns():
+    """Колонки для _product: товар, назви груп і прапорці груп."""
+    return (m.Product, m.Category.name, m.Subcategory.name, _parents_active(),
+            _groups_allow("show_on_site"), _groups_allow("show_in_miniapp"))
 
 
 def _product(row, category_name: str | None = None, subcategory_name: str | None = None,
-             parent_active: bool = True) -> Product | None:
+             parent_active: bool = True, on_site: bool = True, in_miniapp: bool = True) -> Product | None:
     if row is None:
         return None
-    return Product(parent_active=bool(parent_active),
+    return Product(parent_active=bool(parent_active), on_site=bool(on_site), in_miniapp=bool(in_miniapp),
+        seo_title=row.seo_title or "", seo_description=row.seo_description or "",
+        image_alt=row.image_alt or "", updated_at=row.updated_at,
         id=row.id, category_id=row.category_id, name=row.name, sku=row.sku,
         subcategory_id=row.subcategory_id, subcategory_name=subcategory_name,
         external_sku=row.external_sku, is_new=row.is_new, is_sale=row.is_sale,

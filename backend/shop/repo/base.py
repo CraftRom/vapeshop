@@ -98,7 +98,7 @@ class Repository(ABC):
     # ---------------------------------------------------------- catalog
 
     @abstractmethod
-    async def list_categories(self, only_active: bool = False) -> list[Category]: ...
+    async def list_categories(self, only_active: bool = False, channel: str | None = None) -> list[Category]: ...
 
     @abstractmethod
     async def get_category(self, category_id: int) -> Category | None: ...
@@ -137,7 +137,7 @@ class Repository(ABC):
         """
 
     @abstractmethod
-    async def list_subcategories(self, category_id=None, only_active=False): ...
+    async def list_subcategories(self, category_id=None, only_active=False, channel=None): ...
 
     @abstractmethod
     async def get_subcategory(self, subcategory_id): ...
@@ -160,7 +160,7 @@ class Repository(ABC):
         only_active: bool = False, limit: int = 500, offset: int = 0,
         subcategory_id: int | None = None, is_new: bool | None = None,
         is_sale: bool | None = None, uncategorized: bool = False,
-        inventory: str | None = None, sort: str | None = None,
+        inventory: str | None = None, sort: str | None = None, channel: str | None = None,
     ) -> list[Product]: ...
 
     @abstractmethod
@@ -210,6 +210,10 @@ class Repository(ABC):
 
     @abstractmethod
     async def clear_cart(self, user_id: int) -> None: ...
+
+    async def replace_cart(self, user_id: int, items: list[tuple[int, int]]) -> None:
+        """Весь кошик сайту однією транзакцією (product_id, qty)."""
+        raise NotImplementedError
 
     # ----------------------------------------------------------- orders
 

@@ -1,0 +1,304 @@
+import { useMemo, useState } from 'react'
+import { Link, useRoute, usePageMeta } from '../router.jsx'
+import {
+  addToCart, availability, categoryPath, drawerStore, favoritesStore, historyStore, idFrom, plural, rememberSearch,
+  searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
+} from '../core.js'
+import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, SkeletonGrid, Text } from '../ui.jsx'
+import { NotFound } from './content.jsx'
+
+// ------------------------------------------------------------------ головна
+
+export function Home() {
+  const catalog = useCatalog()
+  const config = useConfig()
+  // Вимкнений у панелі блог не запитуємо зовсім (сервер однаково віддасть 404).
+  const blogOn = config.data ? config.data.blog_enabled !== false : null
+  const blog = useLoad(() => blogOn ? api('/api/public/blog?limit=3') : Promise.resolve(null), [blogOn])
+  usePageMeta(null, config.data?.hero_text)
+  const products = catalog.data?.products || []
+  // Асортимент: спершу новинки й акції, потім решта — як у вітрині Mini App.
+  const featured = useMemo(() => [...products].sort((a, b) => (b.is_new + b.is_sale) - (a.is_new + a.is_sale)).filter((p) => p.stock > 0).slice(0, 8), [products])
+  return (
+    <>
+      <section className="card hero">
+        <div>
+          <p className="eyebrow">{config.data?.shop_name || 'Vapora'} · {config.data?.min_age || 18}+</p>
+          <h1>{config.data?.hero_title || 'Каталог магазину'}</h1>
+          <p className="muted">{config.data?.hero_text || 'Огляд доступних розділів та інформація про магазин.'}</p>
+          <div className="hero-actions"><Link className="btn primary" to="/catalog">Перейти до каталогу</Link><Link className="btn" to="/delivery">Доставка й оплата</Link></div>
+        </div>
+        <div className="hero-art" aria-hidden="true"><span>{config.data?.shop_name || 'Vapora'}</span></div>
+      </section>
+      <section aria-labelledby="home-categories">
+        <div className="section-head"><h2 id="home-categories">Категорії</h2><Link to="/catalog">Усі <Icon name="chevron" size={16} /></Link></div>
+        {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <div className="grid categories">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card category skeleton"><div className="sk line" /></div>)}</div>
+          : <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).map((c) => <CategoryTile key={c.id} category={c} />)}</div>}
+      </section>
+      <section aria-labelledby="home-products">
+        <div className="section-head"><h2 id="home-products">Асортимент</h2><Link to="/catalog">Увесь каталог <Icon name="chevron" size={16} /></Link></div>
+        {catalog.data ? (featured.length ? <ProductGrid products={featured} /> : <Empty title="Каталог оновлюється" text="Позиції зʼявляться найближчим часом." />) : !catalog.error && <SkeletonGrid count={4} />}
+      </section>
+      {blog.data?.items?.length > 0 && (
+        <section aria-labelledby="home-blog">
+          <div className="section-head"><h2 id="home-blog">Інформація</h2><Link to="/blog">Блог <Icon name="chevron" size={16} /></Link></div>
+          <div className="grid posts">{blog.data.items.map((post) => <PostCard key={post.id} post={post} />)}</div>
+        </section>
+      )}
+    </>
+  )
+}
+
+export function PostCard({ post }) {
+  return (
+    <Link to={`/blog/${post.slug}`} className="card post">
+      <Photo src={post.cover_url} alt={post.cover_alt} label="Обкладинка" className="wide" />
+      <span className="meta">{[post.rubric, date(post.published_at)].filter(Boolean).join(' · ')}</span>
+      <h3>{post.title}</h3>
+      {post.excerpt && <p className="muted">{post.excerpt}</p>}
+    </Link>
+  )
+}
+
+// ------------------------------------------------------------------ каталог
+
+export function Catalog() {
+  const catalog = useCatalog()
+  usePageMeta('Каталог', 'Категорії та всі позиції магазину Vapora')
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Каталог' }]} />
+      <h1>Каталог</h1>
+      {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <SkeletonGrid /> : (
+        <>
+          <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).map((c) => <CategoryTile key={c.id} category={c} />)}</div>
+          <Listing title="Усі позиції" products={catalog.data.products} subcategories={[]} />
+        </>
+      )}
+    </>
+  )
+}
+
+export function Category({ part }) {
+  const catalog = useCatalog()
+  const id = idFrom(part)
+  const category = catalog.data?.categories.find((c) => c.id === id)
+  usePageMeta(category?.name || 'Категорія', category?.description)
+  if (catalog.error) return <ErrorState error={catalog.error} onRetry={catalog.reload} />
+  if (!catalog.data) return <SkeletonGrid />
+  if (!category) return <NotFound />
+  const products = catalog.data.products.filter((p) => p.category_id === id)
+  const subs = catalog.data.subcategories.filter((s) => s.category_id === id && s.count > 0)
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, { label: category.name }]} />
+      <h1>{category.name}</h1>
+      {category.description && <p className="muted lead">{category.description}</p>}
+      <Listing products={products} subcategories={subs} />
+    </>
+  )
+}
+
+const SORTS = [['', 'За замовчуванням'], ['price-asc', 'Спершу дешевші'], ['price-desc', 'Спершу дорожчі'], ['name', 'За назвою'], ['new', 'Спершу новинки']]
+
+/** Підкатегорії, фільтри й сортування. Стан — в адресі: посиланням можна поділитися. */
+export function Listing({ title, products, subcategories, query = '' }) {
+  const { params, path, go } = useRoute()
+  const sub = Number(params.get('sub')) || 0
+  const sort = params.get('sort') || ''
+  const min = params.get('min') || '', max = params.get('max') || ''
+  const stock = params.get('stock') === '1', fresh = params.get('new') === '1', sale = params.get('sale') === '1'
+  const [draft, setDraft] = useState({ min, max })
+  function update(changes) {
+    const next = new URLSearchParams(params)
+    Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)))
+    const qs = next.toString()
+    go(path + (qs ? '?' + qs : ''), { replace: true, scroll: false })
+  }
+  const list = useMemo(() => {
+    let out = products
+    if (sub) out = out.filter((p) => p.subcategory_id === sub)
+    if (min) out = out.filter((p) => Number(p.price) >= Number(min))
+    if (max) out = out.filter((p) => Number(p.price) <= Number(max))
+    if (stock) out = out.filter((p) => p.stock > 0)
+    if (fresh) out = out.filter((p) => p.is_new)
+    if (sale) out = out.filter((p) => p.is_sale)
+    const sorted = [...out]
+    if (sort === 'price-asc') sorted.sort((a, b) => a.price - b.price)
+    if (sort === 'price-desc') sorted.sort((a, b) => b.price - a.price)
+    if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name, 'uk'))
+    if (sort === 'new') sorted.sort((a, b) => b.is_new - a.is_new)
+    // Наявні позиції завжди вище: «немає в наявності» не має займати перший екран.
+    return sorted.sort((a, b) => (b.stock > 0) - (a.stock > 0))
+  }, [products, sub, min, max, stock, fresh, sale, sort])
+  const active = Boolean(sub || min || max || stock || fresh || sale)
+  const reset = () => { setDraft({ min: '', max: '' }); update({ sub: '', min: '', max: '', stock: '', new: '', sale: '' }) }
+  const filters = (
+    <form className="filters-body" onSubmit={(e) => { e.preventDefault(); update({ min: draft.min, max: draft.max }) }}>
+      <fieldset>
+        <legend>Діапазон ціни, грн</legend>
+        <div className="range">
+          <label><span className="sr-only">Від</span><input inputMode="numeric" placeholder="від" value={draft.min} onChange={(e) => setDraft({ ...draft, min: e.target.value.replace(/\D/g, '') })} /></label>
+          <span aria-hidden="true">—</span>
+          <label><span className="sr-only">До</span><input inputMode="numeric" placeholder="до" value={draft.max} onChange={(e) => setDraft({ ...draft, max: e.target.value.replace(/\D/g, '') })} /></label>
+          <button className="btn small" type="submit">OK</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Наявність і мітки</legend>
+        <label className="check"><input type="checkbox" checked={stock} onChange={(e) => update({ stock: e.target.checked ? '1' : '' })} /> Лише в наявності</label>
+        <label className="check"><input type="checkbox" checked={fresh} onChange={(e) => update({ new: e.target.checked ? '1' : '' })} /> Новинки</label>
+        <label className="check"><input type="checkbox" checked={sale} onChange={(e) => update({ sale: e.target.checked ? '1' : '' })} /> Акції</label>
+      </fieldset>
+      <button type="button" className="btn block" onClick={reset} disabled={!active}>Скинути</button>
+    </form>
+  )
+  return (
+    <section className="listing" aria-label={title || 'Товари'}>
+      {title && <h2>{title}</h2>}
+      {subcategories.length > 0 && (
+        <div className="chips" role="group" aria-label="Підкатегорії">
+          <button type="button" className="chip" aria-pressed={!sub} onClick={() => update({ sub: '' })}>Усі</button>
+          {subcategories.map((s) => <button type="button" key={s.id} className="chip" aria-pressed={sub === s.id} onClick={() => update({ sub: String(s.id) })}>{s.name} <span className="muted">{s.count}</span></button>)}
+        </div>
+      )}
+      <div className="listing-layout">
+        <aside className="card filters" aria-label="Фільтри">
+          <details open={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches}>
+            <summary><Icon name="filter" size={18} /> Фільтри{active && <span className="count">•</span>}</summary>
+            {filters}
+          </details>
+        </aside>
+        <div>
+          <div className="results-bar">
+            <p role="status">{list.length} {plural(list.length, 'позиція', 'позиції', 'позицій')}{query && <> за запитом «{query}»</>}</p>
+            <label className="sort">Сортування <select value={sort} onChange={(e) => update({ sort: e.target.value })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          </div>
+          {list.length ? <ProductGrid products={list} /> : (
+            <Empty icon="search" title="Нічого не знайдено" text={active ? 'Спробуйте змінити або скинути фільтри.' : 'У цьому розділі поки немає позицій.'}
+              action={active ? <button className="btn" onClick={reset}>Скинути фільтри</button> : <Link className="btn" to="/catalog">До каталогу</Link>} />
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// ------------------------------------------------------------------ пошук
+
+export function Search() {
+  const { params, go } = useRoute()
+  const q = params.get('q') || ''
+  const catalog = useCatalog()
+  const history = useStore(historyStore)
+  const [draft, setDraft] = useState(q)
+  usePageMeta(q ? `Пошук: ${q}` : 'Пошук')
+  const results = catalog.data && q.trim() ? searchProducts(catalog.data.products, q) : []
+  function submit(event) { event.preventDefault(); rememberSearch(draft); go(`/search?q=${encodeURIComponent(draft.trim())}`, { scroll: false }) }
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Пошук' }]} />
+      <h1>Пошук</h1>
+      <form className="search-page" role="search" onSubmit={submit}>
+        <label htmlFor="search-page-q" className="sr-only">Назва, категорія або артикул</label>
+        <input id="search-page-q" type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Назва, категорія або артикул" autoFocus={!q} />
+        <button className="btn primary" type="submit">Знайти</button>
+      </form>
+      {history.length > 0 && (
+        <div className="chips" aria-label="Історія пошуку">
+          {history.map((term) => <Link key={term} className="chip" to={`/search?q=${encodeURIComponent(term)}`}>{term}</Link>)}
+          <button type="button" className="chip ghost" onClick={() => historyStore.set([])}>Очистити історію</button>
+        </div>
+      )}
+      {!q.trim() ? <Empty icon="search" title="Що шукаємо?" text="Введіть назву, категорію або артикул товару." />
+        : catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} />
+        : !catalog.data ? <SkeletonGrid />
+        : results.length ? <Listing products={results} subcategories={[]} query={q} />
+        : <Empty icon="search" title="Нічого не знайдено" text={`За запитом «${q}» позицій немає. Перевірте написання або перегляньте каталог.`} action={<Link className="btn" to="/catalog">До каталогу</Link>} />}
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ товар
+
+export function Product({ part }) {
+  const id = idFrom(part)
+  const item = useLoad(() => api(`/api/public/products/${id}`), [id])
+  const catalog = useCatalog()
+  const config = useConfig()
+  const favorites = useStore(favoritesStore)
+  const [qty, setQty] = useState(1)
+  const p = item.data
+  usePageMeta(p?.name || 'Товар', p?.description)
+  if (item.error?.status === 404 || item.error?.status === 422) return <NotFound />
+  if (item.error) return <ErrorState error={item.error} onRetry={item.reload} />
+  if (!p) return <div className="product-page"><div className="photo big sk" /><div className="card buy skeleton"><div className="sk line" /><div className="sk line short" /></div></div>
+  const stock = availability(p)
+  const liked = favorites.includes(p.id)
+  const category = catalog.data?.categories.find((c) => c.id === p.category_id)
+  const related = (catalog.data?.products || []).filter((x) => x.id !== p.id && x.category_id === p.category_id && x.stock > 0).slice(0, 4)
+  const delivery = config.data?.delivery
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, ...(category ? [{ label: category.name, to: categoryPath(category) }] : []), { label: p.name }]} />
+      <div className="product-page">
+        <Photo src={p.photo} alt={p.image_alt || p.name} label="Основне фото" className="big" />
+        <section className="card buy" aria-labelledby="product-title">
+          <span className="meta">{[p.category_name, p.subcategory_name, `Артикул ${p.sku}`].filter(Boolean).join(' · ')}</span>
+          <h1 id="product-title">{p.name}</h1>
+          <span className={`stock ${stock.tone}`}>{stock.label}</span>
+          <p className="price big">{uah(p.price)}{p.old_price && <s>{uah(p.old_price)}</s>}</p>
+          {p.stock > 0 ? (
+            <div className="buy-row">
+              <div className="qty" role="group" aria-label="Кількість">
+                <button type="button" onClick={() => setQty(Math.max(1, qty - 1))} disabled={qty <= 1} aria-label="Зменшити кількість"><Icon name="minus" size={16} /></button>
+                <output aria-live="polite">{qty}</output>
+                <button type="button" onClick={() => setQty(Math.min(p.stock, qty + 1))} disabled={qty >= p.stock} aria-label="Збільшити кількість"><Icon name="plus" size={16} /></button>
+              </div>
+              <button className="btn primary grow" onClick={() => { addToCart(p, qty); drawerStore.set(true) }}>Додати в кошик</button>
+            </div>
+          ) : <p className="notice">Позиції зараз немає. Додайте її в обране, щоб швидко знайти пізніше.</p>}
+          <button className={`btn block ${liked ? 'on' : ''}`} aria-pressed={liked} onClick={() => toggleFavorite(p.id)}><Icon name="heart" filled={liked} size={18} /> {liked ? 'В обраному' : 'Додати в обране'}</button>
+          <p className="fine">Продаж лише особам від {config.data?.min_age || 18} років. Вік перевіряється під час отримання.</p>
+        </section>
+      </div>
+      <section aria-labelledby="specs"><h2 id="specs">Характеристики</h2>
+        <dl className="card specs">
+          <div><dt>Категорія</dt><dd>{p.category_name || '—'}</dd></div>
+          {p.subcategory_name && <div><dt>Підкатегорія</dt><dd>{p.subcategory_name}</dd></div>}
+          <div><dt>Артикул</dt><dd>{p.sku}</dd></div>
+          <div><dt>Наявність</dt><dd>{stock.label}</dd></div>
+        </dl>
+      </section>
+      <section aria-labelledby="docs"><h2 id="docs">Опис та умови</h2>
+        <div className="card accordion">
+          <details open><summary>Опис</summary>{p.description ? <Text>{p.description}</Text> : <p className="muted">Опис готується.</p>}</details>
+          <details><summary>Доставка</summary><p>Нова пошта: {delivery ? `${delivery.days}, від ${delivery.cost_from} грн за тарифами перевізника.` : 'за тарифами перевізника.'} <Link to="/delivery">Докладніше</Link></p></details>
+          <details><summary>Оплата</summary><p>Накладений платіж або переказ на картку після підтвердження. <Link to="/payment">Докладніше</Link></p></details>
+          <details><summary>Гарантія та повернення</summary><p>Згідно із Законом «Про захист прав споживачів». <Link to="/returns">Умови повернення</Link></p></details>
+        </div>
+      </section>
+      {related.length > 0 && <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} /></section>}
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ обране
+
+export function Favorites() {
+  const favorites = useStore(favoritesStore)
+  const catalog = useCatalog()
+  usePageMeta('Обране')
+  const items = (catalog.data?.products || []).filter((p) => favorites.includes(p.id))
+  const missing = catalog.data ? favorites.length - items.length : 0
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Обране' }]} />
+      <h1>Обране</h1>
+      {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <SkeletonGrid count={4} />
+        : items.length ? <ProductGrid products={items} />
+        : <Empty icon="heart" title="Список обраного порожній" text="Натискайте на сердечко в картці товару, щоб зберегти позицію тут." action={<Link className="btn" to="/catalog">До каталогу</Link>} />}
+      {missing > 0 && <p className="notice">{missing} {plural(missing, 'позиція більше не продається', 'позиції більше не продаються', 'позицій більше не продаються')} і прихована зі списку.</p>}
+    </>
+  )
+}

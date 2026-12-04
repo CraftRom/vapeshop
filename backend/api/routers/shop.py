@@ -196,6 +196,8 @@ class ShopConfigOut(BaseModel):
     # Реквізити для юридичних документів. Порожні поля вітрина показує
     # як незаповнені — щоб недороблену оферту не можна було проґавити.
     seller: dict
+    # Адреса сайту ELFAR: Mini App пропонує привʼязати до нього профіль.
+    site_url: str = ""
 
 
 class CartLineOut(BaseModel):
@@ -346,6 +348,34 @@ class CheckoutOut(BaseModel):
     card_holder: str | None = None
 
 
+# Покупець Mini App може видати одноразовий код, щоб приєднати свою
+# Telegram-історію до кабінету на сайті (вводиться після Google-входу).
+@router.post("/account/link/request")
+async def create_website_link_code(
+    user: User = Depends(require_webapp_user), repo: Repository = Depends(get_repo)
+):
+    import hashlib
+    import secrets
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import delete, select
+    from shop import models as m
+
+    now = datetime.now(timezone.utc)
+    latest = await repo.s.scalar(select(m.WebsiteTelegramLink.created_at)
+                                 .where(m.WebsiteTelegramLink.tg_user_id == user.id)
+                                 .order_by(m.WebsiteTelegramLink.created_at.desc()).limit(1))
+    if latest:
+        check = latest if latest.tzinfo else latest.replace(tzinfo=timezone.utc)
+        if (now - check).total_seconds() < 60:
+            raise HTTPException(429, "Наступний код можна створити за хвилину")
+    code = secrets.token_urlsafe(15)  # 120 біт: одноразовий доказ власності
+    await repo.s.execute(delete(m.WebsiteTelegramLink).where(m.WebsiteTelegramLink.tg_user_id == user.id))
+    repo.s.add(m.WebsiteTelegramLink(tg_user_id=user.id, code_hash=hashlib.sha256(code.encode()).hexdigest(),
+                                     expires_at=now + timedelta(minutes=5)))
+    await repo.s.commit()
+    return {"code": code, "expires_in_seconds": 300}
+
+
 # ------------------------------------------------------------------ вітрина
 
 
@@ -371,6 +401,7 @@ def _config(shop, user) -> ShopConfigOut:
             "MIN_AGE": str(shop.min_age),
             "CURRENCY": shop.currency,
         },
+        site_url=shop.site_origin,
     )
 
 
@@ -417,9 +448,9 @@ async def bootstrap(
     # тому, що це один HTTP-раунд замість шести, а не в паралелізмі всередині.
     cart = await _cart_payload(repo, user.id)
     profile_data = await _profile_payload(repo, shop, user)
-    categories = await repo.list_categories(only_active=True)
-    subcategories = await repo.list_subcategories(only_active=True)
-    products = await repo.list_products(only_active=True)
+    categories = await repo.list_categories(channel="miniapp")
+    subcategories = await repo.list_subcategories(channel="miniapp")
+    products = await repo.list_products(channel="miniapp")
     orders = await _orders_payload(repo, user.id)
     lists = await wl.hydrate(repo, await wl.ensure_lists(repo, user.id))
     return BootstrapOut(
@@ -451,13 +482,13 @@ async def categories(
     user: User = Depends(require_webapp_user), repo: Repository = Depends(get_repo)
 ):
     _require_age(user)
-    return await repo.list_categories(only_active=True)
+    return await repo.list_categories(channel="miniapp")
 
 
 @router.get("/subcategories", response_model=list[SubcategoryOut])
 async def subcategories(category_id: int | None = None, user: User = Depends(require_webapp_user), repo: Repository = Depends(get_repo)):
     _require_age(user)
-    return await repo.list_subcategories(category_id=category_id, only_active=True)
+    return await repo.list_subcategories(category_id=category_id, channel="miniapp")
 
 
 @router.get("/products", response_model=list[ProductOut])
@@ -468,7 +499,7 @@ async def products(category_id: int | None = None, subcategory_id: int | None = 
                    user: User = Depends(require_webapp_user), repo: Repository = Depends(get_repo)):
     _require_age(user)
     return await repo.list_products(category_id=category_id, subcategory_id=subcategory_id,
-                                    search=search, only_active=True, is_new=is_new,
+                                    search=search, channel="miniapp", is_new=is_new,
                                     is_sale=is_sale, uncategorized=uncategorized,
                                     limit=limit, offset=offset)
 
@@ -482,7 +513,7 @@ async def product(
     """Один товар — для сторінки з повним описом."""
     _require_age(user)
     found = await repo.get_product(product_id)
-    if not found or not found.is_published:
+    if not found or not found.published_in("miniapp"):
         raise HTTPException(404, "Товар не знайдено")
     return found
 
@@ -540,12 +571,12 @@ async def _cart_payload(repo: Repository, user_id: int) -> CartOut:
                 qty=l.qty,
                 line_total=l.line_total,
                 stock=l.product.stock if l.product else 0,
-                is_available=bool(l.product and l.product.is_published and l.product.stock > 0),
+                is_available=bool(l.product and l.product.published_in("miniapp") and l.product.stock > 0),
             )
             for l in lines
         ],
         subtotal=Decimal(sum((l.line_total for l in lines), Decimal(0))),
-        problems=await svc.validate_cart(repo, user_id),
+        problems=await svc.validate_cart(repo, user_id, "miniapp"),
     )
 
 
@@ -706,7 +737,9 @@ class WishlistItemIn(BaseModel):
 def _wl_out(wl) -> WishlistOut:
     return WishlistOut(
         id=wl.id, name=wl.name, size=wl.size, product_ids=wl.product_ids,
-        products=[ProductOut.model_validate(p) for p in wl.products],
+        # Прихований для бота й Mini App товар (сам чи через групу) лишається
+        # в product_ids, але не показується, доки його знову не ввімкнуть.
+        products=[ProductOut.model_validate(p) for p in wl.products if p.published_in("miniapp")],
     )
 
 
@@ -1423,7 +1456,7 @@ async def preview_checkout(
     _require_age(user)
     try:
         quote = await svc.checkout_quote(repo, user, promo_code=data.promo_code,
-                                         use_bonus=data.use_bonus)
+                                         use_bonus=data.use_bonus, channel="miniapp")
     except svc.CheckoutQuoteError as exc:
         raise HTTPException(400, str(exc)) from exc
     return quote.payload()

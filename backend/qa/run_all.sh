@@ -75,7 +75,7 @@ run_node() {
   # Код виходу враховується разом із позначками. Раніше дивились лише на
   # ✗/ПРОВАЛЕНО у виводі: набір, що друкував «FAIL» і виходив з кодом 1,
   # показувався зеленим — так client-logging падав непоміченим.
-  out=$(cd "../${3:-miniapp}" && node "$2" 2>&1)
+  out=$(cd "../${3:-miniapp}" && node $2 2>&1)
   code=$?
   if [[ $code -ne 0 ]] || echo "$out" | grep -qE '✗|ПРОВАЛЕНО|FAIL'; then
     echo "ПРОВАЛ (код $code)"
@@ -134,11 +134,13 @@ run_node chat-drafts-persist tests/chat-drafts-persistence.mjs dashboard
 run_node filters tests/filters.mjs dashboard
 run_node new-markers tests/new-order-message-markers.mjs dashboard
 run_node commerce tests/commerce.mjs dashboard
+run_node site-readiness tests/site-readiness.mjs dashboard
 run_node commerce-dom tests/commerce.dom.mjs dashboard
 run_node orders-attention tests/orders-attention.dom.mjs dashboard
 run_node catalog-import tests/catalog-import.dom.mjs dashboard
 run_node backups-ui tests/backups.dom.mjs dashboard
 run_node bots-ui tests/bots.dom.mjs dashboard
+run_node site-content tests/site-content.dom.mjs dashboard
 run_node dialog tests/dialog.mjs dashboard
 # styles.mjs reads the production CSS from dashboard/dist. In CI this runner
 # goes before `npm test --prefix dashboard`, so a fresh checkout has no build:
@@ -175,6 +177,20 @@ run_node managed-table tests/managed-table.dom.mjs dashboard
 run_node jsx-hygiene tests/jsx-hygiene.mjs dashboard
 run_node toast tests/toast.dom.mjs dashboard
 run_node scroll tests/scroll.mjs
+
+echo
+echo "Сайт ELFAR"
+printf '  %-13s ' "website-build"
+if [[ ! -d ../website/node_modules ]]; then
+  echo "ПРОВАЛ — немає website/node_modules (npm ci --prefix website)"; fail=1
+elif out=$(cd ../website && npx --no-install vite build 2>&1); then
+  echo "ok"
+  for suite in storefront.dom checkout.dom content.dom budget; do
+    run_node "site-${suite%%.*}" "--test tests/${suite}.test.mjs" website
+  done
+else
+  echo "ПРОВАЛ — збірка сайту"; echo "$out" | tail -5 | sed 's/^/      /'; fail=1
+fi
 
 echo
 echo "Контракти й дані"

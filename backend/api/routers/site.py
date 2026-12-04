@@ -1,0 +1,227 @@
+"""Публічний сайт ELFAR: конфігурація, каталог, фото, документи.
+
+Каталог той самий, що в боті й Mini App (одна база, ті самі прапорці
+публікації), але без Telegram-підпису: сайт відкривається з браузера.
+Ціни й наявність тут лише для показу; кошик і оформлення перераховує
+сервер у /api/web (website_shop.py).
+"""
+from __future__ import annotations
+
+import logging
+import time
+from collections import OrderedDict
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
+
+from api.auth import Principal, require_admin
+from shop import security_log as security
+from shop.repo.base import Repository
+from shop.repo.factory import get_repo
+from shop.services import legal
+from shop.services.shop_settings import get_shop_settings
+
+log = logging.getLogger(__name__)
+public = APIRouter()
+admin = APIRouter(dependencies=[Depends(require_admin)])
+
+DocKey = Literal["offer", "privacy", "terms", "returns", "delivery", "payment", "about"]
+# Скільки товарів віддаємо одним каталогом. Сайт фільтрує й сортує на
+# клієнті — миттєво й без запиту на кожен клік; більший асортимент
+# доведеться перевести на серверні сторінки.
+CATALOG_LIMIT = 3000
+_SNIPPET = 220
+
+
+def site_name(shop) -> str:
+    return (getattr(shop, "site_name", "") or "").strip() or "Vapora"
+
+
+def _site_config(shop) -> dict:
+    from shop.links import chat_link, app_link
+    try:
+        bot_url, miniapp_url = chat_link(), app_link()
+    except Exception:  # бот ще не налаштований — сайт працює без посилань
+        bot_url = miniapp_url = ""
+    return {
+        # Сайт має власну назву (Vapora); бот і Mini App лишаються під shop_name.
+        "shop_name": site_name(shop),
+        "currency": shop.currency,
+        "min_age": shop.min_age,
+        "age_gate": bool(shop.site_age_gate),
+        "hero_title": shop.site_hero_title or "Каталог магазину",
+        "hero_text": shop.site_hero_text or "Огляд доступних розділів та інформація про магазин.",
+        "contacts": {
+            "phone": shop.seller_phone, "email": shop.seller_email, "address": shop.seller_address,
+            "hours": shop.support_hours, "instagram": shop.instagram_url,
+            "telegram_channel": shop.telegram_channel_url, "bot": bot_url, "miniapp": miniapp_url,
+        },
+        "seller": {"name": shop.seller_name, "code": shop.seller_code},
+        "delivery": {
+            "cost_from": shop.delivery_cost_from, "days": shop.delivery_days,
+            "cod_percent": str(shop.cod_commission_percent), "cod_fixed": str(shop.cod_commission_fixed),
+            "courier_enabled": bool(shop.delivery_courier_enabled),
+            "novaposhta_enabled": bool(shop.novaposhta_connected),
+        },
+        "bonus_enabled": bool(shop.bonus_enabled),
+        "blog_enabled": bool(getattr(shop, "blog_enabled", True)),
+        "google_client_id": shop.site("google_client_id"),
+        "legal_ready": legal.seller_ready(shop),
+    }
+
+
+@public.get("/site-config")
+async def site_config(response: Response, repo: Repository = Depends(get_repo)):
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return _site_config(await get_shop_settings(repo))
+
+
+def _product_card(p, *, full=False) -> dict:
+    description = (p.description or "").strip()
+    has_photo = bool(p.photo_file_id or p.photo_url)
+    photo = (p.photo_url or (f"/api/public/products/{p.id}/photo" if p.photo_file_id else "")) if has_photo else ""
+    from shop.services.seo import slugify
+    return {
+        "id": p.id, "name": p.name, "sku": p.sku, "slug": slugify(p.name),
+        "image_alt": p.image_alt or p.name,
+        "category_id": p.category_id, "category_name": p.category_name,
+        "subcategory_id": p.subcategory_id, "subcategory_name": p.subcategory_name,
+        "price": f"{p.price:.2f}", "old_price": f"{p.old_price:.2f}" if p.old_price else None,
+        "stock": max(int(p.stock or 0), 0), "is_new": bool(p.is_new), "is_sale": bool(p.is_sale),
+        "photo": photo,
+        "description": description if full else description[:_SNIPPET],
+    }
+
+
+def _sellable(p) -> bool:
+    """На сайті: опубліковано, група показується на сайті й картка заповнена."""
+    return bool(p.published_in("site") and p.price and p.price > 0 and (p.name or "").strip())
+
+
+@public.get("/catalog")
+async def catalog(response: Response, repo: Repository = Depends(get_repo)):
+    """Категорії, підкатегорії й усі опубліковані товари одним запитом."""
+    from shop.services.seo import slugify
+    categories = await repo.list_categories(channel="site")
+    subcategories = await repo.list_subcategories(channel="site")
+    products = [p for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
+    counts: dict[int, int] = {}
+    sub_counts: dict[int, int] = {}
+    for p in products:
+        if p.category_id:
+            counts[p.category_id] = counts.get(p.category_id, 0) + 1
+        if p.subcategory_id:
+            sub_counts[p.subcategory_id] = sub_counts.get(p.subcategory_id, 0) + 1
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return {
+        "categories": [{"id": c.id, "name": c.name, "description": c.description or "",
+                        "slug": slugify(c.name), "count": counts.get(c.id, 0)} for c in categories],
+        "subcategories": [{"id": s.id, "name": s.name, "category_id": s.category_id,
+                           "slug": slugify(s.name), "count": sub_counts.get(s.id, 0)} for s in subcategories],
+        "products": [_product_card(p) for p in products],
+        "truncated": len(products) >= CATALOG_LIMIT,
+    }
+
+
+@public.get("/products/{product_id}")
+async def product(product_id: int, response: Response, repo: Repository = Depends(get_repo)):
+    found = await repo.get_product(product_id)
+    if not found or not _sellable(found):
+        raise HTTPException(404, "Товар не знайдено")
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return _product_card(found, full=True)
+
+
+# Фото з Telegram: тримаємо останні в памʼяті, щоб сайт не смикав Bot API
+# на кожен перегляд каталогу. Nginx і браузер кешують ще й добу.
+_PHOTO_CACHE: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+_PHOTO_CACHE_ITEMS = 200
+_PHOTO_CACHE_SECONDS = 6 * 3600
+
+
+def _photo_type(blob: bytes) -> str:
+    if blob[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if blob[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if blob[:4] == b"RIFF" and blob[8:12] == b"WEBP":
+        return "image/webp"
+    return "application/octet-stream"
+
+
+@public.get("/products/{product_id}/photo")
+async def product_photo(product_id: int, repo: Repository = Depends(get_repo)):
+    found = await repo.get_product(product_id)
+    if not found or not _sellable(found) or not found.photo_file_id:
+        raise HTTPException(404, "Фото немає")
+    key = found.photo_file_id
+    cached = _PHOTO_CACHE.get(key)
+    if cached and time.monotonic() - cached[0] < _PHOTO_CACHE_SECONDS:
+        _PHOTO_CACHE.move_to_end(key)
+        data = cached[1]
+    else:
+        from api.routers.orders import _bot
+        bot = _bot()
+        if not bot:
+            raise HTTPException(503, "Фото тимчасово недоступне")
+        try:
+            from shop.services.product_media import telegram_product_photo
+            data = await telegram_product_photo(bot, key)
+        except Exception:
+            log.warning("site.photo.failed", extra={"event": "site.photo.failed", "productId": product_id},
+                        exc_info=True)
+            raise HTTPException(502, "Фото тимчасово недоступне")
+        _PHOTO_CACHE[key] = (time.monotonic(), data)
+        while len(_PHOTO_CACHE) > _PHOTO_CACHE_ITEMS:
+            _PHOTO_CACHE.popitem(last=False)
+    media_type = _photo_type(data)
+    if media_type == "application/octet-stream":
+        raise HTTPException(415, "Непідтримуваний формат фото")
+    return Response(content=data, media_type=media_type,
+                    headers={"Cache-Control": "public, max-age=86400",
+                             "X-Content-Type-Options": "nosniff"})
+
+
+# ------------------------------------------------------------- документи
+
+
+@public.get("/pages/{key}")
+async def public_document(key: DocKey, response: Response, repo: Repository = Depends(get_repo)):
+    shop = await get_shop_settings(repo)
+    document = await legal.read(repo, key)
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return {"key": key, "title": document["title"], "body": legal.render(document, shop),
+            "updated_at": document["updated_at"], "legal": document["legal"],
+            "seller_ready": legal.seller_ready(shop)}
+
+
+class DocumentIn(BaseModel):
+    # Порожній текст — повернутися до початкового шаблону.
+    body: str = Field("", max_length=legal.MAX_BODY)
+
+
+@admin.get("")
+async def list_documents(repo: Repository = Depends(get_repo)):
+    shop = await get_shop_settings(repo)
+    items = [await legal.read(repo, key) for key in legal.KEYS]
+    return {"items": items, "seller_ready": legal.seller_ready(shop),
+            "defaults": {key: legal.DEFAULTS[key].strip() + "\n" for key in legal.KEYS}}
+
+
+@admin.put("/{key}")
+async def save_document(key: DocKey, data: DocumentIn, who: Principal = Depends(require_admin),
+                        repo: Repository = Depends(get_repo)):
+    saved = await legal.save(repo, key, data.body, who.login)
+    security.record("security.settings.changed", actor=who.login, role=who.role.value,
+                    reason=f"документ: {key}" + (" (початковий шаблон)" if saved["is_default"] else ""))
+    return saved
+
+
+@admin.post("/{key}/preview")
+async def preview_document(key: DocKey, data: DocumentIn, repo: Repository = Depends(get_repo)):
+    """Текст із підставленими значеннями — як його побачить покупець."""
+    shop = await get_shop_settings(repo)
+    document = await legal.read(repo, key)
+    document["body"] = data.body.strip() or legal.DEFAULTS[key]
+    return {"body": legal.render(document, shop)}

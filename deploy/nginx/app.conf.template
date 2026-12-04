@@ -46,6 +46,10 @@ map $host $dashboard_static {
     default "http://dashboard:80";
 }
 
+map $host $website_static {
+    default "http://vapora-website:80";
+}
+
 # Внутрішній health endpoint для deploy. Він не публікується назовні і
 # не залежить ані від PUBLIC_URL, ані від будь-якого промо-домену.
 # Перевіряє саме nginx -> API через той самий runtime DNS-механізм.
@@ -77,6 +81,7 @@ server {
 }
 
 __MAIN_ALIAS_SERVERS__
+__SITE_SERVERS__
 
 # ------------------------------------------------------------------------ HTTP
 #

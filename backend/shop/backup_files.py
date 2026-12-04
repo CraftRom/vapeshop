@@ -15,7 +15,7 @@ SIGNATURE = b'PGDMP'
 # Bearer-session tables. A copy must never carry them: replaying a dump would
 # otherwise resurrect sessions revoked after the dump (logout, role change,
 # operator removal). Restore additionally empties them in the same transaction.
-SESSION_TABLES = ('dashboard_sessions',)
+SESSION_TABLES = ('dashboard_sessions', 'website_sessions')
 DUMP_ARGS = tuple(f'--exclude-table-data={table}' for table in SESSION_TABLES)
 
 

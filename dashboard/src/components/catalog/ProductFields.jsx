@@ -1,7 +1,8 @@
 import { Field } from '../ui'
 import ImageField from '../ImageField'
+import { SITE_ISSUES, SITE_RULES, siteIssues } from '../../commerce'
 
-export const emptyProduct = { name: '', category_id: '', subcategory_id: '', description: '', photo_url: '', price: '', old_price: '', stock: 0, sort_order: 0, is_active: true, is_new: false, is_sale: false }
+export const emptyProduct = { name: '', category_id: '', subcategory_id: '', description: '', photo_url: '', price: '', old_price: '', stock: 0, sort_order: 0, is_active: true, is_new: false, is_sale: false, seo_title: '', seo_description: '', image_alt: '' }
 export const changeField = (setForm, key) => (event) => setForm((form) => ({ ...form, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }))
 export function groupPayload(form) { return { category_id: form.category_id ? Number(form.category_id) : null, subcategory_id: form.subcategory_id ? Number(form.subcategory_id) : null } }
 export function pricePayload(form) { return { price: Number(form.price), old_price: form.old_price === '' || form.old_price == null ? null : Number(form.old_price), is_sale: Boolean(form.is_sale) } }
@@ -36,12 +37,60 @@ export function PriceFields({ form, setForm }) {
 export function DisplayFields({ form, setForm }) {
   return <div className="stack">
     <div className="grid k2"><Field label="Залишок, шт"><input className="input" aria-label="Залишок товару" type="number" min="0" step="1" value={form.stock} onChange={changeField(setForm, 'stock')} /></Field><Field label="Порядок у каталозі"><input className="input" aria-label="Порядок товару" type="number" step="1" value={form.sort_order} onChange={changeField(setForm, 'sort_order')} /></Field></div>
-    <label className="catalog-check"><input type="checkbox" checked={Boolean(form.is_active)} onChange={changeField(setForm, 'is_active')} />Показувати товар на вітрині та в боті</label>
+    <label className="catalog-check"><input type="checkbox" checked={Boolean(form.is_active)} onChange={changeField(setForm, 'is_active')} />Активний — показувати в боті, Mini App і на сайті</label>
     <label className="catalog-check"><input type="checkbox" checked={Boolean(form.is_new)} onChange={changeField(setForm, 'is_new')} />Новинка — позначка й розділ «Новинки»</label>
   </div>
 }
 export function DescriptionField({ form, setForm }) {
-  return <Field label="Опис товару"><textarea className="input catalog-description-input" aria-label="Опис товару" value={form.description || ''} onChange={changeField(setForm, 'description')} placeholder="Особливості, характеристики та комплектація" /></Field>
+  const length = String(form.description || '').trim().length
+  const short = length < SITE_RULES.descriptionMin
+  return <Field label="Опис товару" hint={short ? `${length} / мін. ${SITE_RULES.descriptionMin} символів — коротший опис не публікується на сайті` : `${length} символів · достатньо для сайту`}><textarea className={'input catalog-description-input' + (short ? ' is-short' : '')} aria-label="Опис товару" value={form.description || ''} onChange={changeField(setForm, 'description')} placeholder="Смак, обʼєм, міцність, сумісність, комплектація — те, що шукає покупець" /></Field>
+}
+
+function Counter({ value, ideal, max }) {
+  const n = String(value || '').length
+  return <span className={'seo-counter' + (n > ideal ? ' over' : '')}>{n} / {ideal}{max > ideal ? ` (макс. ${max})` : ''}</span>
+}
+
+const money = (value) => `${new Intl.NumberFormat('uk-UA').format(Number(value || 0))} грн`
+/** Те, що складе сервер, коли поле порожнє (shop/services/seo.py). */
+export function autoSeo(form, groupName = '') {
+  const title = `${String(form.name || '').trim() || 'Назва товару'} — купити за ${money(form.price)}`
+  const lead = [form.name, `ціна ${money(form.price)}`, groupName].filter(Boolean).join(', ') + '. '
+  const text = (lead + String(form.description || '')).replace(/[#*_>`|]/g, ' ').replace(/\s+/g, ' ').trim()
+  return { title, description: text.length > 160 ? text.slice(0, 159).replace(/\s+\S*$/, '') + '…' : text }
+}
+
+/** Прев'ю сніпета в пошуку: так картку побачать у Google. */
+export function SnippetPreview({ form, groupName, siteUrl = '' }) {
+  const auto = autoSeo(form, groupName)
+  const title = form.seo_title || auto.title
+  const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'сайт Vapora'
+  return <div className="seo-snippet" aria-label="Прев'ю в пошуку">
+    <span className="seo-snippet-url">{host} › product</span>
+    <strong className="seo-snippet-title">{title.length > 60 ? title.slice(0, 59) + '…' : title}{title.length + 9 <= 70 ? ' | Vapora' : ''}</strong>
+    <span className="seo-snippet-text">{form.seo_description || auto.description}</span>
+  </div>
+}
+
+export function SeoFields({ form, setForm, groupName }) {
+  const auto = autoSeo(form, groupName)
+  return <div className="stack">
+    <Field label={<>SEO-заголовок <Counter value={form.seo_title} ideal={60} max={120} /></>} hint="Порожньо — складеться автоматично з назви й ціни"><input className="input" aria-label="SEO-заголовок" maxLength={120} value={form.seo_title || ''} onChange={changeField(setForm, 'seo_title')} placeholder={auto.title} /></Field>
+    <Field label={<>SEO-опис <Counter value={form.seo_description} ideal={160} max={300} /></>} hint="Порожньо — перші речення опису. Пошуковик показує до ~160 символів"><textarea className="input seo-description-input" aria-label="SEO-опис" maxLength={300} value={form.seo_description || ''} onChange={changeField(setForm, 'seo_description')} placeholder={auto.description} /></Field>
+    <Field label="Підпис фото (alt)" hint="Для пошуку зображень і екранних читалок. Порожньо — назва товару"><input className="input" aria-label="Підпис фото" maxLength={200} value={form.image_alt || ''} onChange={changeField(setForm, 'image_alt')} placeholder={form.name || 'Назва товару'} /></Field>
+  </div>
+}
+
+/** Живий чекліст: що потрібно, щоб картка потрапила на сайт. */
+export function ReadinessList({ form }) {
+  const issues = siteIssues(form)
+  const rows = Object.entries(SITE_ISSUES).map(([key, text]) => ({ key, ok: !issues.includes(key), text: { name: 'Назва', price: 'Ціна', photo: 'Фото', description: `Опис від ${SITE_RULES.descriptionMin} символів`, category: 'Категорія або субкатегорія' }[key], problem: text }))
+  return <div className={'readiness ' + (issues.length ? 'warn' : 'ok')} role="status">
+    <strong>{issues.length ? `Для сайту бракує: ${issues.length}` : 'Готово для сайту'}</strong>
+    <ul>{rows.map((row) => <li key={row.key} className={row.ok ? 'ok' : 'miss'}><span aria-hidden="true">{row.ok ? '✓' : '•'}</span>{row.ok ? row.text : row.problem}</li>)}</ul>
+    {issues.length > 0 && <small>Без цього товар працює в боті й Mini App, але не показується на сайті.</small>}
+  </div>
 }
 export function ProductImageField({ form, setForm }) {
   return <ImageField label="Зображення товару" value={form.photo_url || ''} onChange={(photo_url) => setForm((old) => ({ ...old, photo_url }))} hint="Завантажте файл, виберіть зі сховища або вкажіть посилання. До 8 МБ." />

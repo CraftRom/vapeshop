@@ -25,7 +25,7 @@ jobs:
           pip-audit -r backend/requirements-lock.txt --progress-spinner off
       - name: Dashboard, Mini App and QA dependencies
         run: |
-          for app in dashboard miniapp qa; do
+          for app in dashboard miniapp website qa; do
             echo "== $app"
             (cd "$app" && npm audit --audit-level=high)
           done
@@ -55,6 +55,7 @@ jobs:
           cache-dependency-path: |
             dashboard/package-lock.json
             miniapp/package-lock.json
+            website/package-lock.json
             qa/package-lock.json
       - name: Python dependencies
         run: python -m pip install -r backend/requirements-lock.txt -r backend/requirements-qa.txt
@@ -78,6 +79,7 @@ jobs:
         run: |
           npm ci --prefix dashboard
           npm ci --prefix miniapp
+          npm ci --prefix website
           npm ci --prefix qa
           cd qa
           npx playwright install --with-deps chromium
@@ -88,10 +90,13 @@ jobs:
         run: bash backend/qa/run_all.sh
       - name: Dashboard UI tests
         run: npm test --prefix dashboard
+      - name: Website tests
+        run: npm test --prefix website
       - name: Production builds
         run: |
           npm run build --prefix dashboard
           npm run build --prefix miniapp
+          npm run build --prefix website
       - name: Full browser regression
         run: bash qa/run-browser.sh
       - name: QA logs

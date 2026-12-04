@@ -45,6 +45,17 @@ class CategoryIn(BaseModel):
     description: str | None = None
     sort_order: int = 0
     is_active: bool = True
+    # Канали: сайт Vapora і Telegram (бот + Mini App). Прихована в каналі
+    # група ховає там і всі свої товари; сам товар не змінюється.
+    show_on_site: bool = True
+    show_in_miniapp: bool = True
+    seo_title: str = Field("", max_length=120)
+    seo_description: str = Field("", max_length=300)
+
+    @field_validator("seo_title", "seo_description", mode="before")
+    @classmethod
+    def clean_seo(cls, value):
+        return " ".join(str(value or "").split())
 
     @field_validator("name")
     @classmethod
@@ -84,6 +95,15 @@ class ProductIn(BaseModel):
     is_active: bool = True
     is_new: bool = False
     is_sale: bool = False
+    # SEO картки на сайті: порожні поля складаються автоматично.
+    seo_title: str = Field("", max_length=120)
+    seo_description: str = Field("", max_length=300)
+    image_alt: str = Field("", max_length=200)
+
+    @field_validator("seo_title", "seo_description", "image_alt", mode="before")
+    @classmethod
+    def clean_seo(cls, value):
+        return " ".join(str(value or "").split())
 
     @field_validator("name")
     @classmethod
@@ -108,6 +128,14 @@ class ProductPatch(BaseModel):
     is_active: bool | None = None
     is_new: bool | None = None
     is_sale: bool | None = None
+    seo_title: str | None = Field(None, max_length=120)
+    seo_description: str | None = Field(None, max_length=300)
+    image_alt: str | None = Field(None, max_length=200)
+
+    @field_validator("seo_title", "seo_description", "image_alt", mode="before")
+    @classmethod
+    def clean_seo(cls, value):
+        return " ".join(str(value or "").split())
 
     @model_validator(mode="after")
     def required_values(self):
@@ -126,11 +154,28 @@ class ProductOut(ORMModel, ProductIn):
     category_name: str | None = None
     subcategory_name: str | None = None
     photo_file_id: str | None = Field(None, exclude=True)
+    # Прапорці груп товару (категорія/субкатегорія) для каналів.
+    on_site: bool = True
+    in_miniapp: bool = True
+    updated_at: datetime | None = None
 
     @computed_field
     @property
     def has_photo(self) -> bool:
         return bool(self.photo_file_id or self.photo_url)
+
+    @computed_field
+    @property
+    def site_issues(self) -> list[str]:
+        """Чого бракує для сайту; непорожній список — «Потребує уваги» в панелі."""
+        from shop.services.product_quality import site_issues
+        return site_issues(self)
+
+    @computed_field
+    @property
+    def seo_hints(self) -> list[str]:
+        from shop.services.product_quality import seo_hints
+        return seo_hints(self)
 
 
 class StockIn(BaseModel):
@@ -817,6 +862,19 @@ class ShopSettingsIn(BaseModel):
     backup_hour: int | None = Field(None, ge=0, le=23)
     backup_retention_days: int | None = Field(None, ge=1, le=365)
 
+    # --- публічний сайт ---
+    site_url: str | None = Field(None, max_length=255, pattern=r"^$|^https?://[A-Za-z0-9.-]+(:[0-9]{2,5})?/?$")
+    google_client_id: str | None = Field(None, max_length=255, pattern=r"^$|^[A-Za-z0-9._-]+$")
+    site_age_gate: bool | None = None
+    site_name: str | None = Field(None, min_length=1, max_length=60)
+    blog_enabled: bool | None = None
+    google_site_verification: str | None = Field(None, max_length=100, pattern=r"^$|^[A-Za-z0-9_-]{20,100}$")
+    site_hero_title: str | None = Field(None, max_length=120)
+    site_hero_text: str | None = Field(None, max_length=400)
+    support_hours: str | None = Field(None, max_length=200)
+    instagram_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
+    telegram_channel_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
+
     @field_validator("timezone", mode="after")
     @classmethod
     def _check_timezone(cls, value):
@@ -936,6 +994,18 @@ class ShopSettingsOut(BaseModel):
     # прочитати, ніхто не перевірить: форма покаже дефолт замість
     # збереженого, і людина дізнається про це найпізніше.
     jwt_ttl_hours: int
+    # Публічний сайт
+    site_url: str = ""
+    google_client_id: str = ""
+    site_age_gate: bool = True
+    site_name: str = "Vapora"
+    blog_enabled: bool = True
+    google_site_verification: str = ""
+    site_hero_title: str = ""
+    site_hero_text: str = ""
+    support_hours: str = ""
+    instagram_url: str = ""
+    telegram_channel_url: str = ""
 
 
 # ------------------------------------------------------------- менеджери

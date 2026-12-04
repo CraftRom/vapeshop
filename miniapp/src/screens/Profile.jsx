@@ -62,6 +62,18 @@ export function Profile({ config, profile, profileFailed, orders, ordersState, o
     }
   }
 
+  const [siteCode, setSiteCode] = useState(null)
+  const [siteError, setSiteError] = useState('')
+  const requestSiteCode = async () => {
+    setSiteError('')
+    try {
+      const data = await api.siteLinkCode()
+      setSiteCode(data.code)
+      try { await navigator.clipboard.writeText(data.code) } catch { /* код видно на екрані */ }
+      notify('success')
+    } catch (err) { setSiteError(err.message); notify('error') }
+  }
+
   const share = () => {
     haptic('light')
     if (!profile?.referral_link) return
@@ -117,6 +129,22 @@ export function Profile({ config, profile, profileFailed, orders, ordersState, o
           </div>
         )}
       </div>}
+
+      {profile && config.site_url && (
+        <div className="section-head site-link">
+          <h2>Сайт магазину</h2>
+          <p>Привʼяжіть профіль до кабінету на сайті — замовлення з бота й сайту будуть в одній історії. Код діє 5 хвилин.</p>
+          {siteCode ? (
+            <div className="link-box">
+              <code aria-label="Код для сайту">{siteCode}</code>
+              <div className="link-box-actions">
+                <button className="primary" onClick={() => openLink(`${config.site_url}/profile/settings`)}>Відкрити сайт</button>
+              </div>
+            </div>
+          ) : <button className="secondary" onClick={requestSiteCode}>Код для сайту</button>}
+          {siteError && <p className="field-error" role="alert">{siteError}</p>}
+        </div>
+      )}
 
       {profile && config.referral_enabled && (
         <>

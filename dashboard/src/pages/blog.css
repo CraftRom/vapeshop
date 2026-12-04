@@ -1,0 +1,35 @@
+/* Блог і документи сайту ELFAR: редактор Markdown, як у панелі ACCORD. */
+.blog-admin .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.blog-admin-filters { display: flex; gap: 12px; margin-bottom: 20px; }
+.blog-admin-filters .input { max-width: 380px; }
+.blog-admin-posts { display: grid; gap: 16px; }
+.blog-admin-posts .card { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.blog-admin-posts h2 { font-size: 18px; margin: 8px 0; }
+.blog-editor-fields { margin: 20px 0; border: 0; padding: 0; min-width: 0; }
+.blog-editor-fields > div { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; }
+.blog-editor-main, .blog-editor-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.blog-editor-side .btn.primary { position: sticky; bottom: 16px; }
+.blog-source { font-family: ui-monospace, monospace; line-height: 1.7; resize: vertical; min-height: 220px; width: 100%; }
+.blog-editor-toolbar, .blog-format-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.blog-format-tools button { padding: 7px 10px; background: transparent; border: 1px solid var(--line, rgba(148, 163, 184, .35)); border-radius: 6px; color: inherit; cursor: pointer; }
+.blog-editor-preview { padding: 24px; border: 1px solid var(--line, rgba(148, 163, 184, .3)); border-radius: 8px; min-height: 260px; overflow-wrap: anywhere; }
+.blog-recovery { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line, rgba(148, 163, 184, .3)); }
+.blog-recovery textarea { width: 100%; }
+.blog-admin-pagination { display: flex; gap: 20px; align-items: center; justify-content: center; margin: 24px 0; }
+.blog-prose { line-height: 1.75; overflow-wrap: anywhere; }
+.blog-prose h2, .blog-prose h3 { margin: 1.3em 0 .6em; }
+.blog-prose p, .blog-prose ul, .blog-prose ol { margin: .7em 0; }
+.blog-prose ul, .blog-prose ol { padding-left: 24px; }
+.blog-prose blockquote { border-left: 3px solid var(--line, #94a3b8); margin: 16px 0; padding: 4px 18px; }
+.blog-admin-editor { min-width: 0; }
+.legal-editor { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.legal-notice { line-height: 1.6; overflow-wrap: anywhere; }
+.legal-notice p + p { margin-top: 8px; }
+@media (max-width: 1000px) {
+  .blog-editor-fields > div { grid-template-columns: 1fr; }
+  .blog-editor-side .btn.primary { position: static; }
+  .blog-admin-posts .card { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 600px) { .blog-admin-filters { flex-direction: column; } .blog-admin-filters .input { max-width: none; } .blog-editor-preview { padding: 14px; } }
+.blog-switch{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4);border-radius:var(--radius-card);border:1px solid var(--border-strong);background:var(--surface-1)}
+.blog-switch.on strong{color:var(--status-success)}.blog-switch.off strong{color:var(--status-warning)}

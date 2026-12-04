@@ -13,7 +13,7 @@ def channel_expression():
     channel=func.coalesce(m.Order.attribution['channel'].as_string(),'')
     session=func.coalesce(m.Order.attribution['session_id'].as_string(),'')
     return case(
-        (channel=='telegram_bot','bot'),(channel=='telegram_miniapp','miniapp'),
+        (channel=='telegram_bot','bot'),(channel=='telegram_miniapp','miniapp'),(channel=='elfar_website','website'),
         (source=='telegram_bot','bot'),
         (or_(source.in_(['telegram','miniapp','telegram_miniapp']),session!=''),'miniapp'),
         else_='unknown')

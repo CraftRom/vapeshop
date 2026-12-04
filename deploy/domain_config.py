@@ -33,9 +33,159 @@ def load(path):
     return primary, aliases
 
 
-def render(template, primary, aliases):
+def load_site(path):
+    """Optional public website domain (SITE_DOMAIN); '' when the site is not deployed."""
+    for line in Path(path).read_text().splitlines():
+        line = line.strip()
+        if line.startswith('SITE_DOMAIN=') :
+            value = line.split('=', 1)[1].strip().strip('"\'')
+            return domain(value) if value else ''
+    return ''
+
+
+# The Vapora website lives on its own domain. Only the storefront APIs
+# (/api/public/, /api/web/) and /media/ are reachable there: the panel API,
+# Telegram webhooks and the Mini App stay on the main domain only.
+SITE_SERVER = '''
+server {{
+    listen 80;
+    server_name {site};
+    include /etc/nginx/deny.d/*.conf;
+    location /.well-known/acme-challenge/ {{ root /var/www/certbot; }}
+    location / {{ return 308 https://{site}$request_uri; }}
+}}
+server {{
+    listen 443 ssl;
+    http2 on;
+    server_name {site};
+    include /etc/nginx/deny.d/*.conf;
+    # Власний сертифікат сайту (site-cert.sh), окремий від elfar.pp.ua: збій DNS
+    # чи продовження для сайту не зачіпає магазин, панель і ACCORD.
+    ssl_certificate     /etc/letsencrypt/live/{site}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{site}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    client_max_body_size 64k;
+
+    location /media/ {{
+        alias /data/media/;
+        access_log off;
+        expires 30d;
+        disable_symlinks on;
+        if ($uri !~* "^/media/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|gif|webp)$") {{ return 404; }}
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+    }}
+
+    location ~ ^/api/web/auth/ {{
+        limit_req zone=login burst=5 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }}
+
+    location ~ ^/api/(public|web)/ {{
+        limit_req zone=api burst=20 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }}
+
+    location /api/ {{ return 404; }}
+
+    # SEO (shop/services/seo.py, як у ACCORD NICHE): robots і sitemap будує API.
+    location = /robots.txt {{ proxy_pass $api_backend/api/public/seo/robots.txt; proxy_set_header Host $host; }}
+    location = /sitemap.xml {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/sitemap.xml; proxy_set_header Host $host; }}
+
+    # Спільні заголовки сторінок сайту; локації з власним add_header їх не успадковують.
+    include /etc/nginx/hsts.d/*.conf;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
+    # Google Identity Services: script, its stylesheet and the sign-in iframe.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+
+    # Збірка й статичні файли — без звернення до API.
+    location /assets/ {{ proxy_pass $website_static; proxy_set_header Host $host; }}
+    location ~ "^/[A-Za-z0-9._-]+\\.(?:svg|png|ico|webmanifest|txt|xml|jpg|webp)$" {{ proxy_pass $website_static; proxy_set_header Host $host; }}
+
+    # Сторінки SPA: невідомий товар, категорія чи стаття — справжній 404
+    # (auth_request), а <head> з title/description/canonical/JSON-LD
+    # підставляє SSI. Повільний чи недоступний API нічого не ламає: сторінка
+    # віддається з типовими тегами з index.html.
+    location / {{
+        auth_request /__page_exists;
+        error_page 403 =404 /__page_missing;
+        error_page 500 = /__page_unchecked;
+        proxy_pass $website_static;
+        proxy_set_header Host $host;
+        proxy_set_header Accept-Encoding "";
+        ssi on;
+        ssi_silent_errors on;
+    }}
+    location = /__page_missing {{ internal; proxy_pass $website_static/index.html; proxy_set_header Accept-Encoding ""; ssi on; ssi_silent_errors on; }}
+    location = /__page_unchecked {{ internal; proxy_pass $website_static/index.html; proxy_set_header Accept-Encoding ""; ssi on; ssi_silent_errors on; }}
+    location = /__page_exists {{
+        internal;
+        proxy_pass $api_backend/api/public/seo/exists;
+        proxy_set_header Host $host;
+        proxy_set_header X-Site-Path $request_uri;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_read_timeout 2s;
+    }}
+    location = /__seo_head {{
+        internal;
+        proxy_pass $api_backend/api/public/seo/head;
+        proxy_set_header Host $host;
+        # У SSI-підзапиті $request_uri — адреса, яку відкрив відвідувач.
+        proxy_set_header X-Site-Path $request_uri;
+        proxy_read_timeout 3s;
+        proxy_intercept_errors on;
+        error_page 400 403 404 422 429 500 502 503 504 = /__seo_empty;
+    }}
+    location = /__seo_empty {{ internal; return 204; }}
+}}
+'''
+
+
+def edge_hosts(path):
+    """Hosts served by the ACCORD NICHE include (nginx/accord-main.conf), if present."""
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return set()
+    hosts = set()
+    for names in re.findall(r'server_name\s+([^;]+);', text):
+        hosts.update(v.lower().rstrip('.') for v in names.split())
+    return hosts
+
+
+def check_site(site, primary, aliases, edge_conf='nginx/accord-main.conf'):
+    """The site domain must be its own host: never ELFAR's main/legacy or an ACCORD host."""
+    if not site:
+        return ''
+    site = domain(site)
+    if site == primary or site in aliases:
+        raise ValueError('SITE_DOMAIN must differ from the main domain and its aliases')
+    if site in edge_hosts(edge_conf):
+        raise ValueError(f'SITE_DOMAIN {site} is already served by ACCORD NICHE (nginx/accord-main.conf)')
+    return site
+
+
+def render(template, primary, aliases, site='', edge_conf='nginx/accord-main.conf'):
     primary = domain(primary)
     aliases = [domain(v) for v in aliases]
+    site = check_site(site, primary, aliases, edge_conf)
+    site_blocks = SITE_SERVER.format(site=site) if site else ''
     blocks = ''
     if aliases:
         names = ' '.join(aliases)
@@ -60,24 +210,30 @@ server {{
     location / {{ return 308 https://{primary}$request_uri; }}
 }}
 '''
-    return template.replace('__DOMAIN__', primary).replace('__MAIN_ALIAS_SERVERS__', blocks)
+    return (template.replace('__DOMAIN__', primary).replace('__MAIN_ALIAS_SERVERS__', blocks)
+            .replace('__SITE_SERVERS__', site_blocks))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['primary', 'domains', 'render'])
+    parser.add_argument('action', choices=['primary', 'domains', 'site', 'render'])
     parser.add_argument('--env', default='../.env')
     parser.add_argument('--template', default='nginx/app.conf.template')
     parser.add_argument('--output', default='nginx/generated/app.conf')
     args = parser.parse_args()
     try:
         primary, aliases = load(args.env)
-        if args.action == 'render':
+        site = check_site(load_site(args.env), primary, aliases)
+        if args.action == 'site':
+            # Порожній рядок — сайт не налаштовано.
+            print(site)
+        elif args.action == 'render':
             target = Path(args.output)
             target.parent.mkdir(parents=True, exist_ok=True)
             # Keep inode: compose mounts this file, not its parent directory.
-            target.write_text(render(Path(args.template).read_text(), primary, aliases))
+            target.write_text(render(Path(args.template).read_text(), primary, aliases, site))
         else:
+            # Лише сертифікат головного домену. Сайт має окремий (site-cert.sh).
             print(primary if args.action == 'primary' else '\n'.join([primary, *aliases]))
     except ValueError as exc:
         parser.error(str(exc))

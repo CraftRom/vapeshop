@@ -207,6 +207,19 @@ class Settings(BaseSettings):
     seller_address: str = ""
     seller_email: str = ""
     seller_phone: str = ""
+    # Сайт ELFAR. Порожні site_url/google_client_id беруться з ELFAR_SITE_URL /
+    # ELFAR_GOOGLE_CLIENT_ID (або https://SITE_DOMAIN) — див. ShopSettings.site().
+    site_url: str = ""
+    google_client_id: str = ""
+    site_age_gate: bool = True
+    site_name: str = "Vapora"
+    blog_enabled: bool = True
+    google_site_verification: str = ""
+    site_hero_title: str = ""
+    site_hero_text: str = ""
+    support_hours: str = ""
+    instagram_url: str = ""
+    telegram_channel_url: str = ""
 
     @model_validator(mode="before")
     @classmethod

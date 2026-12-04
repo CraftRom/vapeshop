@@ -118,6 +118,102 @@ class User(Base):
     )
 
 
+# ------------------------------------------------------------------- сайт
+
+# Канал замовлень публічного сайту ELFAR (attribution.channel).
+WEBSITE_CHANNEL = "elfar_website"
+
+
+class WebsiteAccount(Base):
+    """Покупець сайту. Незалежний від Telegram ID і облікових записів панелі.
+
+    Гостю створюється звичайний users-запис з від'ємним tg_id: замовлення,
+    знижки, CRM і панель працюють з ним так само, як із покупцем Mini App.
+    """
+    __tablename__ = "website_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
+    email: Mapped[str | None] = mapped_column(String(255))
+    display_name: Mapped[str | None] = mapped_column(String(255))
+    linked_telegram_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WebsiteAccountUser(Base):
+    """Гостьові профілі, що перейшли до Google-акаунта разом з історією.
+
+    Замовлення лишаються за своїм первинним user_id: переписувати власника
+    означало б зламати лічильники покупок і бонусний облік.
+    """
+    __tablename__ = "website_account_users"
+    __table_args__ = (Index("ix_website_account_users_account", "account_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("website_accounts.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WebsiteTelegramLink(Base):
+    """Одноразовий код із Mini App для приєднання Telegram-історії до сайту."""
+    __tablename__ = "website_telegram_links"
+    __table_args__ = (Index("ix_website_telegram_links_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tg_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WebsiteSession(Base):
+    __tablename__ = "website_sessions"
+    __table_args__ = (Index("ix_website_sessions_account", "account_id"),
+                      Index("ix_website_sessions_expires_at", "expires_at"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("website_accounts.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BlogPost(Base):
+    """Стаття блогу сайту. Редагується в панелі, читається на /blog."""
+    __tablename__ = "blog_posts"
+    __table_args__ = (Index("ix_blog_posts_public", "status", "published_at", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(180), unique=True)
+    title: Mapped[str] = mapped_column(String(200))
+    excerpt: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    rubric: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    body: Mapped[str] = mapped_column(Text)
+    cover_url: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    cover_alt: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    author_name: Mapped[str] = mapped_column(String(120), default="Редакція Vapora", server_default="Редакція Vapora")
+    status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_by: Mapped[str] = mapped_column(String(64))
+    updated_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BlogSlug(Base):
+    """Колишні адреси статей: старі посилання ведуть на ту саму статтю."""
+    __tablename__ = "blog_slugs"
+    slug: Mapped[str] = mapped_column(String(180), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("blog_posts.id", ondelete="CASCADE"), index=True)
+
+
 # ------------------------------------------------------------------- каталог
 
 class Category(Base):
@@ -128,6 +224,12 @@ class Category(Base):
     description: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Канали показу: сайт Vapora і Telegram (бот + Mini App) вмикаються окремо.
+    show_on_site: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    show_in_miniapp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    # SEO сторінки категорії на сайті; порожні — скласти автоматично.
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
 
     products: Mapped[list[Product]] = relationship(back_populates="category", passive_deletes=True)
     subcategories: Mapped[list[Subcategory]] = relationship(back_populates="category", passive_deletes=True)
@@ -142,6 +244,12 @@ class Subcategory(Base):
     description: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Канали показу: сайт Vapora і Telegram (бот + Mini App) вмикаються окремо.
+    show_on_site: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    show_in_miniapp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    # SEO сторінки категорії на сайті; порожні — скласти автоматично.
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
     category: Mapped[Category | None] = relationship(back_populates="subcategories")
     products: Mapped[list[Product]] = relationship(back_populates="subcategory", passive_deletes=True)
 
@@ -174,6 +282,12 @@ class Product(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Готове поле для пошуку без урахування регістру (ILIKE не використовує індекс)
     name_lower: Mapped[str] = mapped_column(String(255), default="")
+    # SEO картки на сайті. Порожні поля складаються з назви, категорії й опису.
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    image_alt: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Для lastmod у sitemap.
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     category: Mapped[Category | None] = relationship(back_populates="products")
     subcategory: Mapped[Subcategory | None] = relationship(back_populates="products")

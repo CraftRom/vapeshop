@@ -52,6 +52,8 @@ INFRA_FIELDS = {
     # системи, а не адміністратора магазину.
     "salesdrive_enabled", "salesdrive_domain", "salesdrive_form_key", "salesdrive_telegram_form_id",
     "salesdrive_api_key", "salesdrive_webhook_token",
+    # Адреса сайту й клієнт Google визначають, кому довіряти вхід і cookie.
+    "site_url", "google_client_id", "google_site_verification",
 }
 
 

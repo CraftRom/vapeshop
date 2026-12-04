@@ -19,8 +19,8 @@ PAGE_SIZE = 8
 
 
 async def _send_categories(target: Message | CallbackQuery, repo: Repository) -> None:
-    items = await repo.list_categories(only_active=True)
-    subs = await repo.list_subcategories(only_active=True)
+    items = await repo.list_categories(channel="miniapp")
+    subs = await repo.list_subcategories(channel="miniapp")
     text, markup = "<b>Каталог</b>\n\nОберіть розділ:", kb.categories(items, [s for s in subs if s.category_id is None])
 
     if isinstance(target, CallbackQuery):
@@ -51,7 +51,7 @@ async def _render_products(callback, repo, cat_id=None, page=0, scope=None):
         if kind == "root":
             category = await repo.get_category(int(value))
             filters['category_id'] = int(value)
-            children = await repo.list_subcategories(category_id=int(value), only_active=True)
+            children = await repo.list_subcategories(category_id=int(value), channel="miniapp")
         else:
             # Old cat buttons refer to categories migrated into subcategories.
             category = await repo.get_subcategory(int(value))
@@ -65,9 +65,9 @@ async def _render_products(callback, repo, cat_id=None, page=0, scope=None):
         header = {'all':'<b>Усі товари</b>','new':'<b>Новинки</b>','sale':'<b>Акції</b>'}.get(value, '<b>Каталог</b>')
         if value == 'new': filters['is_new'] = True
         if value == 'sale': filters['is_sale'] = True
-    total = await repo.count_products(only_active=True, **filters)
+    total = await repo.count_products(channel="miniapp", **filters)
     pages = max(1, math.ceil(total/PAGE_SIZE)); page=max(0,min(page,pages-1))
-    items=await repo.list_products(only_active=True, limit=PAGE_SIZE, offset=page*PAGE_SIZE, **filters)
+    items=await repo.list_products(channel="miniapp", limit=PAGE_SIZE, offset=page*PAGE_SIZE, **filters)
     if not items: header += "\n\nТоварів поки немає."
     markup=kb.products(items, cat_id, page, pages, scope=scope, children=children)
     chunks = split_html(header)
@@ -97,7 +97,7 @@ async def page_category(callback: CallbackQuery, repo: Repository):
 async def open_product(callback: CallbackQuery, repo: Repository, user: User) -> None:
     product_id = int(callback.data.split(":")[1])
     product = await repo.get_product(product_id)
-    if not product or not product.is_published:
+    if not product or not product.published_in("miniapp"):
         await callback.answer("Товар більше недоступний", show_alert=True)
         return
 
@@ -158,7 +158,7 @@ async def product_details(callback: CallbackQuery, repo: Repository):
         await callback.answer("Кнопка застаріла", show_alert=True)
         return
     product = await repo.get_product(product_id)
-    if not product or not product.is_published:
+    if not product or not product.published_in("miniapp"):
         await callback.answer("Товар більше недоступний", show_alert=True)
         return
     _, text = product_text(product)

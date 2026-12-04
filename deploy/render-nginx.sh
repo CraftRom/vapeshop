@@ -35,3 +35,24 @@ else
     " >/dev/null
     echo "    отримайте справжній:  ./certbot-init.sh ${DOMAIN}"
 fi
+
+# Сайт Vapora (SITE_DOMAIN) має ОКРЕМИЙ сертифікат. Nginx спільний з ACCORD:
+# якщо файла сертифіката сайту немає, не стартує nginx — а з ним падають
+# магазин, панель і сайти ACCORD. Тому, поки site-cert.sh не отримав
+# справжній, кладемо тимчасовий самопідписаний лише для домену сайту.
+SITE=$(python3 domain_config.py site)
+if [[ -n "$SITE" ]]; then
+    SITE_LIVE="/etc/letsencrypt/live/${SITE}"
+    if $COMPOSE run --rm --entrypoint sh certbot -c "test -f ${SITE_LIVE}/fullchain.pem" 2>/dev/null; then
+        echo "    сертифікат сайту ${SITE} на місці"
+    else
+        echo "    сертифіката сайту ${SITE} немає — кладу тимчасовий"
+        $COMPOSE run --rm --entrypoint sh certbot -c "
+            mkdir -p ${SITE_LIVE} &&
+            openssl req -x509 -nodes -newkey rsa:2048 -days 90 \
+                -keyout ${SITE_LIVE}/privkey.pem -out ${SITE_LIVE}/fullchain.pem \
+                -subj '/CN=${SITE}' -addext 'subjectAltName=DNS:${SITE}' 2>/dev/null
+        " >/dev/null
+        echo "    отримайте справжній:  ./site-cert.sh"
+    fi
+fi

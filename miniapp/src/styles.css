@@ -2253,3 +2253,7 @@ input, textarea, select {
 .chat-pdf-actions .chat-media-download { margin: 0; }
 .chat-pdf-frame { display: block; width: min(100%, 680px); height: min(65dvh, 640px); min-height: 240px; margin-top: 9px; border: 1px solid var(--line, #7775); border-radius: 10px; background: #fff; }
 .chat-pdf-hint { font-size: 12px; line-height: 1.4; margin: 8px 0 0; overflow-wrap: anywhere; }
+
+/* Профіль → «Сайт магазину»: код привʼязки кабінету на сайті. */
+.site-link { display: grid; gap: 10px; }
+.site-link > button { justify-self: start; }

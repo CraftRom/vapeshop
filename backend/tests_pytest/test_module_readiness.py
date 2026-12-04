@@ -177,11 +177,11 @@ async def test_only_expired_tokens_are_pruned_in_batches(db):
                                        created_at=now, last_seen_at=now, expires_at=now + timedelta(hours=delta)))
     await session.commit()
     removed = await repo.prune_expired_tokens(now, batch=2)
-    assert removed == {'dashboard_sessions': 3}
+    assert removed == {'website_sessions': 0, 'website_telegram_links': 0, 'dashboard_sessions': 3}
     from sqlalchemy import func, select
     assert await session.scalar(select(func.count()).select_from(m.User)) == 1
     assert await repo.get_dashboard_session('dash-live')
-    assert (await repo.prune_expired_tokens(now)) == {'dashboard_sessions': 0}
+    assert (await repo.prune_expired_tokens(now))['dashboard_sessions'] == 0
 
 
 # --------------------------------------------------------- A09 controller

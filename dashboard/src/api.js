@@ -326,6 +326,7 @@ export const api = {
     patch: (id, data) => request(`/catalog/products/${id}`, { method: 'PATCH', body: data }),
     list: (params) => request('/catalog/products', { params }),
     create: (data) => request('/catalog/products', { method: 'POST', body: data }),
+    quality: () => request('/catalog/products/quality'),
     update: (id, data) => request(`/catalog/products/${id}`, { method: 'PUT', body: data }),
     setStock: (id, stock) => request(`/catalog/products/${id}/stock`, { method: 'PATCH', body: { stock } }),
     adjustStock: (id, delta) => request(`/catalog/products/${id}/stock-delta`, { method: 'PATCH', body: { delta } }),
@@ -475,6 +476,18 @@ export const api = {
     },
   },
 
+  blog: {
+    posts: (params) => request('/blog/posts', { params }),
+    post: (id) => request(`/blog/posts/${id}`),
+    create: (data) => request('/blog/posts', { method: 'POST', body: data }),
+    update: (id, data) => request(`/blog/posts/${id}`, { method: 'PUT', body: data }),
+    remove: (id) => request(`/blog/posts/${id}`, { method: 'DELETE' }),
+  },
+  documents: {
+    list: () => request('/documents'),
+    save: (key, body) => request(`/documents/${key}`, { method: 'PUT', body: { body } }),
+    preview: (key, body) => request(`/documents/${key}/preview`, { method: 'POST', body: { body } }),
+  },
   landingPages: {
     list: () => request('/landing-pages'),
     get: (id) => request(`/landing-pages/${id}`),

@@ -1,0 +1,366 @@
+import { useEffect, useRef, useState } from 'react'
+import Markdown from 'react-markdown'
+import { Link, useRoute } from './router.jsx'
+import {
+  addToCart, ageStore, availability, cartStore, categoryPath, drawerStore, favoritesStore, historyStore,
+  productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
+} from './core.js'
+
+// ------------------------------------------------------------------ іконки
+
+const PATHS = {
+  search: 'M11 4a7 7 0 1 0 4.4 12.4l4.1 4.1 1.4-1.4-4.1-4.1A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
+  bag: 'M6 8h12l-1 12H7L6 8Zm3 0V6a3 3 0 0 1 6 0v2',
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4v-9Z',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  image: 'M4 5h16v14H4zM8 10a1.5 1.5 0 1 0 0-.01M20 16l-5-5-8 8',
+  close: 'M6 6l12 12M18 6 6 18',
+  chevron: 'M9 6l6 6-6 6',
+  filter: 'M4 6h16M7 12h10M10 18h4',
+  minus: 'M6 12h12', plus: 'M12 6v12M6 12h12',
+}
+export function Icon({ name, size = 20, filled = false }) {
+  return (
+    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false"
+      fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+// ------------------------------------------------------------------ дрібниці
+
+export function Breadcrumbs({ items }) {
+  return (
+    <nav className="crumbs" aria-label="Навігаційний ланцюжок">
+      <ol>
+        <li><Link to="/">Головна</Link></li>
+        {items.map((item, i) => (
+          <li key={i}>{item.to && i < items.length - 1 ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}</li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
+export function Photo({ src, alt, label = 'Фото товару', className = '' }) {
+  const [broken, setBroken] = useState(false)
+  if (!src || broken) {
+    const name = alt || label
+    return <div className={`photo placeholder ${className}`} {...(name ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true })}><Icon name="image" size={26} />{label && <span>{label}</span>}</div>
+  }
+  return <div className={`photo ${className}`}><img src={src} alt={alt || ''} loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>
+}
+
+export function Empty({ icon = 'bag', title, text, action }) {
+  return (
+    <section className="card empty" aria-live="polite">
+      <div className="empty-icon" aria-hidden="true"><Icon name={icon} size={26} /></div>
+      <h2>{title}</h2>
+      {text && <p className="muted">{text}</p>}
+      {action}
+    </section>
+  )
+}
+
+export function ErrorState({ error, onRetry }) {
+  return (
+    <section className="card empty" role="alert">
+      <div className="empty-icon code" aria-hidden="true">{error?.status >= 500 || !error?.status ? '500' : '!'}</div>
+      <h2>Не вдалося завантажити сторінку</h2>
+      <p className="muted">{error?.message || 'Повторіть спробу.'}</p>
+      {onRetry && <button className="btn" onClick={onRetry}>Повторити</button>}
+    </section>
+  )
+}
+
+export function SkeletonGrid({ count = 8 }) {
+  return (
+    <div className="grid products" aria-busy="true" aria-label="Завантаження">
+      {Array.from({ length: count }, (_, i) => (
+        <div className="card product skeleton" key={i}><div className="photo sk" /><div className="sk line short" /><div className="sk line" /><div className="sk line mid" /></div>
+      ))}
+    </div>
+  )
+}
+
+export function Qty({ value, max = MAX_QTY, onChange, label }) {
+  return (
+    <div className="qty" role="group" aria-label={`Кількість: ${label}`}>
+      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= 1} aria-label="Зменшити кількість"><Icon name="minus" size={16} /></button>
+      <output aria-live="polite">{value}</output>
+      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= Math.min(max, MAX_QTY)} aria-label="Збільшити кількість"><Icon name="plus" size={16} /></button>
+    </div>
+  )
+}
+
+const SAFE_URL = /^(https?:\/\/|\/(?!\/)|#|mailto:|tel:)/i
+export function Text({ children }) {
+  return (
+    <div className="prose">
+      <Markdown skipHtml urlTransform={(url) => (SAFE_URL.test(url) ? url : '')}
+        components={{ a: ({ href, children: inner }) => href?.startsWith('/') ? <Link to={href}>{inner}</Link> : <a href={href} target="_blank" rel="noopener noreferrer">{inner}</a>,
+          h2: ({ children: inner }) => <h2 id={headingId(inner)}>{inner}</h2> }}>
+        {children || ''}
+      </Markdown>
+    </div>
+  )
+}
+export const headingId = (inner) => 'h-' + String(Array.isArray(inner) ? inner.join('') : inner).toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 50)
+
+// ------------------------------------------------------------------ картки
+
+export function ProductCard({ product, onAdd }) {
+  const favorites = useStore(favoritesStore)
+  const liked = favorites.includes(product.id)
+  const stock = availability(product)
+  return (
+    <article className="card product">
+      <Link to={productPath(product)} className="product-link">
+        <Photo src={product.photo} alt={product.image_alt || product.name} />
+        <span className="meta">{[product.subcategory_name || product.category_name, product.sku].filter(Boolean).join(' · ')}</span>
+        <h3>{product.name}</h3>
+      </Link>
+      <span className={`stock ${stock.tone}`}>{stock.label}</span>
+      {(product.is_new || product.is_sale) && <span className="badges">{product.is_new && <b className="badge">Новинка</b>}{product.is_sale && <b className="badge sale">Акція</b>}</span>}
+      <div className="product-foot">
+        <p className="price">{uah(product.price)}{product.old_price && <s>{uah(product.old_price)}</s>}</p>
+        <div className="product-actions">
+          <button type="button" className={`icon-btn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? `Прибрати «${product.name}» з обраного` : `Додати «${product.name}» в обране`} onClick={() => toggleFavorite(product.id)}>
+            <Icon name="heart" filled={liked} />
+          </button>
+          <button type="button" className="btn small primary" disabled={product.stock <= 0} onClick={() => { addToCart(product); onAdd ? onAdd(product) : drawerStore.set(true) }}>
+            {product.stock > 0 ? 'У кошик' : 'Немає'}<span className="sr-only"> — {product.name}</span>
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+export function ProductGrid({ products }) {
+  return <div className="grid products">{products.map((p) => <ProductCard key={p.id} product={p} />)}</div>
+}
+
+export function CategoryTile({ category }) {
+  return (
+    <Link to={categoryPath(category)} className="card category">
+      <span className="category-mark" aria-hidden="true">{category.name.slice(0, 1)}</span>
+      <span className="category-name">{category.name}</span>
+      <span className="meta">{category.count} {category.count === 1 ? 'позиція' : category.count > 1 && category.count < 5 ? 'позиції' : 'позицій'}</span>
+    </Link>
+  )
+}
+
+// ------------------------------------------------------------------ шапка
+
+function SearchBox({ compact = false }) {
+  const { go, params, path } = useRoute()
+  const [q, setQ] = useState(path === '/search' ? params.get('q') || '' : '')
+  const [open, setOpen] = useState(false)
+  const catalog = useCatalog()
+  const history = useStore(historyStore)
+  const hits = q.trim().length >= 2 && catalog.data ? searchProducts(catalog.data.products, q).slice(0, 6) : []
+  const listId = compact ? 'search-suggest-m' : 'search-suggest'
+  useEffect(() => { if (path === '/search') setQ(params.get('q') || '') }, [path, params.get('q')])
+  function submit(event) {
+    event.preventDefault()
+    setOpen(false)
+    go(`/search?q=${encodeURIComponent(q.trim())}`)
+  }
+  const showHistory = open && !q.trim() && history.length > 0
+  return (
+    <form className={`search ${compact ? 'compact' : ''}`} role="search" onSubmit={submit} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+      <Icon name="search" size={18} />
+      <label className="sr-only" htmlFor={listId + '-input'}>Пошук у каталозі</label>
+      <input id={listId + '-input'} type="search" placeholder="Пошук у каталозі" value={q} autoComplete="off"
+        onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
+        role="combobox" aria-autocomplete="list" aria-expanded={open && (hits.length > 0 || showHistory)} aria-controls={listId} />
+      {open && (hits.length > 0 || showHistory) && (
+        <div className="suggest" id={listId} role="group" aria-label="Підказки пошуку">
+          {showHistory && <p className="suggest-title">Нещодавно шукали</p>}
+          {showHistory && history.map((term) => <Link key={term} to={`/search?q=${encodeURIComponent(term)}`} onClick={() => setOpen(false)}>{term}</Link>)}
+          {hits.map((p) => (
+            <Link key={p.id} to={productPath(p)} onClick={() => setOpen(false)}><span>{p.name}</span><span className="muted">{uah(p.price)}</span></Link>
+          ))}
+        </div>
+      )}
+    </form>
+  )
+}
+
+export function Header() {
+  const config = useConfig()
+  const siteName = config.data?.shop_name || 'Vapora'
+  const cart = useStore(cartStore)
+  const favorites = useStore(favoritesStore)
+  const count = cart.reduce((sum, l) => sum + l.qty, 0)
+  return (
+    <header className="site-header">
+      <a className="skip" href="#main">Перейти до вмісту</a>
+      <div className="wrap header-row">
+        <Link to="/" className="logo" aria-label={`${siteName} — на головну`}>{siteName}<sup>18+</sup></Link>
+        <div className="header-search"><SearchBox /></div>
+        <nav className="header-links" aria-label="Особисте">
+          <Link to="/favorites">Обране{favorites.length > 0 && <span className="count" aria-label={`${favorites.length} в обраному`}>{favorites.length}</span>}</Link>
+          <Link to="/profile">Профіль</Link>
+          <button type="button" className="link-btn" onClick={() => drawerStore.set(true)} aria-haspopup="dialog">
+            Кошик{count > 0 && <span className="count">{count}<span className="sr-only"> {count === 1 ? 'товар' : 'товарів'}</span></span>}
+          </button>
+        </nav>
+      </div>
+      <div className="wrap mobile-search"><SearchBox compact /></div>
+      <nav className="wrap main-nav" aria-label="Розділи">
+        <Link to="/catalog">Каталог</Link>
+        {config.data?.blog_enabled !== false && <Link to="/blog">Блог</Link>}
+        <Link to="/delivery">Доставка</Link>
+        <Link to="/payment">Оплата</Link>
+        <Link to="/contacts">Контакти</Link>
+        <Link to="/about">Про магазин</Link>
+      </nav>
+    </header>
+  )
+}
+
+export function Footer() {
+  const config = useConfig()
+  const name = config.data?.shop_name || 'Vapora'
+  return (
+    <footer className="site-footer">
+      <div className="wrap footer-row">
+        <strong>{name}</strong>
+        <nav aria-label="Довідка">
+          <Link to="/contacts">Контакти</Link>
+          <Link to="/delivery">Доставка</Link>
+          <Link to="/returns">Повернення</Link>
+          <Link to="/offer">Оферта</Link>
+          <Link to="/terms">Умови</Link>
+          <Link to="/privacy">Конфіденційність</Link>
+        </nav>
+        <span className="muted">{config.data?.min_age || 18}+ · продаж лише повнолітнім</span>
+      </div>
+    </footer>
+  )
+}
+
+export function BottomNav() {
+  const cart = useStore(cartStore)
+  const count = cart.reduce((sum, l) => sum + l.qty, 0)
+  return (
+    <nav className="bottom-nav" aria-label="Швидка навігація">
+      <Link to="/"><Icon name="home" /><span>Головна</span></Link>
+      <Link to="/catalog"><Icon name="grid" /><span>Каталог</span></Link>
+      <Link to="/search"><Icon name="search" /><span>Пошук</span></Link>
+      <Link to="/cart"><Icon name="bag" /><span>Кошик</span>{count > 0 && <b className="dot" aria-label={`${count} у кошику`}>{count}</b>}</Link>
+      <Link to="/profile"><Icon name="user" /><span>Профіль</span></Link>
+    </nav>
+  )
+}
+
+// ------------------------------------------------------------------ діалоги
+
+function useDialog(open, onClose) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement
+    const node = ref.current
+    node?.querySelector('[data-autofocus], button, a, input')?.focus()
+    const key = (event) => {
+      if (event.key === 'Escape' && onClose) onClose()
+      if (event.key !== 'Tab' || !node) return
+      const items = [...node.querySelectorAll('a[href], button:not([disabled]), input, select, textarea')]
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', key)
+    document.body.classList.add('locked')
+    return () => { document.removeEventListener('keydown', key); document.body.classList.remove('locked'); previous?.focus?.() }
+  }, [open])
+  return ref
+}
+
+export function MiniCart() {
+  const open = useStore(drawerStore)
+  const cart = useStore(cartStore)
+  const catalog = useCatalog()
+  const config = useConfig()
+  const { go } = useRoute()
+  const close = () => drawerStore.set(false)
+  const ref = useDialog(open, close)
+  if (!open) return null
+  const byId = new Map((catalog.data?.products || []).map((p) => [p.id, p]))
+  const subtotal = cart.reduce((sum, l) => sum + Number(byId.get(l.product_id)?.price ?? l.price ?? 0) * l.qty, 0)
+  const count = cart.reduce((sum, l) => sum + l.qty, 0)
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" ref={ref}>
+        <div className="drawer-head">
+          <h2 id="drawer-title">Кошик · {count}</h2>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Закрити кошик" data-autofocus><Icon name="close" /></button>
+        </div>
+        {cart.length === 0 ? (
+          <div className="drawer-empty"><p className="muted">У кошику ще немає позицій.</p><button className="btn" onClick={() => { close(); go('/catalog') }}>До каталогу</button></div>
+        ) : (
+          <>
+            <ul className="lines">
+              {cart.map((line) => {
+                const p = byId.get(line.product_id)
+                return (
+                  <li key={line.product_id} className="line">
+                    <Photo src={p?.photo} alt="" className="thumb" label="" />
+                    <div className="line-main">
+                      <strong>{p?.name || line.name || 'Товар'}</strong>
+                      <span className="meta">{[p?.subcategory_name || p?.category_name, p?.sku].filter(Boolean).join(' · ')}</span>
+                      <Qty value={line.qty} max={p?.stock || MAX_QTY} label={p?.name || ''} onChange={(qty) => setQty(line.product_id, qty)} />
+                    </div>
+                    <div className="line-side">
+                      <strong>{uah(Number(p?.price ?? line.price) * line.qty)}</strong>
+                      <button type="button" className="link-btn muted" onClick={() => removeLine(line.product_id)}>Видалити<span className="sr-only"> {p?.name}</span></button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="summary card">
+              <h3>Підсумок</h3>
+              <dl>
+                <div><dt>Товари</dt><dd>{uah(subtotal)}</dd></div>
+                <div><dt>Доставка</dt><dd>{config.data ? `від ${config.data.delivery.cost_from} грн, за тарифами` : 'уточнюється'}</dd></div>
+                <div><dt>Комісія</dt><dd>за умовами оплати</dd></div>
+              </dl>
+              <button className="btn primary block" onClick={() => { close(); go('/checkout') }}>Оформити замовлення</button>
+              <button className="btn block" onClick={() => { close(); go('/cart') }}>Перейти до кошика</button>
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
+  )
+}
+
+export function AgeGate() {
+  const confirmed = useStore(ageStore)
+  const config = useConfig()
+  const required = config.data ? config.data.age_gate : false
+  const open = required && !confirmed
+  const ref = useDialog(open, null)
+  if (!open) return null
+  const age = config.data.min_age || 18
+  return (
+    <div className="overlay center">
+      <section className="age card" role="dialog" aria-modal="true" aria-labelledby="age-title" aria-describedby="age-text" ref={ref}>
+        <div className="empty-icon code" aria-hidden="true">{age}+</div>
+        <h2 id="age-title">Вікове обмеження</h2>
+        <p id="age-text" className="muted">Сайт містить інформацію про продукцію для повнолітніх. Підтвердьте, що вам виповнилося {age} років.</p>
+        <button className="btn primary block" data-autofocus onClick={() => ageStore.set(true)}>Мені є {age} років</button>
+        <a className="btn block" href="https://www.google.com/">Покинути сайт</a>
+        <p className="fine">Самодекларація не замінює перевірки віку під час отримання замовлення.</p>
+      </section>
+    </div>
+  )
+}
