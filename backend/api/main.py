@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.auth import authenticate, create_token, Principal, require_sysadmin, require_staff
+from api.routers import site as site_router, blog as blog_router, website_shop
 from api.routers import (
     backups as backups_router, bots as bots_router, broadcasts, catalog, customers,
     logs as logs_router, media as media_router,
@@ -335,6 +336,13 @@ app.include_router(integrations.router, prefix="/api/integrations", tags=["integ
 app.include_router(shop_router.router, prefix="/api/shop", tags=["shop"])
 app.include_router(shop_support.router, prefix="/api/shop/support", tags=["shop-support"])
 app.include_router(telegram.router, prefix="/api", tags=["telegram"])
+# Публічний сайт ELFAR: каталог і документи без авторизації, кабінет і
+# оформлення — за cookie-сесією сайту; блог і документи — з панелі.
+app.include_router(site_router.public, prefix="/api/public", tags=["site"])
+app.include_router(site_router.admin, prefix="/api/documents", tags=["site-admin"])
+app.include_router(blog_router.public, prefix="/api/public/blog", tags=["blog"])
+app.include_router(blog_router.admin, prefix="/api/blog", tags=["blog-admin"])
+app.include_router(website_shop.router, prefix="/api/web", tags=["website-shop"])
 
 
 from fastapi.exceptions import RequestValidationError

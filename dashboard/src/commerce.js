@@ -1,10 +1,10 @@
 import {canAccessPage} from './roles.js'
 
 export const LOW_STOCK=3
-export const CHANNELS=[['miniapp','Mini App'],['bot','Telegram-бот'],['unknown','Не визначено']]
+export const CHANNELS=[['miniapp','Mini App'],['bot','Telegram-бот'],['website','Сайт'],['unknown','Не визначено']]
 export function orderChannel(order) {
   const {source='',channel='',session_id=''}=order.attribution || {}
-  const explicit={telegram_bot:'bot',telegram_miniapp:'miniapp'}[channel]
+  const explicit={telegram_bot:'bot',telegram_miniapp:'miniapp',elfar_website:'website'}[channel]
   if(explicit)return explicit
   if(source==='telegram_bot')return 'bot'
   if(['telegram','miniapp','telegram_miniapp'].includes(source) || session_id)return 'miniapp'
@@ -25,7 +25,8 @@ export function customerName(user={}) {
 }
 /** Second line: @username or Telegram id, phone. */
 export function customerSubtitle(user={}) {
-  const contact=user?.username ? '@'+user.username : user?.tg_id ? `Telegram ${user.tg_id}` : ''
+  // Покупці сайту мають від'ємний технічний tg_id: це не Telegram-профіль.
+  const contact=user?.username ? '@'+user.username : user?.tg_id>0 ? `Telegram ${user.tg_id}` : user?.tg_id<0 ? 'Покупець сайту' : ''
   return [contact, user?.phone].filter(Boolean).join(' · ')
 }
 export function customerContact(user={}) {

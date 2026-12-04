@@ -1,0 +1,52 @@
+import { useEffect } from 'react'
+import { RouterProvider, useRoute } from './router.jsx'
+import { idFrom, session } from './core.js'
+import { AgeGate, BottomNav, Footer, Header, MiniCart } from './ui.jsx'
+import { Catalog, Category, Favorites, Home, Product, Search } from './pages/shop.jsx'
+import { Cart, Checkout, OrderStatus } from './pages/cart.jsx'
+import { Login, Profile } from './pages/account.jsx'
+import { Article, Blog, Contacts, DocPage, Maintenance, NotFound } from './pages/content.jsx'
+
+const DOCS = ['about', 'delivery', 'payment', 'returns', 'privacy', 'terms', 'offer']
+
+/** Таблиця маршрутів сайту. Повертає сторінку для поточного шляху. */
+export function page(path) {
+  const parts = path.replace(/\/+$/, '').split('/').filter(Boolean)
+  const [head, second, third] = parts
+  if (!head) return <Home />
+  if (parts.length > 3) return <NotFound />
+  switch (head) {
+    case 'catalog': return second ? (third ? <NotFound /> : <Category key={second} part={second} />) : <Catalog />
+    case 'product': return second && idFrom(second) && !third ? <Product key={second} part={second} /> : <NotFound />
+    case 'search': return <Search />
+    case 'favorites': return <Favorites />
+    case 'cart': return <Cart />
+    case 'checkout': return <Checkout />
+    case 'order': return second && /^\d+$/.test(second) ? <OrderStatus key={second} id={Number(second)} /> : <NotFound />
+    case 'login': return <Login />
+    case 'profile': return !second ? <Profile /> : ['orders', 'settings'].includes(second) && !third ? <Profile tab={second} /> : <NotFound />
+    case 'blog': return second ? (third ? <NotFound /> : <Article key={second} slug={second} />) : <Blog />
+    case 'contacts': return <Contacts />
+    case 'maintenance': return <Maintenance />
+    default: return DOCS.includes(head) && !second ? <DocPage key={head} docKey={head} /> : <NotFound />
+  }
+}
+
+function Layout() {
+  const { path } = useRoute()
+  useEffect(() => { session().catch(() => {}) }, [])
+  return (
+    <>
+      <Header />
+      <main id="main" className="wrap" tabIndex={-1}>{page(path)}</main>
+      <Footer />
+      <BottomNav />
+      <MiniCart />
+      <AgeGate />
+    </>
+  )
+}
+
+export default function App() {
+  return <RouterProvider><Layout /></RouterProvider>
+}

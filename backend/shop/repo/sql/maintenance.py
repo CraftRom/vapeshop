@@ -291,7 +291,9 @@ class MaintenanceMixin:
 
     async def prune_expired_tokens(self, now, *, batch=1000, max_batches=20):
         removed = {}
-        for name, model in (("dashboard_sessions", m.DashboardSession),):
+        for name, model in (("website_sessions", m.WebsiteSession),
+                            ("website_telegram_links", m.WebsiteTelegramLink),
+                            ("dashboard_sessions", m.DashboardSession)):
             total = 0
             for _ in range(max_batches):
                 ids = select(model.id).where(model.expires_at <= now).limit(batch).scalar_subquery()

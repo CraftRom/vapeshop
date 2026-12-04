@@ -211,6 +211,10 @@ class Repository(ABC):
     @abstractmethod
     async def clear_cart(self, user_id: int) -> None: ...
 
+    async def replace_cart(self, user_id: int, items: list[tuple[int, int]]) -> None:
+        """Весь кошик сайту однією транзакцією (product_id, qty)."""
+        raise NotImplementedError
+
     # ----------------------------------------------------------- orders
 
     @abstractmethod

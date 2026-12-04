@@ -817,6 +817,16 @@ class ShopSettingsIn(BaseModel):
     backup_hour: int | None = Field(None, ge=0, le=23)
     backup_retention_days: int | None = Field(None, ge=1, le=365)
 
+    # --- публічний сайт ---
+    site_url: str | None = Field(None, max_length=255, pattern=r"^$|^https?://[A-Za-z0-9.-]+(:[0-9]{2,5})?/?$")
+    google_client_id: str | None = Field(None, max_length=255, pattern=r"^$|^[A-Za-z0-9._-]+$")
+    site_age_gate: bool | None = None
+    site_hero_title: str | None = Field(None, max_length=120)
+    site_hero_text: str | None = Field(None, max_length=400)
+    support_hours: str | None = Field(None, max_length=200)
+    instagram_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
+    telegram_channel_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
+
     @field_validator("timezone", mode="after")
     @classmethod
     def _check_timezone(cls, value):
@@ -936,6 +946,15 @@ class ShopSettingsOut(BaseModel):
     # прочитати, ніхто не перевірить: форма покаже дефолт замість
     # збереженого, і людина дізнається про це найпізніше.
     jwt_ttl_hours: int
+    # Публічний сайт
+    site_url: str = ""
+    google_client_id: str = ""
+    site_age_gate: bool = True
+    site_hero_title: str = ""
+    site_hero_text: str = ""
+    support_hours: str = ""
+    instagram_url: str = ""
+    telegram_channel_url: str = ""
 
 
 # ------------------------------------------------------------- менеджери

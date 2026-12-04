@@ -1,0 +1,408 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useRoute, usePageMeta } from '../router.jsx'
+import {
+  ApiError, api, cartStore, clearCart, productPath, removeLine, session, setQty, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
+} from '../core.js'
+import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
+
+// ------------------------------------------------------------------ кошик
+
+/** Перевірка цін і залишків на сервері: зміни показуються до оформлення. */
+function useCartCheck(cart) {
+  const key = cart.map((l) => `${l.product_id}:${l.qty}`).join(',')
+  return useLoad(() => cart.length ? api('/api/web/cart/check', { method: 'POST', body: { items: cart.map(({ product_id, qty }) => ({ product_id, qty })) } }) : { items: [] }, [key])
+}
+
+export function Cart() {
+  const cart = useStore(cartStore)
+  const catalog = useCatalog()
+  const check = useCartCheck(cart)
+  const config = useConfig()
+  usePageMeta('Кошик')
+  const byId = new Map((catalog.data?.products || []).map((p) => [p.id, p]))
+  const status = new Map((check.data?.items || []).map((l) => [l.product_id, l]))
+  const problems = []
+  cart.forEach((line) => {
+    const s = status.get(line.product_id)
+    if (!s) return
+    const name = s.name || line.name || 'Позиція'
+    if (!s.available) problems.push(`«${name}» зараз недоступна — приберіть її з кошика.`)
+    else if (s.stock < line.qty) problems.push(`«${name}»: залишилось ${s.stock} шт.`)
+    else if (line.price && s.price && Number(s.price) !== Number(line.price)) problems.push(`«${name}»: ціна змінилася з ${uah(line.price)} на ${uah(s.price)}.`)
+  })
+  const subtotal = cart.reduce((sum, l) => sum + Number(status.get(l.product_id)?.price ?? byId.get(l.product_id)?.price ?? l.price ?? 0) * l.qty, 0)
+  const blocked = cart.some((l) => { const s = status.get(l.product_id); return s && (!s.available || s.stock < l.qty) })
+  // Покупець побачив нову ціну — запамʼятовуємо її, щоб попередження не висіло вічно.
+  useEffect(() => {
+    if (!check.data) return
+    const prices = new Map(check.data.items.map((l) => [l.product_id, l.price]))
+    if (cart.some((l) => prices.get(l.product_id) && l.price !== prices.get(l.product_id))) {
+      const timer = setTimeout(() => cartStore.set((lines) => lines.map((l) => prices.get(l.product_id) ? { ...l, price: prices.get(l.product_id) } : l)), 15000)
+      return () => clearTimeout(timer)
+    }
+  }, [check.data])
+  if (!cart.length) return (
+    <>
+      <Breadcrumbs items={[{ label: 'Кошик' }]} />
+      <Empty icon="bag" title="Кошик порожній" text="У кошику ще немає позицій." action={<Link className="btn" to="/catalog">До каталогу</Link>} />
+    </>
+  )
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Кошик' }]} />
+      <h1>Кошик</h1>
+      {problems.length > 0 && <div className="notice warn" role="alert"><strong>Кошик змінився</strong><ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+      {check.error && <div className="notice warn" role="alert">Не вдалося перевірити наявність: {check.error.message} <button className="link-btn" onClick={check.reload}>Повторити</button></div>}
+      <div className="two-col">
+        <section className="card" aria-label="Позиції кошика">
+          <ul className="lines">
+            {cart.map((line) => {
+              const p = byId.get(line.product_id), s = status.get(line.product_id)
+              const unit = s?.price ?? p?.price ?? line.price
+              return (
+                <li className="line" key={line.product_id}>
+                  <Photo src={p?.photo} alt="" className="thumb" label="" />
+                  <div className="line-main">
+                    {p ? <Link to={productPath(p)}><strong>{p.name}</strong></Link> : <strong>{line.name || 'Товар'}</strong>}
+                    <span className="meta">{[p?.sku, uah(unit) + ' / шт.'].filter(Boolean).join(' · ')}</span>
+                    {s && !s.available && <span className="stock out">Недоступно</span>}
+                    {s && s.available && s.stock < line.qty && <span className="stock low">Залишилось {s.stock} шт.</span>}
+                    <Qty value={line.qty} max={s?.stock || p?.stock || MAX_QTY} label={p?.name || ''} onChange={(q) => setQty(line.product_id, q)} />
+                  </div>
+                  <div className="line-side">
+                    <strong>{uah(Number(unit) * line.qty)}</strong>
+                    <button type="button" className="link-btn muted" onClick={() => removeLine(line.product_id)}>Видалити<span className="sr-only"> {p?.name}</span></button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <Link to="/catalog" className="row-link">Продовжити перегляд каталогу <Icon name="chevron" size={16} /></Link>
+        </section>
+        <aside className="card summary" aria-label="Підсумок">
+          <h2>Підсумок</h2>
+          <dl>
+            <div><dt>Товари</dt><dd>{uah(subtotal)}</dd></div>
+            <div><dt>Доставка</dt><dd>{config.data ? `від ${config.data.delivery.cost_from} грн за тарифами НП` : 'уточнюється'}</dd></div>
+            <div><dt>Комісія накладеного платежу</dt><dd>{config.data ? `${Number(config.data.delivery.cod_percent)}% + ${Number(config.data.delivery.cod_fixed)} грн` : 'за умовами'}</dd></div>
+          </dl>
+          <p className="total">Разом <strong>{uah(subtotal)}</strong></p>
+          <p className="fine">Знижки й бонуси сервер розрахує на кроці оформлення.</p>
+          <Link className={`btn primary block ${blocked ? 'disabled' : ''}`} to="/checkout" aria-disabled={blocked || undefined} onClick={(e) => blocked && e.preventDefault()}>Оформити замовлення</Link>
+          {blocked && <p className="fine error">Спершу виправте позиції з попередженням.</p>}
+        </aside>
+      </div>
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ оформлення
+
+const STEPS = [['contacts', '1. Контактні дані'], ['delivery', '2. Отримання'], ['payment', '3. Оплата'], ['review', '4. Перевірка']]
+
+function newKey() {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return 'web-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Підказки довідника Нової пошти; збій або відсутній ключ — ручне введення. */
+function useDirectory(path, params, enabled) {
+  const [state, setState] = useState({ items: [], manual: false, loading: false })
+  const key = JSON.stringify(params)
+  useEffect(() => {
+    if (!enabled) { setState({ items: [], manual: false, loading: false }); return }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setState((s) => ({ ...s, loading: true }))
+      api(`${path}?${new URLSearchParams(params)}`, { signal: controller.signal })
+        .then((data) => setState({ items: data.items || [], manual: Boolean(data.manual), loading: false }))
+        .catch((error) => error.name !== 'AbortError' && setState({ items: [], manual: true, loading: false }))
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [key, enabled])
+  return state
+}
+
+const PHONE = /^(\+?38)?0\d{9}$/
+function validate(form, delivery) {
+  const errors = {}
+  if (!form.contact_surname.trim()) errors.contact_surname = 'Вкажіть прізвище'
+  if (!form.contact_name.trim()) errors.contact_name = 'Вкажіть імʼя'
+  if (!PHONE.test(form.contact_phone.replace(/[\s()-]/g, ''))) errors.contact_phone = 'Номер у форматі 0XX XXX XX XX'
+  if (!form.city.trim()) errors.city = 'Вкажіть населений пункт'
+  if (!form.address.trim()) errors.address = form.delivery_method === 'courier' ? 'Вкажіть адресу доставки' : 'Оберіть відділення або поштомат'
+  if (!form.terms_accepted) errors.terms_accepted = 'Потрібна згода з умовами'
+  if (!form.age_confirmed) errors.age_confirmed = 'Підтвердьте вік'
+  if (form.delivery_method === 'courier' && !delivery?.courier_enabled) errors.address = 'Курʼєрська доставка недоступна'
+  return errors
+}
+
+function Field({ id, label, error, hint, children }) {
+  return (
+    <div className={`field ${error ? 'invalid' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      {children}
+      {hint && !error && <span className="hint" id={id + '-hint'}>{hint}</span>}
+      {error && <span className="error" id={id + '-error'} role="alert">{error}</span>}
+    </div>
+  )
+}
+
+const EMPTY = { contact_surname: '', contact_name: '', contact_patronymic: '', contact_phone: '', city: '', address: '',
+  delivery_method: 'warehouse', delivery_city_ref: '', delivery_warehouse_ref: '', payment_method: 'cod', comment: '',
+  promo_code: '', terms_accepted: false, age_confirmed: false }
+
+export function Checkout() {
+  const cart = useStore(cartStore)
+  const config = useConfig()
+  const { go } = useRoute()
+  const [form, setForm] = useState(EMPTY)
+  const [errors, setErrors] = useState({})
+  const [quote, setQuote] = useState(null)
+  const [quoteError, setQuoteError] = useState(null)
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [promo, setPromo] = useState('')
+  const [citySettlement, setCitySettlement] = useState('')
+  const [cityOpen, setCityOpen] = useState(false)
+  const [whOpen, setWhOpen] = useState(false)
+  const keyRef = useRef(sessionStorage.getItem('elfar.checkout-key') || newKey())
+  const delivery = config.data?.delivery
+  usePageMeta('Оформлення замовлення')
+  const items = useMemo(() => cart.map(({ product_id, qty }) => ({ product_id, qty })), [cart])
+  const set = (name, value) => { setForm((f) => ({ ...f, [name]: value })); setErrors((e) => ({ ...e, [name]: undefined })) }
+
+  async function requote(code = promo) {
+    setQuoteError(null)
+    try {
+      await session()
+      setQuote(await api('/api/web/checkout/quote', { method: 'POST', body: { items, promo_code: code || null } }))
+    } catch (error) { setQuote(null); setQuoteError(error) }
+  }
+  useEffect(() => { if (items.length) requote() }, [JSON.stringify(items)])
+  useEffect(() => { sessionStorage.setItem('elfar.checkout-key', keyRef.current) }, [])
+  // Повторний покупець: дані з останнього замовлення (лише його власні).
+  useEffect(() => {
+    session().then(() => api('/api/web/checkout/defaults')).then((d) => setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => v && k in EMPTY && !f[k])) }))).catch(() => {})
+  }, [])
+
+  const cities = useDirectory('/api/web/delivery/cities', { q: form.city }, cityOpen && form.city.trim().length >= 2 && delivery?.novaposhta_enabled)
+  const warehouses = useDirectory('/api/web/delivery/warehouses', { city_ref: form.delivery_city_ref, settlement_ref: citySettlement, q: form.address },
+    whOpen && form.delivery_method === 'warehouse' && Boolean(form.delivery_city_ref || citySettlement) && delivery?.novaposhta_enabled)
+
+  async function submit(event) {
+    event.preventDefault()
+    const found = validate(form, delivery)
+    setErrors(found)
+    if (Object.keys(found).length) {
+      document.getElementById(Object.keys(found)[0])?.focus()
+      return
+    }
+    if (!quote) { await requote(); return }
+    setSending(true); setFailure('')
+    const body = { ...form, contact_patronymic: form.contact_patronymic || null, comment: form.comment || null,
+      promo_code: promo || null, delivery_city_ref: form.delivery_city_ref || null,
+      delivery_warehouse_ref: form.delivery_method === 'warehouse' ? form.delivery_warehouse_ref || null : null,
+      checkout_key: keyRef.current, quote_token: quote.quote_token,
+      attribution: { source: 'elfar_website', medium: 'website' } }
+    try {
+      const order = await api('/api/web/checkout', { method: 'POST', body })
+      clearCart()
+      sessionStorage.removeItem('elfar.checkout-key')
+      sessionStorage.setItem(`elfar.order-${order.order_id}`, JSON.stringify(order))
+      go(`/order/${order.order_id}?new=1`)
+    } catch (error) {
+      if (error.status === 409) {
+        // Ціна, наявність чи знижка змінилися: показуємо новий розрахунок.
+        setFailure(`${error.message}. Перевірте оновлений підсумок і підтвердіть ще раз.`)
+        await requote()
+      } else if (error.status === 0) {
+        // Звʼязок обірвався: замовлення могло створитися. Ключ той самий — повтор не задублює.
+        try {
+          const status = await api(`/api/web/checkout/status?checkout_key=${keyRef.current}`)
+          if (status.found) { clearCart(); go(`/order/${status.order_id}?new=1`); return }
+        } catch { /* лишаємо повідомлення нижче */ }
+        setFailure(error.message)
+      } else setFailure(error.message)
+    } finally { setSending(false) }
+  }
+
+  if (!cart.length) return (
+    <>
+      <Breadcrumbs items={[{ label: 'Кошик', to: '/cart' }, { label: 'Оформлення' }]} />
+      <Empty icon="bag" title="Кошик порожній" text="Додайте товари, щоб оформити замовлення." action={<Link className="btn" to="/catalog">До каталогу</Link>} />
+    </>
+  )
+  const err = (name) => errors[name] ? { 'aria-invalid': true, 'aria-describedby': name + '-error' } : {}
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Кошик', to: '/cart' }, { label: 'Оформлення' }]} />
+      <h1>Оформлення замовлення</h1>
+      <nav className="chips steps" aria-label="Кроки оформлення">{STEPS.map(([id, label]) => <a key={id} className="chip" href={`#${id}`}>{label}</a>)}</nav>
+      <div className="two-col">
+        <form className="card form" onSubmit={submit} noValidate aria-describedby={failure ? 'checkout-failure' : undefined}>
+          <fieldset id="contacts">
+            <legend>Контактні дані</legend>
+            <div className="field-row">
+              <Field id="contact_surname" label="Прізвище" error={errors.contact_surname}><input id="contact_surname" autoComplete="family-name" value={form.contact_surname} onChange={(e) => set('contact_surname', e.target.value)} {...err('contact_surname')} /></Field>
+              <Field id="contact_name" label="Імʼя" error={errors.contact_name}><input id="contact_name" autoComplete="given-name" value={form.contact_name} onChange={(e) => set('contact_name', e.target.value)} {...err('contact_name')} /></Field>
+            </div>
+            <div className="field-row">
+              <Field id="contact_patronymic" label="По батькові (необовʼязково)"><input id="contact_patronymic" autoComplete="additional-name" value={form.contact_patronymic} onChange={(e) => set('contact_patronymic', e.target.value)} /></Field>
+              <Field id="contact_phone" label="Телефон" error={errors.contact_phone} hint="Для SMS про відправлення й дзвінка менеджера"><input id="contact_phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="067 123 45 67" value={form.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} {...err('contact_phone')} /></Field>
+            </div>
+          </fieldset>
+          <fieldset id="delivery">
+            <legend>Отримання</legend>
+            {delivery?.courier_enabled && (
+              <div className="segmented" role="radiogroup" aria-label="Спосіб отримання">
+                {[['warehouse', 'Відділення або поштомат'], ['courier', 'Курʼєр Нової пошти']].map(([v, l]) => (
+                  <label key={v} className={form.delivery_method === v ? 'on' : ''}><input type="radio" name="delivery_method" value={v} checked={form.delivery_method === v} onChange={() => { set('delivery_method', v); set('address', ''); set('delivery_warehouse_ref', '') }} /> {l}</label>
+                ))}
+              </div>
+            )}
+            <Field id="city" label="Населений пункт" error={errors.city} hint={cities.manual ? 'Довідник недоступний — введіть вручну' : undefined}>
+              <div className="combo">
+                <input id="city" autoComplete="off" value={form.city} role="combobox" aria-expanded={cityOpen && cities.items.length > 0} aria-controls="city-list" aria-autocomplete="list"
+                  onChange={(e) => { set('city', e.target.value); set('delivery_city_ref', ''); setCitySettlement(''); setCityOpen(true) }}
+                  onFocus={() => setCityOpen(true)} onBlur={() => setTimeout(() => setCityOpen(false), 150)} {...err('city')} />
+                {cityOpen && cities.items.length > 0 && (
+                  <ul id="city-list" role="listbox" className="options">
+                    {cities.items.map((c) => <li key={(c.ref || '') + (c.settlement_ref || '')} role="option" aria-selected={form.delivery_city_ref === c.ref} onMouseDown={(e) => { e.preventDefault(); set('city', c.label || c.name); set('delivery_city_ref', c.ref || ''); setCitySettlement(c.settlement_ref || ''); set('address', ''); set('delivery_warehouse_ref', ''); setCityOpen(false) }}>{c.label || c.name}</li>)}
+                  </ul>
+                )}
+              </div>
+            </Field>
+            {form.delivery_method === 'warehouse' ? (
+              <Field id="address" label="Відділення або поштомат" error={errors.address} hint={!form.delivery_city_ref && delivery?.novaposhta_enabled ? 'Спершу оберіть населений пункт зі списку' : warehouses.manual ? 'Довідник недоступний — введіть номер і адресу' : undefined}>
+                <div className="combo">
+                  <input id="address" autoComplete="off" value={form.address} role="combobox" aria-expanded={whOpen && warehouses.items.length > 0} aria-controls="wh-list" aria-autocomplete="list" placeholder="Номер або адреса"
+                    onChange={(e) => { set('address', e.target.value); set('delivery_warehouse_ref', ''); setWhOpen(true) }}
+                    onFocus={() => setWhOpen(true)} onBlur={() => setTimeout(() => setWhOpen(false), 150)} {...err('address')} />
+                  {whOpen && warehouses.items.length > 0 && (
+                    <ul id="wh-list" role="listbox" className="options">
+                      {warehouses.items.map((w) => <li key={w.ref} role="option" aria-selected={form.delivery_warehouse_ref === w.ref} onMouseDown={(e) => { e.preventDefault(); set('address', w.label); set('delivery_warehouse_ref', w.ref); if (w.city_ref && !form.delivery_city_ref) set('delivery_city_ref', w.city_ref); setWhOpen(false) }}>{w.label}</li>)}
+                    </ul>
+                  )}
+                </div>
+              </Field>
+            ) : (
+              <Field id="address" label="Адреса доставки" error={errors.address}><input id="address" autoComplete="street-address" value={form.address} onChange={(e) => set('address', e.target.value)} placeholder="Вулиця, будинок, квартира" {...err('address')} /></Field>
+            )}
+          </fieldset>
+          <fieldset id="payment">
+            <legend>Оплата</legend>
+            <div className="segmented" role="radiogroup" aria-label="Спосіб оплати">
+              {[['cod', 'Накладений платіж'], ['card', 'Переказ на картку']].map(([v, l]) => (
+                <label key={v} className={form.payment_method === v ? 'on' : ''}><input type="radio" name="payment_method" value={v} checked={form.payment_method === v} onChange={() => set('payment_method', v)} /> {l}</label>
+              ))}
+            </div>
+            <p className="fine">{form.payment_method === 'cod' ? `Оплата під час отримання. Комісія перевізника: ${delivery ? `${Number(delivery.cod_percent)}% + ${Number(delivery.cod_fixed)} грн` : 'за тарифами'}.` : 'Реквізити для переказу зʼявляться після оформлення; відправляємо після зарахування.'}</p>
+            <Field id="comment" label="Коментар до замовлення (необовʼязково)"><textarea id="comment" rows="2" maxLength={500} value={form.comment} onChange={(e) => set('comment', e.target.value)} /></Field>
+          </fieldset>
+          <fieldset id="review">
+            <legend>Перевірка</legend>
+            <label className={`check ${errors.age_confirmed ? 'invalid' : ''}`}><input id="age_confirmed" type="checkbox" checked={form.age_confirmed} onChange={(e) => set('age_confirmed', e.target.checked)} {...err('age_confirmed')} /> Мені виповнилося {config.data?.min_age || 18} років</label>
+            {errors.age_confirmed && <span className="error" id="age_confirmed-error" role="alert">{errors.age_confirmed}</span>}
+            <label className={`check ${errors.terms_accepted ? 'invalid' : ''}`}><input id="terms_accepted" type="checkbox" checked={form.terms_accepted} onChange={(e) => set('terms_accepted', e.target.checked)} {...err('terms_accepted')} /> <span>Погоджуюсь з <Link to="/offer">публічною офертою</Link> і <Link to="/privacy">політикою конфіденційності</Link></span></label>
+            {errors.terms_accepted && <span className="error" id="terms_accepted-error" role="alert">{errors.terms_accepted}</span>}
+          </fieldset>
+          {failure && <div className="notice warn" role="alert" id="checkout-failure">{failure}</div>}
+          <button className="btn primary block" type="submit" disabled={sending || !quote}>{sending ? 'Оформлюємо…' : quote ? `Підтвердити замовлення на ${uah(quote.total)}` : 'Розраховуємо…'}</button>
+        </form>
+        <aside className="card summary" aria-label="Підсумок замовлення" aria-live="polite">
+          <h2>Підсумок</h2>
+          {quoteError ? <div className="notice warn" role="alert">{quoteError.message} <Link to="/cart">Перевірити кошик</Link></div> : !quote ? <div aria-busy="true"><div className="sk line" /><div className="sk line short" /></div> : (
+            <>
+              <ul className="mini-lines">{quote.items.map((l) => <li key={l.product_id}><span>{l.name} × {l.qty}</span><span>{uah(l.line_total)}</span></li>)}</ul>
+              <dl>
+                <div><dt>Товари</dt><dd>{uah(quote.subtotal)}</dd></div>
+                {Number(quote.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(quote.discount)}</dd></div>}
+                <div><dt>Доставка</dt><dd>за тарифами НП</dd></div>
+              </dl>
+              <form className="promo" onSubmit={(e) => { e.preventDefault(); requote(promo) }}>
+                <label htmlFor="promo">Промокод</label>
+                <div className="range"><input id="promo" value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} maxLength={64} /><button className="btn small" type="submit">Застосувати</button></div>
+              </form>
+              <p className="total">Разом <strong>{uah(quote.total)}</strong></p>
+            </>
+          )}
+        </aside>
+      </div>
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ статус
+
+const STAGES = [['new', 'Отримано'], ['accepted', 'Підтверджено'], ['shipped', 'Відправлено'], ['done', 'Виконано']]
+
+export function OrderStatus({ id }) {
+  const { params } = useRoute()
+  const config = useConfig()
+  const order = useLoad(() => session().then(() => api(`/api/web/orders/${Number(id) || 0}`)), [id])
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState('')
+  usePageMeta(`Замовлення №${id}`)
+  const fresh = params.get('new') === '1'
+  const created = (() => { try { return JSON.parse(sessionStorage.getItem(`elfar.order-${id}`) || 'null') } catch { return null } })()
+  if (order.error?.status === 401 || order.error?.status === 404) return (
+    <>
+      <Breadcrumbs items={[{ label: 'Статус замовлення' }]} />
+      <Empty icon="bag" title="Замовлення не знайдено" text="Статус видно в браузері, з якого оформлено замовлення, або після входу в кабінет." action={<Link className="btn" to="/login">Увійти</Link>} />
+    </>
+  )
+  if (order.error) return <ErrorState error={order.error} onRetry={order.reload} />
+  const o = order.data
+  async function cancel() {
+    if (!window.confirm('Скасувати замовлення?')) return
+    setCancelling(true); setCancelError('')
+    try { await api(`/api/web/orders/${id}/cancel`, { method: 'POST' }); order.reload() } catch (error) { setCancelError(error.message) } finally { setCancelling(false) }
+  }
+  const stage = o ? (o.status === 'paid' ? 'accepted' : o.status) : 'new'
+  const reached = STAGES.findIndex(([key]) => key === stage)
+  const card = o?.card_number || created?.card_number
+  return (
+    <>
+      <Breadcrumbs items={[{ label: 'Кабінет', to: '/profile' }, { label: `Замовлення №${id}` }]} />
+      <section className="card status-hero">
+        {fresh && <p className="eyebrow ok">Дякуємо! Замовлення прийнято</p>}
+        <h1>Статус замовлення</h1>
+        <p className="muted">Номер: №{id}{o?.created_at && <> · {date(o.created_at)}</>}</p>
+        {!o ? <div className="sk line" /> : o.status === 'cancelled' ? <p className="stock out">Скасовано</p> : (
+          <ol className="stages">{STAGES.map(([key, label], i) => <li key={key} className={i <= reached ? 'done' : ''} aria-current={i === reached ? 'step' : undefined}>{label}</li>)}</ol>
+        )}
+        {o?.status_label && <p className="muted">{o.status_label}{o.tracking_number && <> · ТТН {o.tracking_number}</>}</p>}
+      </section>
+      {o && (
+        <div className="two-col">
+          <section className="card">
+            <h2>Деталі</h2>
+            <dl className="specs plain">
+              <div><dt>Отримувач</dt><dd>{o.contact_name}<br />{o.contact_phone}</dd></div>
+              <div><dt>Спосіб отримання</dt><dd>{o.delivery_method === 'courier' ? 'Курʼєр Нової пошти' : 'Нова пошта'}: {[o.city, o.address].filter(Boolean).join(', ')}</dd></div>
+              <div><dt>Оплата</dt><dd>{o.payment_method === 'card' ? 'Переказ на картку' : 'Накладений платіж'}</dd></div>
+            </dl>
+            {card && o.status === 'new' && <div className="notice"><strong>Реквізити для переказу</strong><p>{card}{(o.card_holder || created?.card_holder) && <> · {o.card_holder || created?.card_holder}</>}</p><p className="fine">Відправимо після зарахування коштів.</p></div>}
+            {o.can_cancel !== false && ['new', 'accepted'].includes(o.status) && <button className="btn" onClick={cancel} disabled={cancelling}>{cancelling ? 'Скасовуємо…' : 'Скасувати замовлення'}</button>}
+            {cancelError && <p className="error" role="alert">{cancelError}</p>}
+            <p className="fine">Питання щодо замовлення: {config.data?.contacts?.phone || 'менеджер у Telegram'}{config.data?.contacts?.bot && <> · <a href={config.data.contacts.bot} target="_blank" rel="noopener noreferrer">написати в Telegram</a></>}</p>
+          </section>
+          <aside className="card summary">
+            <h2>Підсумок</h2>
+            <ul className="mini-lines">{o.items.map((l, i) => <li key={i}><span>{l.name} × {l.qty}</span><span>{uah(Number(l.price) * l.qty)}</span></li>)}</ul>
+            <dl>
+              <div><dt>Товари</dt><dd>{uah(o.subtotal)}</dd></div>
+              {Number(o.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(o.discount)}</dd></div>}
+              <div><dt>Доставка</dt><dd>за тарифами НП</dd></div>
+            </dl>
+            <p className="total">Разом <strong>{uah(o.total)}</strong></p>
+          </aside>
+        </div>
+      )}
+    </>
+  )
+}
+
+export { ApiError }

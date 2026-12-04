@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import asdict, dataclass, fields
 from decimal import Decimal
@@ -30,6 +31,14 @@ SECRET_FIELDS = (
     "salesdrive_api_key",
     "salesdrive_webhook_token",
 )
+
+# Параметри публічного сайту, які можна задати й у .env. Порожнє значення
+# в панелі означає «діє змінна оточення» (як у ACCORD): свіжий деплой з
+# заповненим .env працює без жодного запису в базу.
+SITE_ENV_FALLBACK = {
+    "site_url": "ELFAR_SITE_URL",
+    "google_client_id": "ELFAR_GOOGLE_CLIENT_ID",
+}
 
 
 @dataclass
@@ -135,6 +144,35 @@ class ShopSettings:
     log_retention_days: int
     # Верхня межа на порцію розсилки за один прохід
     broadcast_chunk: int
+
+    # --- Публічний сайт ---
+    # Поля з дефолтами: з ними from_env і старі записи в базі не змінюються.
+    site_url: str = ""
+    google_client_id: str = ""
+    # Вікове підтвердження перед першим переглядом сайту (18+).
+    site_age_gate: bool = True
+    site_hero_title: str = ""
+    site_hero_text: str = ""
+    support_hours: str = ""
+    instagram_url: str = ""
+    telegram_channel_url: str = ""
+
+    def site(self, name: str) -> str:
+        """Чинне значення параметра сайту: з панелі, інакше з оточення."""
+        value = str(getattr(self, name, "") or "").strip()
+        env = SITE_ENV_FALLBACK.get(name)
+        return value or (os.getenv(env, "").strip() if env else "")
+
+    @property
+    def site_origin(self) -> str:
+        """https://домен сайту без шляху; порожньо, поки сайт не налаштовано."""
+        from urllib.parse import urlsplit
+        raw = self.site("site_url")
+        parts = urlsplit(raw if "://" in raw else f"https://{raw}") if raw else None
+        if not parts or not parts.hostname:
+            return ""
+        port = f":{parts.port}" if parts.port else ""
+        return f"{parts.scheme}://{parts.hostname}{port}"
 
     @classmethod
     def from_env(cls) -> ShopSettings:

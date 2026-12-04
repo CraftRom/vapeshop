@@ -116,6 +116,41 @@ class CartMixin:
             await self.s.rollback()
             raise
 
+    async def replace_cart(self, user_id: int, items: list[tuple[int, int]]) -> None:
+        """Замінює весь кошик сайту однією транзакцією (як у ACCORD).
+
+        Той самий user-lock, що й у checkout та +/- Mini App: інший запит не
+        побачить порожнього чи наполовину переписаного кошика. Товари
+        блокуються за зростанням id, як у резервуванні залишків.
+        """
+        product_ids = [pid for pid, _ in items]
+        if not items or len(product_ids) != len(set(product_ids)):
+            raise ValueError("Некоректний склад кошика")
+        if len(items) > 30 or any(pid <= 0 or qty < 1 or qty > 99 for pid, qty in items):
+            raise ValueError("Некоректна кількість товарів")
+        try:
+            user = await self.s.scalar(select(m.User).where(m.User.id == user_id).with_for_update())
+            if user is None:
+                raise ValueError("Профіль покупця не знайдено")
+            rows = (await self.s.scalars(
+                select(m.Product).where(m.Product.id.in_(product_ids))
+                .order_by(m.Product.id).with_for_update()
+            )).all()
+            products = {product.id: product for product in rows}
+            parents = await self._parents_active_map(list(products))
+            for pid, qty in items:
+                product = products.get(pid)
+                if not product or not product.is_active or not parents.get(pid) or product.price <= 0:
+                    raise ValueError("Деякі товари більше не продаються")
+                if int(product.stock or 0) < qty:
+                    raise ValueError(f"«{product.name}»: залишилось {product.stock or 0} шт.")
+            await self.s.execute(delete(m.CartItem).where(m.CartItem.user_id == user_id))
+            self.s.add_all(m.CartItem(user_id=user_id, product_id=pid, qty=qty) for pid, qty in items)
+            await self.s.commit()
+        except Exception:
+            await self.s.rollback()
+            raise
+
     async def clear_cart(self, user_id) -> None:
         """Очищає кошик під тим самим user-lock, що й checkout/+/- qty."""
         try:

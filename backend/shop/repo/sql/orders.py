@@ -263,7 +263,10 @@ class OrdersMixin:
             query = query.where(m.Order.crm_id.is_not(None), m.Order.crm_status_id == str(crm_status_id))
         if legacy_only:
             query = query.where(m.Order.crm_id.is_(None))
-        if user_id is not None:
+        if isinstance(user_id, (list, tuple, set, frozenset)):
+            # Сайт: одна історія для всіх підтверджених профілів покупця.
+            query = query.where(m.Order.user_id.in_(list(user_id) or [-1]))
+        elif user_id is not None:
             query = query.where(m.Order.user_id == user_id)
         if active_only:
             from shop.services.order_chat import OPEN_STATUSES

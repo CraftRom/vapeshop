@@ -1,0 +1,42 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+// Дайджест вихідних файлів (як у ACCORD): збірка однозначна навіть без
+// підняття версії. Доступний у застосунку як __ELFAR_SITE_RELEASE__ і
+// віддається як /release.json для перевірки після деплою.
+function sourceFiles(root, dir, out = []) {
+  for (const name of readdirSync(join(root, dir))) {
+    const path = join(dir, name)
+    if (statSync(join(root, path)).isDirectory()) sourceFiles(root, path, out)
+    else out.push(path)
+  }
+  return out
+}
+function releasePlugin(component) {
+  const root = new URL('.', import.meta.url).pathname
+  const hash = createHash('sha256')
+  const files = [...sourceFiles(root, 'src'), 'index.html', 'package-lock.json', 'vite.config.js']
+  for (const file of files.map((f) => f.split('\\').join('/')).sort()) {
+    hash.update(file + '\0'); hash.update(readFileSync(join(root, file))); hash.update('\0')
+  }
+  const digest = hash.digest('hex')
+  const release = { component, digest, id: `${component}+${digest.slice(0, 12)}` }
+  return {
+    name: 'elfar-release',
+    config: () => ({ define: { __ELFAR_SITE_RELEASE__: JSON.stringify(release.id) } }),
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'release.json', source: JSON.stringify({ ...release, built_at: new Date().toISOString() }) + '\n' })
+    },
+  }
+}
+
+// Сайт живе в корені власного домену (ELFAR_SITE_DOMAIN), тож base = '/'.
+export default defineConfig({
+  plugins: [react(), releasePlugin('website')],
+  base: '/',
+  build: { outDir: 'dist', sourcemap: false },
+  server: { proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true }, '/media': { target: 'http://127.0.0.1:8000', changeOrigin: true } } },
+})

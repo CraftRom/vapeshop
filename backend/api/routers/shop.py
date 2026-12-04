@@ -346,6 +346,34 @@ class CheckoutOut(BaseModel):
     card_holder: str | None = None
 
 
+# Покупець Mini App може видати одноразовий код, щоб приєднати свою
+# Telegram-історію до кабінету на сайті (вводиться після Google-входу).
+@router.post("/account/link/request")
+async def create_website_link_code(
+    user: User = Depends(require_webapp_user), repo: Repository = Depends(get_repo)
+):
+    import hashlib
+    import secrets
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import delete, select
+    from shop import models as m
+
+    now = datetime.now(timezone.utc)
+    latest = await repo.s.scalar(select(m.WebsiteTelegramLink.created_at)
+                                 .where(m.WebsiteTelegramLink.tg_user_id == user.id)
+                                 .order_by(m.WebsiteTelegramLink.created_at.desc()).limit(1))
+    if latest:
+        check = latest if latest.tzinfo else latest.replace(tzinfo=timezone.utc)
+        if (now - check).total_seconds() < 60:
+            raise HTTPException(429, "Наступний код можна створити за хвилину")
+    code = secrets.token_urlsafe(15)  # 120 біт: одноразовий доказ власності
+    await repo.s.execute(delete(m.WebsiteTelegramLink).where(m.WebsiteTelegramLink.tg_user_id == user.id))
+    repo.s.add(m.WebsiteTelegramLink(tg_user_id=user.id, code_hash=hashlib.sha256(code.encode()).hexdigest(),
+                                     expires_at=now + timedelta(minutes=5)))
+    await repo.s.commit()
+    return {"code": code, "expires_in_seconds": 300}
+
+
 # ------------------------------------------------------------------ вітрина
 
 
