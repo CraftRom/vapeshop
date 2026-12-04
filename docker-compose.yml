@@ -75,6 +75,14 @@ services:
     ports:
       - "8080:80"
 
+  website:
+    build: ./website
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8081:80"
+
 volumes:
   pgdata:
   appdata:

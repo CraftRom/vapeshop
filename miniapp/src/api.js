@@ -299,6 +299,7 @@ export const api = {
 
   checkPromo: (code) => request('/promo/check', { method: 'POST', body: { code } }),
   profile: () => request('/profile'),
+  siteLinkCode: () => request('/account/link/request', { method: 'POST' }),
   contactPhone: () => request(`/contact-phone?_=${Date.now()}`),
   orders: (params) => request('/orders' + (params ? '?' + new URLSearchParams(params) : '')),
   activeOrders: () => request('/orders/active'),

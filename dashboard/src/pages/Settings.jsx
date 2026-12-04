@@ -12,7 +12,7 @@ import { StateBadge } from '../components/StateBadge'
 // тут ми просто не показуємо те, що все одно не збережеться.
 // Доступно адміністраторові магазину.
 const ADMIN_ONLY = new Set([
-  'Магазин', 'Доставка', 'Реквізити продавця',
+  'Магазин', 'Доставка', 'Реквізити продавця', 'Сайт',
 ])
 
 // Доступно ЛИШЕ системному адміністраторові. Це не про довіру, а про ціну
@@ -20,7 +20,7 @@ const ADMIN_ONLY = new Set([
 // магазин, а не ділянку роботи однієї людини.
 const SYSADMIN_ONLY = new Set([
   'Telegram-група', 'Бот і Mini App', 'Розсилки', 'Тихі години', 'Бекапи',
-  'SalesDrive',
+  'SalesDrive', 'Сайт: домен і вхід',
 ])
 
 // Статуси й способи — ключі відповідностей SalesDrive. Порядок і назви ті
@@ -176,6 +176,29 @@ const FIELDS = [
       { key: 'seller_address', label: 'Адреса для листування' },
       { key: 'seller_email', label: 'Email для звернень', hint: 'Вказується як контакт у документах' },
       { key: 'seller_phone', label: 'Телефон' },
+    ],
+  },
+  {
+    title: 'Сайт',
+    hint: 'Публічний сайт магазину: головний банер, контакти й вікове підтвердження. ' +
+          'Тексти сторінок «Доставка», «Оплата», «Оферта» тощо — у розділі «Документи».',
+    items: [
+      { key: 'site_age_gate', label: 'Вікове підтвердження при першому відвідуванні', bool: true,
+        hint: 'Діалог «Мені є 18 років» / «Покинути сайт». Вимикати лише якщо його показує інший шар' },
+      { key: 'site_hero_title', label: 'Заголовок головної', hint: 'Порожньо — «Каталог магазину»' },
+      { key: 'site_hero_text', label: 'Текст під заголовком', hint: 'Одне-два речення про магазин' },
+      { key: 'support_hours', label: 'Графік підтримки', hint: 'Пн–Пт 10:00–19:00' },
+      { key: 'instagram_url', label: 'Instagram', hint: 'https://instagram.com/…' },
+      { key: 'telegram_channel_url', label: 'Telegram-канал', hint: 'https://t.me/…' },
+    ],
+  },
+  {
+    title: 'Сайт: домен і вхід',
+    hint: 'Порожні поля беруться зі змінних ELFAR_SITE_URL і ELFAR_GOOGLE_CLIENT_ID.',
+    items: [
+      { key: 'site_url', label: 'Адреса сайту', hint: 'https://elfar.example — без шляху. Потрібна для перевірки Origin і посилань' },
+      { key: 'google_client_id', label: 'Google OAuth Client ID',
+        hint: 'Google Cloud → APIs & Services → Credentials → OAuth client (Web). Authorized JavaScript origins — адреса сайту' },
     ],
   },
   {

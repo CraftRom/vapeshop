@@ -161,7 +161,11 @@ class ShopSettings:
         """Чинне значення параметра сайту: з панелі, інакше з оточення."""
         value = str(getattr(self, name, "") or "").strip()
         env = SITE_ENV_FALLBACK.get(name)
-        return value or (os.getenv(env, "").strip() if env else "")
+        value = value or (os.getenv(env, "").strip() if env else "")
+        if not value and name == "site_url" and os.getenv("SITE_DOMAIN", "").strip():
+            # Домен сайту з deploy/.env — той самий, що nginx віддає сайту.
+            value = "https://" + os.getenv("SITE_DOMAIN", "").strip()
+        return value
 
     @property
     def site_origin(self) -> str:

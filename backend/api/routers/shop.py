@@ -196,6 +196,8 @@ class ShopConfigOut(BaseModel):
     # Реквізити для юридичних документів. Порожні поля вітрина показує
     # як незаповнені — щоб недороблену оферту не можна було проґавити.
     seller: dict
+    # Адреса сайту ELFAR: Mini App пропонує привʼязати до нього профіль.
+    site_url: str = ""
 
 
 class CartLineOut(BaseModel):
@@ -399,6 +401,7 @@ def _config(shop, user) -> ShopConfigOut:
             "MIN_AGE": str(shop.min_age),
             "CURRENCY": shop.currency,
         },
+        site_url=shop.site_origin,
     )
 
 

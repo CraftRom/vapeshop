@@ -120,8 +120,12 @@ def sample(name: str, field):
         return '{"card": "Картка", "cod": "Накладений платіж"}'
     if name == "salesdrive_shipping_map":
         return '{"warehouse": "Нова Пошта"}'
-    if name in ("public_url",):
+    if name in ("public_url", "site_url"):
         return "https://example-shop.test"
+    if name in ("instagram_url", "telegram_channel_url"):
+        return "https://example-shop.test/probe"
+    if name == "google_client_id":
+        return "123-probe.apps.googleusercontent.com"
     if name in ("bot_username", "miniapp_short_name"):
         return "probe_bot"
     if name == "currency":

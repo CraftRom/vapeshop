@@ -268,6 +268,15 @@ services:
     logging: *default-logging
     networks: [internal]
 
+  # Публічний сайт ELFAR (website/). Віддається на SITE_DOMAIN; без нього
+  # контейнер просто стоїть і нікуди не опублікований.
+  website:
+    build: ../website
+    restart: always
+    depends_on: [api]
+    logging: *default-logging
+    networks: [internal]
+
   # Єдина точка входу ззовні. Термінує TLS, роздає статику, проксює API.
   nginx:
     image: nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
@@ -295,7 +304,7 @@ services:
       # Сайти ACCORD NICHE на цьому ж сервері (shared-edge.sh). Файл веде
       # інсталятор ACCORD; без ACCORD тут лише заглушка з його позначкою.
       - ./nginx/accord-main.conf:/etc/nginx/conf.d/20-accord.conf:ro
-    depends_on: [dashboard, miniapp, api]
+    depends_on: [dashboard, miniapp, website, api]
     logging: *default-logging
     networks: [internal, accord_edge]
 

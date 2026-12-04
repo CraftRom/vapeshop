@@ -33,9 +33,93 @@ def load(path):
     return primary, aliases
 
 
-def render(template, primary, aliases):
+def load_site(path):
+    """Optional public website domain (SITE_DOMAIN); '' when the site is not deployed."""
+    for line in Path(path).read_text().splitlines():
+        line = line.strip()
+        if line.startswith('SITE_DOMAIN=') :
+            value = line.split('=', 1)[1].strip().strip('"\'')
+            return domain(value) if value else ''
+    return ''
+
+
+# The ELFAR website lives on its own domain. Only the storefront APIs
+# (/api/public/, /api/web/) and /media/ are reachable there: the panel API,
+# Telegram webhooks and the Mini App stay on the main domain only.
+SITE_SERVER = '''
+server {{
+    listen 80;
+    server_name {site};
+    include /etc/nginx/deny.d/*.conf;
+    location /.well-known/acme-challenge/ {{ root /var/www/certbot; }}
+    location / {{ return 308 https://{site}$request_uri; }}
+}}
+server {{
+    listen 443 ssl;
+    http2 on;
+    server_name {site};
+    include /etc/nginx/deny.d/*.conf;
+    ssl_certificate     /etc/letsencrypt/live/{primary}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{primary}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    client_max_body_size 64k;
+
+    location /media/ {{
+        alias /data/media/;
+        access_log off;
+        expires 30d;
+        disable_symlinks on;
+        if ($uri !~* "^/media/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|gif|webp)$") {{ return 404; }}
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+    }}
+
+    location ~ ^/api/web/auth/ {{
+        limit_req zone=login burst=5 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }}
+
+    location ~ ^/api/(public|web)/ {{
+        limit_req zone=api burst=20 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }}
+
+    location /api/ {{ return 404; }}
+
+    location / {{
+        proxy_pass $website_static;
+        proxy_set_header Host $host;
+        include /etc/nginx/hsts.d/*.conf;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+        add_header X-Permitted-Cross-Domain-Policies "none" always;
+        # Google Identity Services: script, its stylesheet and the sign-in iframe.
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+    }}
+}}
+'''
+
+
+def render(template, primary, aliases, site=''):
     primary = domain(primary)
     aliases = [domain(v) for v in aliases]
+    site = domain(site) if site else ''
+    if site and (site == primary or site in aliases):
+        raise ValueError('SITE_DOMAIN must differ from the main domain and its aliases')
+    site_blocks = SITE_SERVER.format(site=site, primary=primary) if site else ''
     blocks = ''
     if aliases:
         names = ' '.join(aliases)
@@ -60,7 +144,8 @@ server {{
     location / {{ return 308 https://{primary}$request_uri; }}
 }}
 '''
-    return template.replace('__DOMAIN__', primary).replace('__MAIN_ALIAS_SERVERS__', blocks)
+    return (template.replace('__DOMAIN__', primary).replace('__MAIN_ALIAS_SERVERS__', blocks)
+            .replace('__SITE_SERVERS__', site_blocks))
 
 
 if __name__ == '__main__':
@@ -72,12 +157,13 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         primary, aliases = load(args.env)
+        site = load_site(args.env)
         if args.action == 'render':
             target = Path(args.output)
             target.parent.mkdir(parents=True, exist_ok=True)
             # Keep inode: compose mounts this file, not its parent directory.
-            target.write_text(render(Path(args.template).read_text(), primary, aliases))
+            target.write_text(render(Path(args.template).read_text(), primary, aliases, site))
         else:
-            print(primary if args.action == 'primary' else '\n'.join([primary, *aliases]))
+            print(primary if args.action == 'primary' else '\n'.join([primary, *aliases, *([site] if site else [])]))
     except ValueError as exc:
         parser.error(str(exc))

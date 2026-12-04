@@ -7,9 +7,9 @@ export const SETTINGS_CATEGORIES = [
 ]
 
 export function categoryFor(title) {
-  if (['Магазин', 'Доставка', 'Реквізити продавця', 'Оплата'].includes(title)) return 'store'
+  if (['Магазин', 'Доставка', 'Реквізити продавця', 'Оплата', 'Сайт'].includes(title)) return 'store'
   if (['Бонуси', 'Реферальна програма', 'Знижка за суму'].includes(title)) return 'loyalty'
-  if (title === 'SalesDrive') return 'integrations'
+  if (['SalesDrive', 'Сайт: домен і вхід'].includes(title)) return 'integrations'
   if (['Telegram-група', 'Бот і Mini App'].includes(title)) return 'access'
   return 'system'
 }

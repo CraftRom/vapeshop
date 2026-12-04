@@ -208,3 +208,26 @@ async def test_blog_publishing_versions_and_old_slugs(env, staff):
     assert (await env.get('/api/public/blog', params={'q': 'рідин'})).json()['total'] == 1
     assert (await env.delete(f"/api/blog/posts/{post['id']}", headers=staff)).status_code == 204
     assert (await env.get('/api/public/blog')).json()['total'] == 0
+
+
+def test_site_domain_nginx_exposes_only_storefront_api(tmp_path):
+    """Домен сайту віддає лише /api/public і /api/web: API панелі там недоступне."""
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("domain_config", root / "deploy/domain_config.py")
+    dc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dc)
+    env = tmp_path / ".env"
+    env.write_text("PUBLIC_URL=https://elfar.pp.ua\nSITE_DOMAIN=Shop.Example.com\n")
+    assert dc.load_site(env) == "shop.example.com"
+    template = (root / "deploy/nginx/app.conf.template").read_text()
+    out = dc.render(template, "elfar.pp.ua", [], "shop.example.com")
+    site = out.split("server_name shop.example.com;", 2)[2].split("\nserver {", 1)[0]
+    assert "location ~ ^/api/(public|web)/" in site
+    assert "location /api/ { return 404; }" in site
+    assert "$website_static" in site and "$dashboard_static" not in site
+    assert "/live/elfar.pp.ua/fullchain.pem" in site
+    assert "__SITE_SERVERS__" not in dc.render(template, "elfar.pp.ua", [])
+    with pytest.raises(ValueError):
+        dc.render(template, "elfar.pp.ua", [], "elfar.pp.ua")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
@@ -133,7 +134,10 @@ from urllib.parse import urlsplit
 allowed_hosts = [h.strip() for h in settings.trusted_hosts.split(",") if h.strip()]
 if not allowed_hosts:
     allowed_hosts = ["localhost", "127.0.0.1", "[::1]"]
-    for url in [settings.public_url, *settings.cors_list]:
+    # Сайт ELFAR на окремому домені (SITE_DOMAIN / ELFAR_SITE_URL з .env).
+    site_domain = os.getenv("SITE_DOMAIN", "").strip()
+    for url in [settings.public_url, *settings.cors_list, os.getenv("ELFAR_SITE_URL", ""),
+                f"https://{site_domain}" if site_domain else ""]:
         host = urlsplit(url).hostname
         if host:
             allowed_hosts.append(host)

@@ -57,6 +57,7 @@ export const INVENTORY=[['available','У наявності'],['low','Залиш
 const groups=[
   {title:'Продажі',items:[['/','Огляд магазину'],['/orders','Замовлення','orders'],['/customers','Клієнти'],['/support','Підтримка','support']]},
   {title:'Вітрина',items:[['/catalog','Товари та залишки']]},
+  {title:'Сайт',items:[['/blog','Блог'],['/documents','Документи']]},
   {title:'Маркетинг',items:[['/promos','Промокоди'],['/landing-pages','Промосторінки'],['/broadcasts','Розсилки']]},
   {title:'Керування',items:[['/operators','Команда та доступ'],['/settings','Налаштування'],['/bots','Боти'],['/logs','Журнал'],['/backups','Резервні копії'],['/instructions','Інструкції']]},
 ]

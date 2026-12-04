@@ -475,6 +475,18 @@ export const api = {
     },
   },
 
+  blog: {
+    posts: (params) => request('/blog/posts', { params }),
+    post: (id) => request(`/blog/posts/${id}`),
+    create: (data) => request('/blog/posts', { method: 'POST', body: data }),
+    update: (id, data) => request(`/blog/posts/${id}`, { method: 'PUT', body: data }),
+    remove: (id) => request(`/blog/posts/${id}`, { method: 'DELETE' }),
+  },
+  documents: {
+    list: () => request('/documents'),
+    save: (key, body) => request(`/documents/${key}`, { method: 'PUT', body: { body } }),
+    preview: (key, body) => request(`/documents/${key}/preview`, { method: 'POST', body: { body } }),
+  },
   landingPages: {
     list: () => request('/landing-pages'),
     get: (id) => request(`/landing-pages/${id}`),
