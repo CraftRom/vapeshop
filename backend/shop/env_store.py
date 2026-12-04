@@ -99,7 +99,9 @@ def load_for_settings() -> dict[str, str]:
     except (OSError, ValueError) as exc:
         # Логування ще не налаштоване — пишемо в stderr, без значень
         import sys
-        print(f"ENV overrides пропущено: {type(exc).__name__}", file=sys.stderr)
+        hint = " — права виправить крок data-init у deploy.sh" if isinstance(exc, PermissionError) else ""
+        print(f"ENV із панелі не прочитано ({type(exc).__name__}){hint}; діють значення з .env",
+              file=sys.stderr)
         values = {}
     _loaded = dict(values)
     return values
