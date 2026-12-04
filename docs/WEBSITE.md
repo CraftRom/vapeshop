@@ -5,17 +5,39 @@
 
 ## Запуск
 
-1. DNS домену сайту (напр. `shop.example.com`) — на сервер магазину.
-2. У `.env`: `SITE_DOMAIN=shop.example.com`; для входу через Google — `ELFAR_GOOGLE_CLIENT_ID`
-   (Google Cloud → Credentials → OAuth client ID, тип Web, Authorized JavaScript origins — `https://shop.example.com`).
-3. `deploy/render-nginx.sh`, потім `deploy/certbot-init.sh` — сертифікат основного домену отримає домен сайту
-   як додаткове імʼя.
-4. `docker compose -f deploy/docker-compose.prod.yml up -d --build website nginx api`.
-5. Панель → Налаштування → «Сайт»: заголовок головної, графік, соцмережі, віковий діалог; «Реквізити продавця»
-   обовʼязкові для юридичних сторінок. Тексти сторінок — Панель → «Документи».
+Сайт — сервіс `vapora-website` у `deploy/docker-compose.prod.yml` (статичні файли), API — спільний з ботом.
+nginx ELFAR віддає домену сайту лише SPA та публічне API (`/api/public/*`, `/api/website/*`, `/media`);
+панель, Mini App і решта `/api/*` на цьому домені закриті (404).
 
-Адресу сайту й Client ID можна задати і в панелі («Сайт: домен і вхід», лише системний адміністратор) —
-значення з панелі мають пріоритет над `.env`. Хост для `TrustedHost` береться з `SITE_DOMAIN`/`ELFAR_SITE_URL`.
+1. DNS: A-запис домену сайту (напр. `shop.example.com`) на IP сервера. Якщо домен за Cloudflare —
+   на час видачі сертифіката «DNS only» (сіра хмарка) або правило, що пропускає
+   `/.well-known/acme-challenge/` до origin без редиректу.
+2. У `deploy/.env`: `SITE_DOMAIN=shop.example.com` (лише хост, без `https://`); для входу через Google —
+   `ELFAR_GOOGLE_CLIENT_ID` (Google Cloud → Credentials → OAuth client ID, тип Web,
+   Authorized JavaScript origins — `https://shop.example.com`).
+3. `bash deploy/deploy.sh` — збирає й запускає `vapora-website`, рендерить nginx. Доки справжнього
+   сертифіката немає, nginx отримує тимчасовий самопідписаний, тому старт nginx не ламається.
+4. `bash deploy/site-cert.sh` (спершу можна `--staging`) — **окремий** сертифікат
+   `/etc/letsencrypt/live/<SITE_DOMAIN>`. Сертифікат `elfar.pp.ua` не змінюється, тож збій DNS сайту
+   не зламає його подовження, а перевірка ACCORD «сертифікат ELFAR не змінився» проходить.
+   Подовжує його той самий `certbot renew` у promo-controller.
+5. `python3 deploy/check-public-routes.py --site --external` — редирект на HTTPS, SPA (а не чужий upstream),
+   `site-config`, закритий `/api/orders`.
+6. Панель → Налаштування → «Сайт»: назва сайту (`site_name`, за замовчуванням Vapora), заголовок головної,
+   графік, соцмережі, віковий діалог; «Реквізити продавця» обовʼязкові для юридичних сторінок.
+   Тексти сторінок — Панель → «Документи».
+
+Чого не робити:
+
+- не додавати домен сайту в `MAIN_DOMAIN_ALIASES` і в `certbot-init.sh` — `domain_config.py` відмовить;
+- не використовувати його як промо-домен (панель відхилить, `deploy.sh` зупиниться, якщо він є в `promo.d`)
+  чи як домен ACCORD (`domain_config.py` звіряє з `accord-main.conf`);
+- не перейменовувати сервіс `vapora-website`: імʼя зарезервоване в `shared-edge.sh`, щоб контейнер ACCORD
+  не перехопив його в мережі `accord-shared-edge`.
+
+`SITE_DOMAIN` — єдине джерело адреси сайту: з нього береться посилання «сайт» у Mini App і документах,
+`TrustedHost` та обмеження кабінету/оформлення (POST з іншого домену — 403). Поле «Адреса сайту» в панелі
+діє лише коли `SITE_DOMAIN` порожній; Client ID з панелі має пріоритет над `.env`.
 
 ## Маршрути
 

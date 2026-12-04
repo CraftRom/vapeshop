@@ -268,9 +268,11 @@ services:
     logging: *default-logging
     networks: [internal]
 
-  # Публічний сайт ELFAR (website/). Віддається на SITE_DOMAIN; без нього
-  # контейнер просто стоїть і нікуди не опублікований.
-  website:
+  # Публічний сайт Vapora (website/). Віддається лише на SITE_DOMAIN; без нього
+  # контейнер просто стоїть і нікуди не опублікований. Імʼя сервісу унікальне
+  # навмисно: nginx у спільній з ACCORD мережі резолвить його через Docker DNS,
+  # а загальне «website» колись мав і ACCORD.
+  vapora-website:
     build: ../website
     restart: always
     depends_on: [api]
@@ -304,7 +306,7 @@ services:
       # Сайти ACCORD NICHE на цьому ж сервері (shared-edge.sh). Файл веде
       # інсталятор ACCORD; без ACCORD тут лише заглушка з його позначкою.
       - ./nginx/accord-main.conf:/etc/nginx/conf.d/20-accord.conf:ro
-    depends_on: [dashboard, miniapp, website, api]
+    depends_on: [dashboard, miniapp, vapora-website, api]
     logging: *default-logging
     networks: [internal, accord_edge]
 

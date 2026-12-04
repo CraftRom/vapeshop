@@ -8,7 +8,7 @@ import socket
 import ssl
 import sys
 from urllib.parse import urlsplit
-from domain_config import load
+from domain_config import check_site, load, load_site
 
 
 class OriginHTTPS(http.client.HTTPSConnection):
@@ -27,6 +27,9 @@ class OriginHTTPS(http.client.HTTPSConnection):
 
 def run(args):
     primary, aliases = load(args.env)
+    site = check_site(load_site(args.env), primary, aliases) if args.site else ''
+    if args.site and not site:
+        raise ValueError('SITE_DOMAIN is empty')
     context = ssl.create_default_context() if args.external or args.ca_file else ssl._create_unverified_context()
     if args.ca_file:
         context.load_verify_locations(args.ca_file)
@@ -50,6 +53,9 @@ def run(args):
             # Do not print response bodies, query tokens or webhook URLs.
             raise RuntimeError(f'{host} {urlsplit(path).path}: status={status}, cf-ray={headers.get("cf-ray", "none")}')
 
+    if args.site:
+        return check_site_routes(site, get, require)
+
     health = get(primary, '/api/health')
     require(health[0] == 200 and 'application/json' in health[1].get('content-type', ''), primary, '/api/health', health)
     if not isinstance(json.loads(health[2]), dict):
@@ -71,6 +77,30 @@ def run(args):
     print(f'OK {primary}: API JSON, storefront HTML and application asset; TLS=' + ('verified' if args.external or args.ca_file else 'loopback bootstrap probe'))
 
 
+def check_site_routes(site, get, require):
+    """Vapora website: own host, HTML + asset, storefront API; panel API closed."""
+    plain = get(site, '/', secure=False)
+    require(plain[0] in (301, 308) and plain[1].get('location', '').startswith('https://' + site + '/'), site, '/ (http)', plain)
+    page = get(site, '/')
+    require(page[0] == 200 and 'text/html' in page[1].get('content-type', ''), site, '/', page)
+    html = page[2].decode('utf-8', 'replace')
+    if 'id="root"' not in html:
+        raise RuntimeError(f'{site} /: not the website SPA (wrong upstream?)')
+    scripts = [urlsplit(v).path for v in re.findall(r'<script\b[^>]*\bsrc=[\"\']([^\"\']+)', html, re.I)]
+    assets = [v for v in scripts if v.startswith('/assets/')]
+    if not assets:
+        raise RuntimeError(f'{site} /: no /assets/ script — not the Vapora website build')
+    asset = get(site, assets[0])
+    require(asset[0] == 200 and 'javascript' in asset[1].get('content-type', ''), site, assets[0], asset)
+    config = get(site, '/api/public/site-config')
+    require(config[0] == 200 and 'application/json' in config[1].get('content-type', ''), site, '/api/public/site-config', config)
+    if not json.loads(config[2]).get('shop_name'):
+        raise RuntimeError('site-config has no shop_name')
+    closed = get(site, '/api/orders')
+    require(closed[0] == 404, site, '/api/orders (must be closed on the site domain)', closed)
+    print(f'OK site {site}: HTML, asset, site-config; panel API closed')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--env', default='../.env')
@@ -79,6 +109,7 @@ if __name__ == '__main__':
     parser.add_argument('--http-port', type=int, default=80)
     parser.add_argument('--https-port', type=int, default=443)
     parser.add_argument('--ca-file')
+    parser.add_argument('--site', action='store_true', help='check the Vapora website (SITE_DOMAIN) instead of the shop')
     args = parser.parse_args()
     try:
         run(args)

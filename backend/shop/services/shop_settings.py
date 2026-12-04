@@ -160,13 +160,14 @@ class ShopSettings:
 
     def site(self, name: str) -> str:
         """Чинне значення параметра сайту: з панелі, інакше з оточення."""
+        if name == "site_url" and os.getenv("SITE_DOMAIN", "").strip():
+            # SITE_DOMAIN — єдине джерело правди: саме його nginx віддає сайту,
+            # під нього сертифікат і TrustedHost. Поле панелі тоді ігнорується,
+            # щоб посилання з Mini App і документів не розійшлися з доменом.
+            return "https://" + os.getenv("SITE_DOMAIN", "").strip().lower().rstrip(".")
         value = str(getattr(self, name, "") or "").strip()
         env = SITE_ENV_FALLBACK.get(name)
-        value = value or (os.getenv(env, "").strip() if env else "")
-        if not value and name == "site_url" and os.getenv("SITE_DOMAIN", "").strip():
-            # Домен сайту з deploy/.env — той самий, що nginx віддає сайту.
-            value = "https://" + os.getenv("SITE_DOMAIN", "").strip()
-        return value
+        return value or (os.getenv(env, "").strip() if env else "")
 
     @property
     def site_origin(self) -> str:

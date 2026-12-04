@@ -29,7 +29,7 @@ COMPOSE=(docker compose --env-file ../.env -f docker-compose.prod.yml)
 # Імена, за якими nginx ELFAR шукає свої upstream (api, dashboard, miniapp) і
 # інші сервіси ELFAR. Жоден чужий контейнер у спільній мережі не сміє мати
 # такий DNS alias: Docker DNS віддав би nginx чужу адресу.
-RESERVED_ALIASES="api dashboard miniapp nginx promo-controller db redis bot scheduler maintenance migrate certbot"
+RESERVED_ALIASES="api dashboard miniapp website vapora-website nginx promo-controller db redis bot scheduler maintenance migrate certbot"
 
 fail() { echo "SHARED EDGE: $*" >&2; exit 1; }
 

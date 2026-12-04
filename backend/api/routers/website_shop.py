@@ -81,6 +81,16 @@ def _website_origin(request: Request):
     return f"{'https' if _secure(request) else 'http'}://{request.headers.get('host', '')}"
 
 
+def _site_host() -> str:
+    """Хост сайту з .env (SITE_DOMAIN або ELFAR_SITE_URL); порожньо — не обмежуємо."""
+    import os
+    domain = os.getenv("SITE_DOMAIN", "").strip().lower().rstrip(".")
+    if domain:
+        return domain
+    url = os.getenv("ELFAR_SITE_URL", "").strip()
+    return (urlsplit(url if "://" in url else "https://" + url).hostname or "") if url else ""
+
+
 def _local(request: Request) -> bool:
     return urlsplit(_website_origin(request)).hostname in {"localhost", "127.0.0.1"}
 
@@ -90,6 +100,11 @@ def _require_csrf(request: Request):
     origin = request.headers.get("origin", "").rstrip("/")
     if not origin or not hmac.compare_digest(origin, _website_origin(request)):
         raise HTTPException(403, "Запит із непідтвердженого сайту")
+    # Кабінет і оформлення працюють лише на домені сайту: головний домен
+    # магазину, промо-домени й ACCORD не можуть стати «другим сайтом».
+    site = _site_host()
+    if site and not _local(request) and urlsplit(origin).hostname != site:
+        raise HTTPException(403, "Сайт працює лише на своєму домені")
     cookie = request.cookies.get(_csrf_cookie(request), "")
     header = request.headers.get("x-csrf-token", "")
     if not cookie or not header or len(cookie) != 48 or not hmac.compare_digest(cookie, header):

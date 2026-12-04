@@ -55,3 +55,27 @@ curl -I https://elfar.pp.ua/ && curl -I https://accordniche.pp.ua/
 - Деплой ELFAR і `connect_elfar_edge.py` ACCORD беруть один замок `/run/lock/elfar-accord-edge.lock`. Якщо одночасно запустити обидва, другий чекає до 15 хвилин і не перестворює nginx паралельно.
 - У ACCORD legacy-сценарії `deploy/deploy.sh`, `bootstrap.sh`, `certbot-init.sh` та інші старі сценарії відмовляються працювати на сервері з ELFAR (код 3). `COMPOSE_PROJECT_NAME=deploy` або `elfar` у `.env.domains` теж відхиляється: ці імена належать ELFAR.
 - Не виконуйте `docker system prune`, `docker volume prune` чи `docker network prune` на цьому сервері. Вони зачеплять обидва проєкти.
+
+## Сайт Vapora на цьому ж сервері
+
+Сайт (`docs/WEBSITE.md`) обслуговує той самий nginx ELFAR, тому правила ті самі, плюс:
+
+- Сервіс називається `vapora-website`, не `website`: загальне імʼя могло збігтися з аліасом ACCORD у
+  `accord-shared-edge`. `shared-edge.sh guard` зупиняє деплой, якщо контейнер ACCORD має імʼя `website`
+  або `vapora-website`.
+- Домен сайту має **окремий** сертифікат (`deploy/site-cert.sh`), а не додаткове імʼя в сертифікаті
+  `elfar.pp.ua`. `connect_elfar_edge.py` перевіряє, що сертифікат ELFAR не змінився за час його роботи, —
+  з окремим сертифікатом сайту ця перевірка не спрацює хибно.
+- `site-cert.sh` бере той самий замок `/run/lock/elfar-accord-edge.lock`, проганяє `nginx -t` і лише потім
+  `nginx -s reload`. Якщо certbot не вдався, повертається тимчасовий сертифікат — ELFAR і ACCORD працюють далі.
+- Домен сайту не може бути доменом ACCORD чи промо-доменом: `domain_config.py site` звіряє його з
+  `accord-main.conf`, панель — з промо-доменами, `deploy.sh` — з `promo.d`.
+
+Порядок, якщо оновлюються обидва проєкти: спершу `bash deploy/deploy.sh` ELFAR (разом із сайтом), потім
+`bash deploy/site-cert.sh` (лише перший раз або після зміни домену), потім ACCORD. Перевірка:
+
+```bash
+python3 deploy/check-public-routes.py --external --site
+curl -I https://elfar.pp.ua/ && curl -I https://accordniche.pp.ua/ && curl -I https://$SITE_DOMAIN/
+docker network inspect accord-shared-edge -f '{{range .Containers}}{{.Name}} {{end}}'
+```

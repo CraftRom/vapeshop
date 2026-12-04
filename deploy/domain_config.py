@@ -43,7 +43,7 @@ def load_site(path):
     return ''
 
 
-# The ELFAR website lives on its own domain. Only the storefront APIs
+# The Vapora website lives on its own domain. Only the storefront APIs
 # (/api/public/, /api/web/) and /media/ are reachable there: the panel API,
 # Telegram webhooks and the Mini App stay on the main domain only.
 SITE_SERVER = '''
@@ -59,8 +59,10 @@ server {{
     http2 on;
     server_name {site};
     include /etc/nginx/deny.d/*.conf;
-    ssl_certificate     /etc/letsencrypt/live/{primary}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/{primary}/privkey.pem;
+    # Власний сертифікат сайту (site-cert.sh), окремий від elfar.pp.ua: збій DNS
+    # чи продовження для сайту не зачіпає магазин, панель і ACCORD.
+    ssl_certificate     /etc/letsencrypt/live/{site}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{site}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
     client_max_body_size 64k;
@@ -113,13 +115,35 @@ server {{
 '''
 
 
-def render(template, primary, aliases, site=''):
+def edge_hosts(path):
+    """Hosts served by the ACCORD NICHE include (nginx/accord-main.conf), if present."""
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return set()
+    hosts = set()
+    for names in re.findall(r'server_name\s+([^;]+);', text):
+        hosts.update(v.lower().rstrip('.') for v in names.split())
+    return hosts
+
+
+def check_site(site, primary, aliases, edge_conf='nginx/accord-main.conf'):
+    """The site domain must be its own host: never ELFAR's main/legacy or an ACCORD host."""
+    if not site:
+        return ''
+    site = domain(site)
+    if site == primary or site in aliases:
+        raise ValueError('SITE_DOMAIN must differ from the main domain and its aliases')
+    if site in edge_hosts(edge_conf):
+        raise ValueError(f'SITE_DOMAIN {site} is already served by ACCORD NICHE (nginx/accord-main.conf)')
+    return site
+
+
+def render(template, primary, aliases, site='', edge_conf='nginx/accord-main.conf'):
     primary = domain(primary)
     aliases = [domain(v) for v in aliases]
-    site = domain(site) if site else ''
-    if site and (site == primary or site in aliases):
-        raise ValueError('SITE_DOMAIN must differ from the main domain and its aliases')
-    site_blocks = SITE_SERVER.format(site=site, primary=primary) if site else ''
+    site = check_site(site, primary, aliases, edge_conf)
+    site_blocks = SITE_SERVER.format(site=site) if site else ''
     blocks = ''
     if aliases:
         names = ' '.join(aliases)
@@ -150,20 +174,24 @@ server {{
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['primary', 'domains', 'render'])
+    parser.add_argument('action', choices=['primary', 'domains', 'site', 'render'])
     parser.add_argument('--env', default='../.env')
     parser.add_argument('--template', default='nginx/app.conf.template')
     parser.add_argument('--output', default='nginx/generated/app.conf')
     args = parser.parse_args()
     try:
         primary, aliases = load(args.env)
-        site = load_site(args.env)
-        if args.action == 'render':
+        site = check_site(load_site(args.env), primary, aliases)
+        if args.action == 'site':
+            # Порожній рядок — сайт не налаштовано.
+            print(site)
+        elif args.action == 'render':
             target = Path(args.output)
             target.parent.mkdir(parents=True, exist_ok=True)
             # Keep inode: compose mounts this file, not its parent directory.
             target.write_text(render(Path(args.template).read_text(), primary, aliases, site))
         else:
-            print(primary if args.action == 'primary' else '\n'.join([primary, *aliases, *([site] if site else [])]))
+            # Лише сертифікат головного домену. Сайт має окремий (site-cert.sh).
+            print(primary if args.action == 'primary' else '\n'.join([primary, *aliases]))
     except ValueError as exc:
         parser.error(str(exc))

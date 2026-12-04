@@ -47,7 +47,7 @@ map $host $dashboard_static {
 }
 
 map $host $website_static {
-    default "http://website:80";
+    default "http://vapora-website:80";
 }
 
 # Внутрішній health endpoint для deploy. Він не публікується назовні і

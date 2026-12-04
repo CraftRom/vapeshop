@@ -211,24 +211,116 @@ async def test_blog_publishing_versions_and_old_slugs(env, staff):
     assert (await env.get('/api/public/blog')).json()['total'] == 0
 
 
-def test_site_domain_nginx_exposes_only_storefront_api(tmp_path):
-    """Домен сайту віддає лише /api/public і /api/web: API панелі там недоступне."""
+def _deploy_module(name):
     import importlib.util
+    import sys
     from pathlib import Path
-    root = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location("domain_config", root / "deploy/domain_config.py")
-    dc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(dc)
+    deploy = Path(__file__).resolve().parents[2] / "deploy"
+    sys.path.insert(0, str(deploy))
+    try:
+        spec = importlib.util.spec_from_file_location(name, deploy / f"{name.replace('_', '-') if name.startswith('check') else name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module, deploy
+    finally:
+        sys.path.remove(str(deploy))
+
+
+def test_site_domain_nginx_exposes_only_storefront_api(tmp_path):
+    """Домен сайту: лише /api/public і /api/web, власний сертифікат, унікальний upstream."""
+    dc, deploy = _deploy_module("domain_config")
     env = tmp_path / ".env"
     env.write_text("PUBLIC_URL=https://elfar.pp.ua\nSITE_DOMAIN=Shop.Example.com\n")
     assert dc.load_site(env) == "shop.example.com"
-    template = (root / "deploy/nginx/app.conf.template").read_text()
-    out = dc.render(template, "elfar.pp.ua", [], "shop.example.com")
+    template = (deploy / "nginx/app.conf.template").read_text()
+    edge = tmp_path / "accord-main.conf"
+    edge.write_text("server { server_name accordniche.pp.ua shop.accordniche.pp.ua; }\n")
+    out = dc.render(template, "elfar.pp.ua", [], "shop.example.com", edge)
     site = out.split("server_name shop.example.com;", 2)[2].split("\nserver {", 1)[0]
     assert "location ~ ^/api/(public|web)/" in site
     assert "location /api/ { return 404; }" in site
     assert "$website_static" in site and "$dashboard_static" not in site
-    assert "/live/elfar.pp.ua/fullchain.pem" in site
-    assert "__SITE_SERVERS__" not in dc.render(template, "elfar.pp.ua", [])
+    # Окремий сертифікат: збій сайту не чіпає elfar.pp.ua і перевірку ACCORD.
+    assert "/live/shop.example.com/fullchain.pem" in site and "/live/elfar.pp.ua/" not in site
+    assert 'default "http://vapora-website:80"' in out
+    assert "__SITE_SERVERS__" not in dc.render(template, "elfar.pp.ua", [], "", edge)
     with pytest.raises(ValueError):
-        dc.render(template, "elfar.pp.ua", [], "elfar.pp.ua")
+        dc.render(template, "elfar.pp.ua", [], "elfar.pp.ua", edge)
+    with pytest.raises(ValueError, match="ACCORD"):
+        dc.render(template, "elfar.pp.ua", [], "shop.accordniche.pp.ua", edge)
+
+
+def test_site_domain_is_not_added_to_the_main_certificate(tmp_path, capsys, monkeypatch):
+    dc, deploy = _deploy_module("domain_config")
+    env = tmp_path / ".env"
+    env.write_text("PUBLIC_URL=https://elfar.pp.ua\nSITE_DOMAIN=shop.example.com\n")
+    monkeypatch.chdir(deploy)
+    for action, expected in (("domains", "elfar.pp.ua\nwww.elfar.pp.ua\n"), ("site", "shop.example.com\n")):
+        monkeypatch.setattr("sys.argv", ["domain_config.py", action, "--env", str(env)])
+        exec(compile((deploy / "domain_config.py").read_text(), "domain_config.py", "exec"), {"__name__": "__main__"})
+        assert capsys.readouterr().out == expected
+
+
+def test_compose_and_shared_edge_reserve_the_site_service():
+    from pathlib import Path
+    deploy = Path(__file__).resolve().parents[2] / "deploy"
+    compose = (deploy / "docker-compose.prod.yml").read_text()
+    assert "\n  vapora-website:\n    build: ../website\n" in compose
+    assert "depends_on: [dashboard, miniapp, vapora-website, api]" in compose
+    edge = (deploy / "shared-edge.sh").read_text()
+    assert " website vapora-website " in edge.split("RESERVED_ALIASES=", 1)[1].split("\n", 1)[0]
+    script = (deploy / "deploy.sh").read_text()
+    assert "up -d --no-deps vapora-website" in script and "check-public-routes.py\" --env \"$ENV_FILE\" --site" in script
+
+
+def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
+    routes, _ = _deploy_module("check_public_routes")
+    html = b'<div id="root"></div><script type="module" src="/assets/index-1.js"></script>'
+    answers = {
+        ("/", False): (308, {"location": "https://shop.example.com/"}, b""),
+        ("/", True): (200, {"content-type": "text/html"}, html),
+        ("/assets/index-1.js", True): (200, {"content-type": "text/javascript"}, b""),
+        ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vapora"}'),
+        ("/api/orders", True): (404, {}, b""),
+    }
+
+    def require(ok, host, path, result):
+        if not ok:
+            raise RuntimeError(path)
+
+    routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/api/orders", True)] = (401, {}, b"")
+    with pytest.raises(RuntimeError, match="must be closed"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/api/orders", True)] = (404, {}, b"")
+    answers[("/", True)] = (200, {"content-type": "text/html"}, b"<html>ACCORD</html>")
+    with pytest.raises(RuntimeError, match="wrong upstream"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+
+
+def test_promo_domain_cannot_take_the_site_domain(monkeypatch):
+    from api.routers.landing_pages import _domain
+    monkeypatch.setenv("SITE_DOMAIN", "shop.example.com")
+    assert _domain("promo.example.com") == "promo.example.com"
+    with pytest.raises(ValueError, match="Vapora"):
+        _domain("https://SHOP.example.com/")
+
+
+def test_site_actions_only_accept_the_site_domain(monkeypatch):
+    from starlette.requests import Request as StarletteRequest
+    from fastapi import HTTPException
+    from api.routers import website_shop as ws
+
+    def req(host):
+        token = "a" * 48
+        headers = [(b"host", host.encode()), (b"origin", f"http://{host}".encode()),
+                   (b"x-csrf-token", token.encode()), (b"cookie", f"elfar_csrf={token}".encode())]
+        return StarletteRequest({"type": "http", "method": "POST", "path": "/", "headers": headers,
+                                 "client": ("10.0.0.9", 1), "scheme": "http", "query_string": b""})
+
+    monkeypatch.setenv("SITE_DOMAIN", "shop.example.com")
+    ws._require_csrf(req("shop.example.com"))
+    ws._require_csrf(req("localhost"))
+    with pytest.raises(HTTPException) as exc:
+        ws._require_csrf(req("elfar.pp.ua"))
+    assert "своєму домені" in exc.value.detail

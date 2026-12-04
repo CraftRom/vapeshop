@@ -105,7 +105,7 @@ echo "==> Preflight docker compose"
 "${COMPOSE[@]}" config --quiet
 
 # Старі image SHA/refs потрібні для автоматичного rollback, якщо новий API не підніметься.
-for svc in api bot scheduler maintenance dashboard miniapp promo-controller; do
+for svc in api bot scheduler maintenance dashboard miniapp vapora-website promo-controller; do
     cid="$("${COMPOSE[@]}" ps -q "$svc" 2>/dev/null || true)"
     if [[ -n "$cid" ]]; then
         old_sha="$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true)"
@@ -141,6 +141,17 @@ fi
 echo "==> Конфігурація nginx"
 bash ./render-nginx.sh
 
+# Домен сайту Vapora не має збігатися з промо-доменом: nginx про дубль
+# server_name лише попереджає, і запити мовчки йдуть у перший блок.
+# Перевіряємо ДО збірки й заміни контейнерів: робочий стан ще не змінено.
+SITE_HOST="$(python3 ./domain_config.py site --env "$ENV_FILE")"
+if [[ -n "$SITE_HOST" ]] && "${COMPOSE[@]}" run --rm --no-deps --pull never -T --entrypoint grep nginx \
+        -rqswF "$SITE_HOST" /etc/nginx/promo.d 2>/dev/null; then
+    echo "ПОМИЛКА: SITE_DOMAIN ${SITE_HOST} уже підключений як промо-домен. Відʼєднайте його в панелі або змініть SITE_DOMAIN." >&2
+    [[ -f "$ROLLBACK_DIR/app.conf" ]] && cp "$ROLLBACK_DIR/app.conf" nginx/generated/app.conf
+    exit 1
+fi
+
 echo "==> Збірка образів (поточні сервіси ще працюють)"
 "${COMPOSE[@]}" build
 
@@ -167,7 +178,7 @@ rollback_core_runtime() {
             [[ -n "$sha" && -n "$ref" ]] || continue
             docker tag "$sha" "$ref" >/dev/null 2>&1 || true
         done < "$ROLLBACK_DIR/images.tsv"
-        "${COMPOSE[@]}" up -d --no-deps --force-recreate api bot scheduler maintenance dashboard miniapp || true
+        "${COMPOSE[@]}" up -d --no-deps --force-recreate api bot scheduler maintenance dashboard miniapp vapora-website || true
         # nginx завжди пересоздаємо ПІСЛЯ повернення API, щоб він резолвив актуальну IP.
         "${COMPOSE[@]}" up -d --no-deps --force-recreate nginx || true
     fi
@@ -265,6 +276,9 @@ echo "    API health: OK"
 echo "==> ФАЗА 4/6: основні застосунки"
 # Ці сервіси запускаємо лише після здорового API.
 "${COMPOSE[@]}" up -d --no-deps dashboard miniapp bot scheduler maintenance certbot
+# Сайт Vapora — статичний nginx. Його збій не відкочує магазин: перевіряється
+# окремо в кінці (check-public-routes.py --site) і лише попереджає.
+"${COMPOSE[@]}" up -d --no-deps vapora-website || echo "УВАГА: контейнер сайту Vapora не запустився" >&2
 
 # Bot/scheduler не мають HTTP health endpoint, тому тут перевіряємо, що вони не
 # завершилися одразу після старту. Dashboard/miniapp мають просто бути running.
@@ -372,6 +386,16 @@ if [[ "$public_routes_ok" != 1 ]]; then
     echo "Основні/старі домени або вітрина не пройшли health gate." >&2
     rollback_core_runtime
     exit 1
+fi
+
+# Сайт Vapora: окремий домен і сертифікат, тож його збій лише попереджає.
+if [[ -n "$SITE_HOST" ]]; then
+    if python3 "./check-public-routes.py" --env "$ENV_FILE" --site; then
+        :
+    else
+        echo "УВАГА: сайт ${SITE_HOST} не пройшов перевірку. Магазин і ACCORD не відкочувались." >&2
+        echo "       Сертифікат сайту: bash deploy/site-cert.sh" >&2
+    fi
 fi
 
 # ACCORD не відкочує ELFAR, але його недоступність видно в цьому ж виводі.
