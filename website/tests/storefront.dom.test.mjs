@@ -5,8 +5,8 @@ import { byText, catalog, mount, waitFor } from './helpers.mjs'
 test('home shows categories and in-stock products from the API, header and bottom nav are present', async () => {
   const app = mount()
   try {
-    await waitFor(() => app.document.querySelector('article.product') && app.document.querySelector('h1').textContent === 'Каталог ELFAR')
-    assert.equal(app.document.querySelector('h1').textContent, 'Каталог ELFAR')
+    await waitFor(() => app.document.querySelector('article.product') && app.document.querySelector('h1').textContent === 'Каталог Vapora')
+    assert.equal(app.document.querySelector('h1').textContent, 'Каталог Vapora')
     assert.deepEqual([...app.document.querySelectorAll('.category-name')].map((e) => e.textContent), ['Рідини', 'Пристрої'])
     const names = [...app.document.querySelectorAll('article.product h3')].map((e) => e.textContent)
     assert.ok(names.includes('Рідина Ягоди 30 мл'))
@@ -24,7 +24,7 @@ test('age gate blocks the first visit until confirmed and remembers the choice',
     assert.ok(byText(app.document, 'a', 'Покинути сайт'))
     byText(app.document, 'button', 'Мені є 18 років').click()
     await waitFor(() => !app.document.querySelector('[aria-labelledby="age-title"]'))
-    assert.equal(app.window.localStorage.getItem('elfar.age-confirmed'), 'true')
+    assert.equal(app.window.localStorage.getItem('vapora.age-confirmed'), 'true')
   } finally { app.close() }
 })
 
@@ -35,7 +35,7 @@ test('adding to cart opens the mini-cart drawer and stores the line', async () =
     byText(app.document, 'article.product', 'Ягоди').querySelector('.btn.primary').click()
     await waitFor(() => app.document.querySelector('.drawer'))
     assert.match(app.document.querySelector('#drawer-title').textContent, /Кошик · 1/)
-    const lines = JSON.parse(app.window.localStorage.getItem('elfar.cart'))
+    const lines = JSON.parse(app.window.localStorage.getItem('vapora.cart'))
     assert.deepEqual(lines.map((l) => [l.product_id, l.qty]), [[7, 1]])
     app.document.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape' }))
     await waitFor(() => !app.document.querySelector('.drawer'))
@@ -59,7 +59,7 @@ test('product page, search and unknown routes', async () => {
   try {
     await waitFor(() => app.document.querySelector('#product-title'))
     assert.equal(app.document.querySelector('#product-title').textContent, catalog.products[0].name)
-    await waitFor(() => /Рідина Ягоди 30 мл — ELFAR/.test(app.document.title), 'page title')
+    await waitFor(() => /Рідина Ягоди 30 мл — Vapora/.test(app.document.title), 'page title')
   } finally { app.close() }
   const search = mount({ path: '/search?q=под' })
   try {

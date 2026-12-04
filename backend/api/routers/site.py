@@ -34,6 +34,10 @@ CATALOG_LIMIT = 3000
 _SNIPPET = 220
 
 
+def site_name(shop) -> str:
+    return (getattr(shop, "site_name", "") or "").strip() or "Vapora"
+
+
 def _site_config(shop) -> dict:
     from shop.links import chat_link, app_link
     try:
@@ -41,7 +45,8 @@ def _site_config(shop) -> dict:
     except Exception:  # бот ще не налаштований — сайт працює без посилань
         bot_url = miniapp_url = ""
     return {
-        "shop_name": shop.shop_name,
+        # Сайт має власну назву (Vapora); бот і Mini App лишаються під shop_name.
+        "shop_name": site_name(shop),
         "currency": shop.currency,
         "min_age": shop.min_age,
         "age_gate": bool(shop.site_age_gate),

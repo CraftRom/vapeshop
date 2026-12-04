@@ -12,7 +12,7 @@ export function Blog() {
   const [draft, setDraft] = useState(q)
   const [limit, setLimit] = useState(12)
   const list = useLoad(() => api(`/api/public/blog?${new URLSearchParams({ q, rubric, limit: String(limit) })}`), [q, rubric, limit])
-  usePageMeta('Блог', 'Статті й поради від магазину ELFAR')
+  usePageMeta('Блог', 'Статті й поради від магазину Vapora')
   const nav = (changes) => {
     const next = new URLSearchParams(params)
     Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)))

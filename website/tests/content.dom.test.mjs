@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { byText, mount, response, waitFor } from './helpers.mjs'
 
-const post = { id: 3, slug: 'yak-obraty', title: 'Як обрати пристрій', excerpt: 'Короткий вступ', rubric: 'Поради', author_name: 'Редакція ELFAR',
+const post = { id: 3, slug: 'yak-obraty', title: 'Як обрати пристрій', excerpt: 'Короткий вступ', rubric: 'Поради', author_name: 'Редакція Vapora',
   published_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-21T10:00:00Z', reading_minutes: 3, cover_url: '', related: [],
   body: '## Перший крок\n\nТекст\n\n## Другий крок\n\n<script>window.hacked=true</script>\n\n[Погане](javascript:alert(1))\n\n[Каталог](/catalog)' }
 

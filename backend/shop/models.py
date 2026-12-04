@@ -195,7 +195,7 @@ class BlogPost(Base):
     body: Mapped[str] = mapped_column(Text)
     cover_url: Mapped[str] = mapped_column(String(512), default="", server_default="")
     cover_alt: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    author_name: Mapped[str] = mapped_column(String(120), default="Редакція ELFAR", server_default="Редакція ELFAR")
+    author_name: Mapped[str] = mapped_column(String(120), default="Редакція Vapora", server_default="Редакція Vapora")
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
     seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")

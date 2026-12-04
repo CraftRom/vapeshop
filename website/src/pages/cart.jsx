@@ -167,7 +167,7 @@ export function Checkout() {
   const [citySettlement, setCitySettlement] = useState('')
   const [cityOpen, setCityOpen] = useState(false)
   const [whOpen, setWhOpen] = useState(false)
-  const keyRef = useRef(sessionStorage.getItem('elfar.checkout-key') || newKey())
+  const keyRef = useRef(sessionStorage.getItem('vapora.checkout-key') || newKey())
   const delivery = config.data?.delivery
   usePageMeta('Оформлення замовлення')
   const items = useMemo(() => cart.map(({ product_id, qty }) => ({ product_id, qty })), [cart])
@@ -181,7 +181,7 @@ export function Checkout() {
     } catch (error) { setQuote(null); setQuoteError(error) }
   }
   useEffect(() => { if (items.length) requote() }, [JSON.stringify(items)])
-  useEffect(() => { sessionStorage.setItem('elfar.checkout-key', keyRef.current) }, [])
+  useEffect(() => { sessionStorage.setItem('vapora.checkout-key', keyRef.current) }, [])
   // Повторний покупець: дані з останнього замовлення (лише його власні).
   useEffect(() => {
     session().then(() => api('/api/web/checkout/defaults')).then((d) => setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => v && k in EMPTY && !f[k])) }))).catch(() => {})
@@ -209,8 +209,8 @@ export function Checkout() {
     try {
       const order = await api('/api/web/checkout', { method: 'POST', body })
       clearCart()
-      sessionStorage.removeItem('elfar.checkout-key')
-      sessionStorage.setItem(`elfar.order-${order.order_id}`, JSON.stringify(order))
+      sessionStorage.removeItem('vapora.checkout-key')
+      sessionStorage.setItem(`vapora.order-${order.order_id}`, JSON.stringify(order))
       go(`/order/${order.order_id}?new=1`)
     } catch (error) {
       if (error.status === 409) {
@@ -346,7 +346,7 @@ export function OrderStatus({ id }) {
   const [cancelError, setCancelError] = useState('')
   usePageMeta(`Замовлення №${id}`)
   const fresh = params.get('new') === '1'
-  const created = (() => { try { return JSON.parse(sessionStorage.getItem(`elfar.order-${id}`) || 'null') } catch { return null } })()
+  const created = (() => { try { return JSON.parse(sessionStorage.getItem(`vapora.order-${id}`) || 'null') } catch { return null } })()
   if (order.error?.status === 401 || order.error?.status === 404) return (
     <>
       <Breadcrumbs items={[{ label: 'Статус замовлення' }]} />

@@ -4,7 +4,7 @@ import { CSRF, byText, mount, response, type, waitFor } from './helpers.mjs'
 
 const QUOTE = { quote_token: 'a'.repeat(64), subtotal: '640.00', discount: '0.00', total: '640.00',
   items: [{ product_id: 7, qty: 2, name: 'Рідина Ягоди 30 мл', unit_price: '320.00', line_total: '640.00' }] }
-const cart = { 'elfar.cart': [{ product_id: 7, qty: 2, price: '320.00', name: 'Рідина Ягоди 30 мл' }] }
+const cart = { 'vapora.cart': [{ product_id: 7, qty: 2, price: '320.00', name: 'Рідина Ягоди 30 мл' }] }
 
 function fill(app) {
   const $ = (id) => app.document.getElementById(id)
@@ -49,9 +49,9 @@ test('guest checkout sends the server quote with CSRF and an idempotency key, th
     assert.equal(order.contact_phone, '0501234567')
     assert.equal(order.age_confirmed, true)
     assert.equal(order.terms_accepted, true)
-    assert.equal(app.window.localStorage.getItem('elfar.cart'), '[]')
+    assert.equal(app.window.localStorage.getItem('vapora.cart'), '[]')
     await waitFor(() => byText(app.document, '.eyebrow', 'Дякуємо'))
-    assert.ok(app.document.querySelector('.stages li[aria-current="step"]'))
+    await waitFor(() => app.document.querySelector('.stages li[aria-current="step"]'), 'order stages')
   } finally { app.close() }
 })
 

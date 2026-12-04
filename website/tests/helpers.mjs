@@ -21,7 +21,7 @@ export const catalog = {
   ],
 }
 export const config = {
-  shop_name: 'ELFAR', currency: 'UAH', min_age: 18, age_gate: true, hero_title: 'Каталог ELFAR', hero_text: 'Опис магазину',
+  shop_name: 'Vapora', currency: 'UAH', min_age: 18, age_gate: true, hero_title: 'Каталог Vapora', hero_text: 'Опис магазину',
   contacts: { phone: '+380 44 000 00 00', email: 'shop@example.com', hours: 'Пн–Пт 10–19', bot: 'https://t.me/example_bot' },
   delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: false },
   google_client_id: '', legal_ready: true,
@@ -44,13 +44,13 @@ export const byText = (document, selector, text) => [...document.querySelectorAl
 
 /** Монтує сайт за адресою path. routes(url, method, body) може повернути Response — інакше стандартні відповіді. */
 export function mount({ path = '/', storage = {}, routes = () => null, ageConfirmed = true } = {}) {
-  const dom = new JSDOM('<!doctype html><html><head><title>ELFAR</title><meta name="description" content="x"></head><body><div id="root"></div></body></html>',
-    { url: 'https://elfar.example' + path, runScripts: 'outside-only', pretendToBeVisual: true })
+  const dom = new JSDOM('<!doctype html><html><head><title>Vapora</title><meta name="description" content="x"></head><body><div id="root"></div></body></html>',
+    { url: 'https://vapora.example' + path, runScripts: 'outside-only', pretendToBeVisual: true })
   const { window } = dom
   const calls = []
   window.scrollTo = () => {}
   window.confirm = () => true
-  if (ageConfirmed) window.localStorage.setItem('elfar.age-confirmed', 'true')
+  if (ageConfirmed) window.localStorage.setItem('vapora.age-confirmed', 'true')
   for (const [k, v] of Object.entries(storage)) window.localStorage.setItem(k, JSON.stringify(v))
   window.fetch = async (input, options = {}) => {
     const url = new URL(input, window.location.href), method = options.method || 'GET'

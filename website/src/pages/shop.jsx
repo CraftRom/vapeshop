@@ -21,12 +21,12 @@ export function Home() {
     <>
       <section className="card hero">
         <div>
-          <p className="eyebrow">{config.data?.shop_name || 'ELFAR'} · {config.data?.min_age || 18}+</p>
+          <p className="eyebrow">{config.data?.shop_name || 'Vapora'} · {config.data?.min_age || 18}+</p>
           <h1>{config.data?.hero_title || 'Каталог магазину'}</h1>
           <p className="muted">{config.data?.hero_text || 'Огляд доступних розділів та інформація про магазин.'}</p>
           <div className="hero-actions"><Link className="btn primary" to="/catalog">Перейти до каталогу</Link><Link className="btn" to="/delivery">Доставка й оплата</Link></div>
         </div>
-        <div className="hero-art" aria-hidden="true"><span>ELFAR</span></div>
+        <div className="hero-art" aria-hidden="true"><span>{config.data?.shop_name || 'Vapora'}</span></div>
       </section>
       <section aria-labelledby="home-categories">
         <div className="section-head"><h2 id="home-categories">Категорії</h2><Link to="/catalog">Усі <Icon name="chevron" size={16} /></Link></div>
@@ -62,7 +62,7 @@ export function PostCard({ post }) {
 
 export function Catalog() {
   const catalog = useCatalog()
-  usePageMeta('Каталог', 'Категорії та всі позиції магазину ELFAR')
+  usePageMeta('Каталог', 'Категорії та всі позиції магазину Vapora')
   return (
     <>
       <Breadcrumbs items={[{ label: 'Каталог' }]} />

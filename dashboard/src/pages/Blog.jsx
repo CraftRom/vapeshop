@@ -8,9 +8,9 @@ import { PageHeader } from '../components/page'
 import { StateBadge } from '../components/StateBadge'
 import './blog.css'
 
-// Блог сайту ELFAR (за зразком панелі ACCORD): чернетки, відкладена
+// Блог сайту Vapora (за зразком панелі ACCORD): чернетки, відкладена
 // публікація, рубрики, SEO-поля, оптимістичне блокування версією.
-const blank = () => ({ title: '', slug: '', excerpt: '', rubric: '', body: '', cover_url: '', cover_alt: '', author_name: 'Редакція ELFAR',
+const blank = () => ({ title: '', slug: '', excerpt: '', rubric: '', body: '', cover_url: '', cover_alt: '', author_name: 'Редакція Vapora',
   status: 'draft', published_at: '', seo_title: '', seo_description: '' })
 const date = (value) => value ? new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
 function localDate(value) {
@@ -154,7 +154,7 @@ export default function Blog() {
     onSaved={(saved) => { setEditor(saved); setRevision((v) => v + 1); notify('Статтю збережено') }}
     onDeleted={() => { setEditor(null); setRevision((v) => v + 1); notify('Статтю видалено') }} /></div>
   return <div className="blog-admin">
-    <PageHeader title="Блог сайту" description="Статті й новини для сайту ELFAR: чернетки, відкладена публікація, SEO."
+    <PageHeader title="Блог сайту" description="Статті й новини для сайту Vapora: чернетки, відкладена публікація, SEO."
       actions={<div className="actions">{siteUrl && <a className="btn ghost" href={siteUrl + '/blog'} target="_blank" rel="noopener noreferrer">Відкрити блог</a>}<button className="btn primary" onClick={() => setEditor({})}>Нова стаття</button></div>} />
     <ErrorBar error={error} />
     <div className="blog-admin-filters">

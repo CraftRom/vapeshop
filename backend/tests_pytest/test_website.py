@@ -176,6 +176,7 @@ async def test_telegram_link_code_is_single_use_and_needs_google(env):
 
 @pytest.mark.asyncio
 async def test_documents_are_editable_and_render_seller_details(env, staff):
+    assert (await env.get('/api/public/site-config')).json()['shop_name'] == 'Vapora'
     page = (await env.get('/api/public/pages/delivery')).json()
     assert page['title'] == 'Доставка' and '{{' not in page['body']
     assert (await env.put('/api/documents/about', json={'body': '## Хто ми\n\n{{SHOP_NAME}} працює{{?SELLER_CODE}} {{SELLER_CODE}}{{/SELLER_CODE}}.'})).status_code in (401, 403)
@@ -183,7 +184,7 @@ async def test_documents_are_editable_and_render_seller_details(env, staff):
                            json={'body': '## Хто ми\n\n{{SHOP_NAME}} працює{{?SELLER_CODE}} {{SELLER_CODE}}{{/SELLER_CODE}}.'})).json()
     assert saved['is_default'] is False
     body = (await env.get('/api/public/pages/about')).json()['body']
-    assert settings.shop_name in body and '{{' not in body
+    assert 'Vapora' in body and settings.shop_name not in body and '{{' not in body
     reset = (await env.put('/api/documents/about', headers=staff, json={'body': ''})).json()
     assert reset['is_default'] is True
     assert (await env.get('/api/public/pages/unknown')).status_code == 422

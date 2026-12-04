@@ -1,4 +1,4 @@
-"""Публічний сайт ELFAR: акаунти покупців, сесії, привʼязка Telegram і блог.
+"""Публічний сайт Vapora: акаунти покупців, сесії, привʼязка Telegram і блог.
 
 Revision ID: d5f1a3c7e9b2
 Revises: c4e8a2d6f1b3
@@ -25,7 +25,7 @@ def upgrade() -> None:
     sa.Column('body', sa.Text(), nullable=False),
     sa.Column('cover_url', sa.String(length=512), server_default='', nullable=False),
     sa.Column('cover_alt', sa.String(length=200), server_default='', nullable=False),
-    sa.Column('author_name', sa.String(length=120), server_default='Редакція ELFAR', nullable=False),
+    sa.Column('author_name', sa.String(length=120), server_default='Редакція Vapora', nullable=False),
     sa.Column('status', sa.String(length=16), server_default='draft', nullable=False),
     sa.Column('seo_title', sa.String(length=120), server_default='', nullable=False),
     sa.Column('seo_description', sa.String(length=300), server_default='', nullable=False),

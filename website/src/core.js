@@ -82,10 +82,10 @@ function memory(initial) {
   return { get: () => value, set(next) { value = next; listeners.forEach((fn) => fn()) }, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) } }
 }
 
-export const cartStore = store('elfar.cart', [])
-export const favoritesStore = store('elfar.favorites', [])
-export const historyStore = store('elfar.search-history', [])
-export const ageStore = store('elfar.age-confirmed', false)
+export const cartStore = store('vapora.cart', [])
+export const favoritesStore = store('vapora.favorites', [])
+export const historyStore = store('vapora.search-history', [])
+export const ageStore = store('vapora.age-confirmed', false)
 export const accountStore = memory({ signed_in: false })
 export const drawerStore = memory(false)
 

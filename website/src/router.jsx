@@ -39,7 +39,7 @@ export function Link({ to, children, onClick, ...rest }) {
 /** Заголовок і опис сторінки для вкладки браузера й попереднього перегляду. */
 export function usePageMeta(title, description) {
   useEffect(() => {
-    document.title = title ? `${title} — ELFAR` : 'ELFAR — каталог магазину'
+    document.title = title ? `${title} — Vapora` : 'Vapora — каталог магазину'
     const meta = document.querySelector('meta[name="description"]')
     if (meta && description) meta.setAttribute('content', description.slice(0, 160))
   }, [title, description])

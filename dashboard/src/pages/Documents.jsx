@@ -7,7 +7,7 @@ import { PageHeader } from '../components/page'
 import { StateBadge } from '../components/StateBadge'
 import './blog.css'
 
-// Сторінки сайту ELFAR: оферта, політика, правила й довідка (доставка,
+// Сторінки сайту Vapora: оферта, політика, правила й довідка (доставка,
 // оплата, повернення, про магазин). Той самий Markdown-редактор, що в блогу;
 // реквізити й умови доставки підставляються з налаштувань під час показу.
 const PLACEHOLDERS = [
@@ -109,7 +109,7 @@ export default function Documents() {
   const doc = data.items.find((item) => item.key === active)
   const replace = (saved) => setData((old) => ({ ...old, items: old.items.map((item) => item.key === saved.key ? saved : item) }))
   return <div className="blog-admin">
-    <PageHeader title="Документи сайту" description="Оферта, політика, правила, доставка, оплата, повернення й «Про магазин» — сторінки сайту ELFAR" />
+    <PageHeader title="Документи сайту" description="Оферта, політика, правила, доставка, оплата, повернення й «Про магазин» — сторінки сайту Vapora" />
     <div className="card u-mb-5 legal-notice" role="note">
       <p className="u-m-0"><strong>Початкові шаблони враховують законодавство України</strong> (ЦК України, закони «Про захист прав споживачів», «Про електронну комерцію», «Про захист персональних даних»). Це не юридична консультація: перед публікацією покажіть текст юристу й звірте з фактичними умовами магазину.</p>
       {!data.seller_ready && <p className="u-mb-0"><StateBadge tone="warning">Бракує реквізитів</StateBadge> Заповніть назву, адресу та email або телефон у «Налаштування → Реквізити продавця» — без них сайт показує попередження на юридичних сторінках.</p>}

@@ -196,7 +196,7 @@ def seller_values(shop) -> dict:
         "SELLER_NAME": shop.seller_name, "SELLER_CODE": shop.seller_code,
         "SELLER_ADDRESS": shop.seller_address, "SELLER_EMAIL": shop.seller_email,
         "SELLER_PHONE": shop.seller_phone, "SITE": site,
-        "SHOP_NAME": shop.shop_name, "MIN_AGE": str(shop.min_age), "CURRENCY": shop.currency,
+        "SHOP_NAME": (getattr(shop, "site_name", "") or "").strip() or "Vapora", "MIN_AGE": str(shop.min_age), "CURRENCY": shop.currency,
         "DELIVERY_COST_FROM": str(shop.delivery_cost_from), "DELIVERY_DAYS": shop.delivery_days,
         "COD_PERCENT": _number(shop.cod_commission_percent), "COD_FIXED": _number(shop.cod_commission_fixed),
         "SUPPORT_HOURS": shop.support_hours,

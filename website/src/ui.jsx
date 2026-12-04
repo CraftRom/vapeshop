@@ -192,6 +192,8 @@ function SearchBox({ compact = false }) {
 }
 
 export function Header() {
+  const config = useConfig()
+  const siteName = config.data?.shop_name || 'Vapora'
   const cart = useStore(cartStore)
   const favorites = useStore(favoritesStore)
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
@@ -199,7 +201,7 @@ export function Header() {
     <header className="site-header">
       <a className="skip" href="#main">Перейти до вмісту</a>
       <div className="wrap header-row">
-        <Link to="/" className="logo" aria-label="ELFAR — на головну">ELFAR<sup>18+</sup></Link>
+        <Link to="/" className="logo" aria-label={`${siteName} — на головну`}>{siteName}<sup>18+</sup></Link>
         <div className="header-search"><SearchBox /></div>
         <nav className="header-links" aria-label="Особисте">
           <Link to="/favorites">Обране{favorites.length > 0 && <span className="count" aria-label={`${favorites.length} в обраному`}>{favorites.length}</span>}</Link>
@@ -224,7 +226,7 @@ export function Header() {
 
 export function Footer() {
   const config = useConfig()
-  const name = config.data?.shop_name || 'ELFAR'
+  const name = config.data?.shop_name || 'Vapora'
   return (
     <footer className="site-footer">
       <div className="wrap footer-row">

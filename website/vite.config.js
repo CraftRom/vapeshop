@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Дайджест вихідних файлів (як у ACCORD): збірка однозначна навіть без
-// підняття версії. Доступний у застосунку як __ELFAR_SITE_RELEASE__ і
+// підняття версії. Доступний у застосунку як __VAPORA_SITE_RELEASE__ і
 // віддається як /release.json для перевірки після деплою.
 function sourceFiles(root, dir, out = []) {
   for (const name of readdirSync(join(root, dir))) {
@@ -25,15 +25,15 @@ function releasePlugin(component) {
   const digest = hash.digest('hex')
   const release = { component, digest, id: `${component}+${digest.slice(0, 12)}` }
   return {
-    name: 'elfar-release',
-    config: () => ({ define: { __ELFAR_SITE_RELEASE__: JSON.stringify(release.id) } }),
+    name: 'vapora-release',
+    config: () => ({ define: { __VAPORA_SITE_RELEASE__: JSON.stringify(release.id) } }),
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'release.json', source: JSON.stringify({ ...release, built_at: new Date().toISOString() }) + '\n' })
     },
   }
 }
 
-// Сайт живе в корені власного домену (ELFAR_SITE_DOMAIN), тож base = '/'.
+// Сайт живе в корені власного домену (SITE_DOMAIN), тож base = '/'.
 export default defineConfig({
   plugins: [react(), releasePlugin('website')],
   base: '/',

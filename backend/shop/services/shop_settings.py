@@ -151,6 +151,7 @@ class ShopSettings:
     google_client_id: str = ""
     # Вікове підтвердження перед першим переглядом сайту (18+).
     site_age_gate: bool = True
+    site_name: str = "Vapora"
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""

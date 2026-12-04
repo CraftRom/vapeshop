@@ -821,6 +821,7 @@ class ShopSettingsIn(BaseModel):
     site_url: str | None = Field(None, max_length=255, pattern=r"^$|^https?://[A-Za-z0-9.-]+(:[0-9]{2,5})?/?$")
     google_client_id: str | None = Field(None, max_length=255, pattern=r"^$|^[A-Za-z0-9._-]+$")
     site_age_gate: bool | None = None
+    site_name: str | None = Field(None, min_length=1, max_length=60)
     site_hero_title: str | None = Field(None, max_length=120)
     site_hero_text: str | None = Field(None, max_length=400)
     support_hours: str | None = Field(None, max_length=200)
@@ -950,6 +951,7 @@ class ShopSettingsOut(BaseModel):
     site_url: str = ""
     google_client_id: str = ""
     site_age_gate: bool = True
+    site_name: str = "Vapora"
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""
