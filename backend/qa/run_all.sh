@@ -134,6 +134,7 @@ run_node chat-drafts-persist tests/chat-drafts-persistence.mjs dashboard
 run_node filters tests/filters.mjs dashboard
 run_node new-markers tests/new-order-message-markers.mjs dashboard
 run_node commerce tests/commerce.mjs dashboard
+run_node site-readiness tests/site-readiness.mjs dashboard
 run_node commerce-dom tests/commerce.dom.mjs dashboard
 run_node orders-attention tests/orders-attention.dom.mjs dashboard
 run_node catalog-import tests/catalog-import.dom.mjs dashboard

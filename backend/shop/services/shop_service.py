@@ -113,14 +113,14 @@ async def add_to_cart(repo: Repository, user_id: int, product_id: int, delta: in
 
     # Сумісний fallback для тестових/несQL repository.
     product = await repo.get_product(product_id)
-    if delta >= 0 and (not product or not product.is_published):
+    if delta >= 0 and (not product or not product.published_in("miniapp")):
         return None
 
     current = next(
         (line.qty for line in await repo.get_cart(user_id) if line.product_id == product_id), 0
     )
     new_qty = max(current + delta, 0)
-    if product and product.is_published:
+    if product and product.published_in("miniapp"):
         new_qty = min(new_qty, max(product.stock, 0))
     if new_qty <= 0:
         await repo.set_cart_qty(user_id, product_id, 0)
@@ -134,15 +134,16 @@ async def cart_subtotal(repo: Repository, user_id: int) -> Decimal:
     return sum((line.line_total for line in await repo.get_cart(user_id)), Decimal(0))
 
 
-async def validate_cart(repo: Repository, user_id: int) -> list[str]:
-    return cart_problems(await repo.get_cart(user_id))
+async def validate_cart(repo: Repository, user_id: int, channel: str | None = None) -> list[str]:
+    return cart_problems(await repo.get_cart(user_id), channel)
 
 
-def cart_problems(lines) -> list[str]:
+def cart_problems(lines, channel: str | None = None) -> list[str]:
+    """channel: "site" — сайт Vapora, "miniapp" — бот і Mini App, None — лише загальна публікація."""
     problems = []
     for line in lines:
         product = line.product
-        if not product or not product.is_published:
+        if not product or not product.published_in(channel):
             problems.append(f"«{product.name if product else 'товар'}» більше недоступний")
         elif product.stock < line.qty:
             problems.append(f"«{product.name}»: в наявності {product.stock} шт, у кошику {line.qty}")
@@ -200,13 +201,13 @@ class CheckoutQuote:
 
 
 async def checkout_quote(repo: Repository, user: User, *, promo_code=None,
-                         use_bonus=False, lines=None, shop=None) -> CheckoutQuote:
+                         use_bonus=False, lines=None, shop=None, channel: str | None = None) -> CheckoutQuote:
     """One calculation for preview and checkout; a quote reserves nothing."""
     if lines is None:
         lines = await repo.get_cart(user.id)
     if not lines:
         raise CheckoutQuoteError("Кошик порожній")
-    problems = cart_problems(lines)
+    problems = cart_problems(lines, channel)
     if problems:
         raise CheckoutQuoteError("Змінилася наявність:\n• " + "\n• ".join(problems))
     shop = shop or await get_shop_settings(repo)
@@ -275,9 +276,12 @@ async def create_order(
         return replay
     lines = await repo.get_cart(user.id)
     shop = await get_shop_settings(repo)
+    # Сайт і Telegram мають власні правила показу (Category.show_on_site / show_in_miniapp).
+    from shop.models import WEBSITE_CHANNEL
+    channel = "site" if (attribution or {}).get("channel") == WEBSITE_CHANNEL else "miniapp"
     try:
         quote = await checkout_quote(repo, user, promo_code=promo_code,
-                                     use_bonus=use_bonus, lines=lines, shop=shop)
+                                     use_bonus=use_bonus, lines=lines, shop=shop, channel=channel)
     except CheckoutQuoteError as exc:
         # The first request can commit between the initial lookup and cart read.
         return await _checkout_replay(repo, user.id, checkout_key) or (None, str(exc))
@@ -365,7 +369,7 @@ async def create_order(
             if updated is None:
                 for product_id, qty in reversed(reserved):
                     await repo.adjust_stock(product_id, qty)
-                fresh_problems = await validate_cart(repo, user.id)
+                fresh_problems = await validate_cart(repo, user.id, channel)
                 detail = "\n• ".join(fresh_problems) if fresh_problems else "товар уже забрав інший покупець"
                 return None, "Змінилася наявність:\n• " + detail
             reserved.append((line.product_id, line.qty))

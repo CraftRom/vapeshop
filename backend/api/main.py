@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.auth import authenticate, create_token, Principal, require_sysadmin, require_staff
-from api.routers import site as site_router, blog as blog_router, website_shop
+from api.routers import site as site_router, blog as blog_router, website_shop, seo as seo_router
 from api.routers import (
     backups as backups_router, bots as bots_router, broadcasts, catalog, customers,
     logs as logs_router, media as media_router,
@@ -347,6 +347,7 @@ app.include_router(site_router.admin, prefix="/api/documents", tags=["site-admin
 app.include_router(blog_router.public, prefix="/api/public/blog", tags=["blog"])
 app.include_router(blog_router.admin, prefix="/api/blog", tags=["blog-admin"])
 app.include_router(website_shop.router, prefix="/api/web", tags=["website-shop"])
+app.include_router(seo_router.router, prefix="/api/public/seo", tags=["seo"])
 
 
 from fastapi.exceptions import RequestValidationError

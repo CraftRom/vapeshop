@@ -39,6 +39,32 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 `TrustedHost` та обмеження кабінету/оформлення (POST з іншого домену — 403). Поле «Адреса сайту» в панелі
 діє лише коли `SITE_DOMAIN` порожній; Client ID з панелі має пріоритет над `.env`.
 
+## Каталог на сайті й у Mini App
+
+Один каталог, два канали. У категорії й субкатегорії є «Показувати на сайті» та «Показувати в Mini App і
+боті» (`show_on_site`, `show_in_miniapp`). Вимкнений канал ховає там групу і всі її товари — у списках,
+картці, кошику й оформленні (`_published(channel)` у `shop/repo/sql/_common.py`, `Product.published_in`).
+
+На сайт додатково потрапляє лише готова картка (`shop/services/product_quality.py`): назва від 3 символів,
+ціна, фото, опис від 80 символів, категорія чи субкатегорія. Чого бракує — `site_issues` у відповіді панелі;
+фільтр `inventory=attention` і `GET /api/catalog/products/quality` дають список і лічильник «Потребує уваги».
+
+## SEO
+
+Як у ACCORD NICHE (`shop/services/seo.py`, `api/routers/seo.py`, серверний блок сайту в
+`deploy/domain_config.py`):
+
+- `index.html` містить SSI-include `/__seo_head`; nginx передає адресу в `X-Site-Path`, API віддає title,
+  description, robots, canonical, Open Graph і JSON-LD. Якщо API не відповів — лишаються типові теги;
+- `auth_request /__page_exists`: невідома сторінка — HTTP 404 з тим самим SPA (без «м'яких» 404);
+- `/sitemap.xml` і `/robots.txt` будує API. Canonical і sitemap — від `https://SITE_DOMAIN`;
+- товар `/product/<id>-<slug>`, категорія `/catalog/<id>-<slug>`; slug — транслітерація назви (та сама
+  функція в `website/src/core.js` і `seo.slugify`), тож зміна назви не ламає старі посилання;
+- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex` і `Disallow`.
+
+Після деплою: `curl -s https://<SITE_DOMAIN>/product/<id> | grep canonical`, Search Console → «Файли
+Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml`.
+
 ## Маршрути
 
 `/`, `/catalog`, `/catalog/{id}-{назва}`, `/product/{id}-{назва}`, `/search?q=`, `/favorites`, `/cart`,

@@ -59,7 +59,7 @@ async def start_checkout(
         await callback.answer("Оформлення вже розпочато", show_alert=True)
         return
 
-    problems = await svc.validate_cart(repo, user.id)
+    problems = await svc.validate_cart(repo, user.id, "miniapp")
     if problems:
         await callback.answer("Змінилася наявність, перевірте кошик", show_alert=True)
         return

@@ -126,6 +126,8 @@ def sample(name: str, field):
         return "https://example-shop.test/probe"
     if name == "google_client_id":
         return "123-probe.apps.googleusercontent.com"
+    if name == "google_site_verification":
+        return "probe_verification_token_0123456789"
     if name in ("bot_username", "miniapp_short_name"):
         return "probe_bot"
     if name == "currency":

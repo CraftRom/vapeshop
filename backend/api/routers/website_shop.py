@@ -302,6 +302,12 @@ class QuoteIn(BaseModel):
 async def _sync_cart(repo, user_id, items):
     if len({line.product_id for line in items}) != len(items):
         raise HTTPException(422, "Один товар вказано декілька разів")
+    # Сайт продає лише те, що показує: прихована на сайті група чи незаповнена
+    # картка не потрапляє в замовлення навіть зі старого кошика браузера.
+    found = {p.id: p for p in await repo.products_by_ids([line.product_id for line in items])}
+    hidden = [line.product_id for line in items if not (found.get(line.product_id) and found[line.product_id].published_in("site"))]
+    if hidden:
+        raise HTTPException(409, "Деякі товари більше недоступні на сайті — оновіть кошик")
     try:
         await repo.replace_cart(user_id, [(line.product_id, line.qty) for line in items])
     except ValueError as exc:
@@ -320,7 +326,7 @@ async def cart_check(data: QuoteIn, repo: Repository = Depends(get_repo)):
     lines = []
     for line in data.items:
         p = found.get(line.product_id)
-        sellable = bool(p and p.is_published and p.price and p.price > 0)
+        sellable = bool(p and p.published_in("site") and p.price and p.price > 0)
         stock = max(int(p.stock or 0), 0) if p else 0
         lines.append({"product_id": line.product_id, "qty": line.qty,
                       "available": sellable and stock > 0, "stock": stock if sellable else 0,
@@ -336,7 +342,7 @@ async def quote(data: QuoteIn, request: Request, response: Response, repo: Repos
     user = await repo.get_user(account.user_id)
     await _sync_cart(repo, user.id, data.items)
     try:
-        q = await svc.checkout_quote(repo, user, promo_code=data.promo_code, use_bonus=data.use_bonus)
+        q = await svc.checkout_quote(repo, user, promo_code=data.promo_code, use_bonus=data.use_bonus, channel="site")
     except svc.CheckoutQuoteError as exc:
         raise HTTPException(409, str(exc)) from exc
     result = q.payload()
@@ -403,6 +409,10 @@ async def checkout(data: WebsiteCheckoutIn, request: Request, repo: Repository =
         raise HTTPException(422, "Для курʼєрської доставки не передавайте код відділення")
     if data.delivery_warehouse_ref and not data.delivery_city_ref:
         raise HTTPException(422, "Для вибраного відділення потрібен населений пункт із довідника")
+    cart_ids = [line.product_id for line in await repo.get_cart(user.id)]
+    on_site = {p.id for p in await repo.products_by_ids(cart_ids) if p.published_in("site")}
+    if any(pid not in on_site for pid in cart_ids):
+        raise HTTPException(409, "Деякі товари більше недоступні на сайті — оновіть кошик")
     if not user.age_confirmed:
         await repo.confirm_age(user)
         user = await repo.get_user(user.id) or user

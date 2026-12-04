@@ -326,6 +326,7 @@ export const api = {
     patch: (id, data) => request(`/catalog/products/${id}`, { method: 'PATCH', body: data }),
     list: (params) => request('/catalog/products', { params }),
     create: (data) => request('/catalog/products', { method: 'POST', body: data }),
+    quality: () => request('/catalog/products/quality'),
     update: (id, data) => request(`/catalog/products/${id}`, { method: 'PUT', body: data }),
     setStock: (id, stock) => request(`/catalog/products/${id}/stock`, { method: 'PATCH', body: { stock } }),
     adjustStock: (id, delta) => request(`/catalog/products/${id}/stock-delta`, { method: 'PATCH', body: { delta } }),

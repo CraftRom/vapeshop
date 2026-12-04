@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { RouterProvider, useRoute } from './router.jsx'
-import { idFrom, session } from './core.js'
+import { idFrom, session, useConfig } from './core.js'
 import { AgeGate, BottomNav, Footer, Header, MiniCart } from './ui.jsx'
 import { Catalog, Category, Favorites, Home, Product, Search } from './pages/shop.jsx'
 import { Cart, Checkout, OrderStatus } from './pages/cart.jsx'
@@ -25,11 +25,19 @@ export function page(path) {
     case 'order': return second && /^\d+$/.test(second) ? <OrderStatus key={second} id={Number(second)} /> : <NotFound />
     case 'login': return <Login />
     case 'profile': return !second ? <Profile /> : ['orders', 'settings'].includes(second) && !third ? <Profile tab={second} /> : <NotFound />
-    case 'blog': return second ? (third ? <NotFound /> : <Article key={second} slug={second} />) : <Blog />
+    case 'blog': return <BlogRoute second={second} third={third} />
     case 'contacts': return <Contacts />
     case 'maintenance': return <Maintenance />
     default: return DOCS.includes(head) && !second ? <DocPage key={head} docKey={head} /> : <NotFound />
   }
+}
+
+/** Блог можна вимкнути в панелі: тоді /blog — звичайна сторінка «не знайдено». */
+function BlogRoute({ second, third }) {
+  const config = useConfig()
+  if (config.data?.blog_enabled === false) return <NotFound />
+  if (!config.data && !config.error) return null  // не запитуємо статті, доки не відомо, чи блог увімкнено
+  return second ? (third ? <NotFound /> : <Article key={second} slug={second} />) : <Blog />
 }
 
 function Layout() {

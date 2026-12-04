@@ -52,7 +52,29 @@ export function publicationState(product) {
   const buyable=visible && Number(product.stock)>0
   return {visible,buyable,label:!visible?'Не опубліковано в магазині':buyable?'Доступний у магазині':'У магазині, немає в наявності'}
 }
-export const INVENTORY=[['available','У наявності'],['low','Залишок до 3 шт.'],['out','Немає в наявності'],['unpriced','Активні без ціни'],['missing_photos','Без зображення'],['hidden','Приховані']]
+// Ті самі правила, що в backend/shop/services/product_quality.py.
+export const SITE_RULES={nameMin:3,descriptionMin:80}
+export const SITE_ISSUES={name:`Назва коротша за ${SITE_RULES.nameMin} символи`,price:'Немає ціни',photo:'Немає фото',description:`Опис коротший за ${SITE_RULES.descriptionMin} символів`,category:'Не вибрано категорію чи субкатегорію'}
+/** Чого бракує картці для сайту — живий розрахунок для форми (сервер рахує так само). */
+export function siteIssues(form){
+  const text=(v)=>String(v||'').trim()
+  const issues=[]
+  if(text(form.name).length<SITE_RULES.nameMin)issues.push('name')
+  if(!(Number(form.price)>0))issues.push('price')
+  if(!text(form.photo_url)&&!form.has_photo)issues.push('photo')
+  if(text(form.description).length<SITE_RULES.descriptionMin)issues.push('description')
+  if(!form.category_id&&!form.subcategory_id)issues.push('category')
+  return issues
+}
+/** Стан товару на сайті Vapora і в Telegram (бот + Mini App). */
+export function channelState(product){
+  const issues=product.site_issues||siteIssues(product)
+  const active=Boolean(product.is_active&&Number(product.price)>0)
+  const site=!product.is_active?{tone:'hidden',label:'Прихований'}:issues.length?{tone:'warn',label:'Потребує уваги'}:product.on_site===false?{tone:'hidden',label:'Категорія прихована на сайті'}:{tone:'ok',label:'Показується'}
+  const miniapp=!active?{tone:'hidden',label:product.is_active?'Без ціни':'Прихований'}:product.in_miniapp===false?{tone:'hidden',label:'Категорія прихована в Mini App'}:{tone:'ok',label:'Показується'}
+  return {site,miniapp,issues}
+}
+export const INVENTORY=[['attention','Потребує уваги (не на сайті)'],['available','У наявності'],['low','Залишок до 3 шт.'],['out','Немає в наявності'],['unpriced','Активні без ціни'],['missing_photos','Без зображення'],['hidden','Приховані']]
 
 const groups=[
   {title:'Продажі',items:[['/','Огляд магазину'],['/orders','Замовлення','orders'],['/customers','Клієнти'],['/support','Підтримка','support']]},

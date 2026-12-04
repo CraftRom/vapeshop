@@ -224,6 +224,12 @@ class Category(Base):
     description: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Канали показу: сайт Vapora і Telegram (бот + Mini App) вмикаються окремо.
+    show_on_site: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    show_in_miniapp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    # SEO сторінки категорії на сайті; порожні — скласти автоматично.
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
 
     products: Mapped[list[Product]] = relationship(back_populates="category", passive_deletes=True)
     subcategories: Mapped[list[Subcategory]] = relationship(back_populates="category", passive_deletes=True)
@@ -238,6 +244,12 @@ class Subcategory(Base):
     description: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Канали показу: сайт Vapora і Telegram (бот + Mini App) вмикаються окремо.
+    show_on_site: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    show_in_miniapp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
+    # SEO сторінки категорії на сайті; порожні — скласти автоматично.
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
     category: Mapped[Category | None] = relationship(back_populates="subcategories")
     products: Mapped[list[Product]] = relationship(back_populates="subcategory", passive_deletes=True)
 
@@ -270,6 +282,12 @@ class Product(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Готове поле для пошуку без урахування регістру (ILIKE не використовує індекс)
     name_lower: Mapped[str] = mapped_column(String(255), default="")
+    # SEO картки на сайті. Порожні поля складаються з назви, категорії й опису.
+    seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    image_alt: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Для lastmod у sitemap.
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     category: Mapped[Category | None] = relationship(back_populates="products")
     subcategory: Mapped[Subcategory | None] = relationship(back_populates="products")

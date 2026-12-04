@@ -152,6 +152,10 @@ class ShopSettings:
     # Вікове підтвердження перед першим переглядом сайту (18+).
     site_age_gate: bool = True
     site_name: str = "Vapora"
+    # Блог на сайті: вимкнений ховає розділ, статті, посилання й sitemap блогу.
+    blog_enabled: bool = True
+    # Google Search Console (метод «тег HTML»): лише значення content.
+    google_site_verification: str = ""
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""

@@ -119,7 +119,7 @@ export function ProductCard({ product, onAdd }) {
   return (
     <article className="card product">
       <Link to={productPath(product)} className="product-link">
-        <Photo src={product.photo} alt={product.name} />
+        <Photo src={product.photo} alt={product.image_alt || product.name} />
         <span className="meta">{[product.subcategory_name || product.category_name, product.sku].filter(Boolean).join(' · ')}</span>
         <h3>{product.name}</h3>
       </Link>
@@ -214,7 +214,7 @@ export function Header() {
       <div className="wrap mobile-search"><SearchBox compact /></div>
       <nav className="wrap main-nav" aria-label="Розділи">
         <Link to="/catalog">Каталог</Link>
-        <Link to="/blog">Блог</Link>
+        {config.data?.blog_enabled !== false && <Link to="/blog">Блог</Link>}
         <Link to="/delivery">Доставка</Link>
         <Link to="/payment">Оплата</Link>
         <Link to="/contacts">Контакти</Link>

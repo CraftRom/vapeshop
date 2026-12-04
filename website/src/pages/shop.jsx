@@ -12,7 +12,9 @@ import { NotFound } from './content.jsx'
 export function Home() {
   const catalog = useCatalog()
   const config = useConfig()
-  const blog = useLoad(() => api('/api/public/blog?limit=3'))
+  // Вимкнений у панелі блог не запитуємо зовсім (сервер однаково віддасть 404).
+  const blogOn = config.data ? config.data.blog_enabled !== false : null
+  const blog = useLoad(() => blogOn ? api('/api/public/blog?limit=3') : Promise.resolve(null), [blogOn])
   usePageMeta(null, config.data?.hero_text)
   const products = catalog.data?.products || []
   // Асортимент: спершу новинки й акції, потім решта — як у вітрині Mini App.
@@ -240,7 +242,7 @@ export function Product({ part }) {
     <>
       <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, ...(category ? [{ label: category.name, to: categoryPath(category) }] : []), { label: p.name }]} />
       <div className="product-page">
-        <Photo src={p.photo} alt={p.name} label="Основне фото" className="big" />
+        <Photo src={p.photo} alt={p.image_alt || p.name} label="Основне фото" className="big" />
         <section className="card buy" aria-labelledby="product-title">
           <span className="meta">{[p.category_name, p.subcategory_name, `Артикул ${p.sku}`].filter(Boolean).join(' · ')}</span>
           <h1 id="product-title">{p.name}</h1>

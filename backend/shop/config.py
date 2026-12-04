@@ -213,6 +213,8 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     site_age_gate: bool = True
     site_name: str = "Vapora"
+    blog_enabled: bool = True
+    google_site_verification: str = ""
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""

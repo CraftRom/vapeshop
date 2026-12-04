@@ -68,3 +68,13 @@ test('signed-in profile lists own orders', async () => {
     await waitFor(() => !app.document.querySelector('.order-row'))
   } finally { app.close() }
 })
+
+test('blog switched off in the panel disappears from the menu and its address', async () => {
+  const { config } = await import('./helpers.mjs')
+  const app = mount({ path: '/blog', routes: (url) => url.pathname === '/api/public/site-config' ? response({ ...config, blog_enabled: false }) : null })
+  try {
+    await waitFor(() => app.document.querySelector('.empty h2')?.textContent === 'Сторінку не знайдено', 'blog route must become 404')
+    assert.equal([...app.document.querySelectorAll('.main-nav a')].some((a) => a.getAttribute('href') === '/blog'), false)
+    assert.equal(app.calls.some((c) => c.url.pathname.startsWith('/api/public/blog')), false)
+  } finally { app.close() }
+})

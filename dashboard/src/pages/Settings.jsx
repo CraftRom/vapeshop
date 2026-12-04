@@ -186,6 +186,8 @@ const FIELDS = [
       { key: 'site_name', label: 'Назва сайту', hint: 'Показується в шапці, заголовках сторінок і документах сайту. Бот і Mini App лишаються під назвою магазину' },
       { key: 'site_age_gate', label: 'Вікове підтвердження при першому відвідуванні', bool: true,
         hint: 'Діалог «Мені є 18 років» / «Покинути сайт». Вимикати лише якщо його показує інший шар' },
+      { key: 'blog_enabled', label: 'Блог на сайті', bool: true,
+        hint: 'Вимкнений блог зникає з меню, sitemap і пошуку (адреси /blog віддають 404). Статті в панелі зберігаються' },
       { key: 'site_hero_title', label: 'Заголовок головної', hint: 'Порожньо — «Каталог магазину»' },
       { key: 'site_hero_text', label: 'Текст під заголовком', hint: 'Одне-два речення про магазин' },
       { key: 'support_hours', label: 'Графік підтримки', hint: 'Пн–Пт 10:00–19:00' },
@@ -197,7 +199,8 @@ const FIELDS = [
     title: 'Сайт: домен і вхід',
     hint: 'Порожні поля беруться зі змінних ELFAR_SITE_URL і ELFAR_GOOGLE_CLIENT_ID.',
     items: [
-      { key: 'site_url', label: 'Адреса сайту', hint: 'https://elfar.example — без шляху. Потрібна для перевірки Origin і посилань' },
+      { key: 'google_site_verification', label: 'Google Search Console', hint: 'Лише значення content із тегу google-site-verification (метод «Тег HTML»)' },
+      { key: 'site_url', label: 'Адреса сайту', hint: 'Діє лише коли SITE_DOMAIN у .env порожній: інакше адреса сайту — https://SITE_DOMAIN. Сайт і панель мають різні домени' },
       { key: 'google_client_id', label: 'Google OAuth Client ID',
         hint: 'Google Cloud → APIs & Services → Credentials → OAuth client (Web). Authorized JavaScript origins — адреса сайту' },
     ],

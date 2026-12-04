@@ -34,9 +34,14 @@ async def env(monkeypatch):
             m.Category(id=1, name='Рідини'), m.Category(id=2, name='Приховані', is_active=False),
             m.Subcategory(id=1, name='Сольові', category_id=1),
             m.Product(id=1, sku='P1', name='Рідина 30 мл', name_lower='рідина 30 мл', category_id=1,
-                      subcategory_id=1, price=Decimal('600'), stock=5, description='Опис ' * 80),
+                      subcategory_id=1, price=Decimal('600'), stock=5, description='Опис ' * 80,
+                      photo_url='/media/p1.jpg'),
             m.Product(id=2, sku='P2', name='Картридж', name_lower='картридж', category_id=1,
-                      price=Decimal('400'), stock=1, is_new=True),
+                      price=Decimal('400'), stock=1, is_new=True, photo_url='/media/p2.jpg',
+                      description='Змінний картридж для подів: сумісність, обʼєм і поради щодо заміни. ' * 2),
+            # Старий товар без фото й опису: є в Mini App, але не на сайті.
+            m.Product(id=5, sku='P5', name='Старий товар', name_lower='старий товар', category_id=1,
+                      price=Decimal('100'), stock=5),
             m.Product(id=3, sku='P3', name='Знятий', name_lower='знятий', category_id=1,
                       price=Decimal('100'), stock=5, is_active=False),
             m.Product(id=4, sku='P4', name='Прихована категорія', name_lower='x', category_id=2,
@@ -282,6 +287,9 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
         ("/assets/index-1.js", True): (200, {"content-type": "text/javascript"}, b""),
         ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vapora"}'),
         ("/api/orders", True): (404, {}, b""),
+        ("/robots.txt", True): (200, {}, b"User-agent: *\nSitemap: https://shop.example.com/sitemap.xml\n"),
+        ("/sitemap.xml", True): (200, {}, b"<urlset></urlset>"),
+        ("/product/999999999-check", True): (404, {}, b""),
     }
 
     def require(ok, host, path, result):
@@ -289,6 +297,15 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
             raise RuntimeError(path)
 
     routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    # Без ssi on nginx віддає директиви як є — теги <head> не підставлено.
+    answers[("/", True)] = (200, {"content-type": "text/html"}, html + b'<!--# include virtual="/__seo_head" -->')
+    with pytest.raises(RuntimeError, match="SSI is off"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/", True)] = (200, {"content-type": "text/html"}, html)
+    answers[("/product/999999999-check", True)] = (200, {}, b"")
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/product/999999999-check", True)] = (404, {}, b"")
     answers[("/api/orders", True)] = (401, {}, b"")
     with pytest.raises(RuntimeError, match="must be closed"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
@@ -324,3 +341,91 @@ def test_site_actions_only_accept_the_site_domain(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         ws._require_csrf(req("elfar.pp.ua"))
     assert "своєму домені" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_old_products_without_key_data_stay_off_the_site_but_get_flagged(env):
+    """Старий товар без фото й опису: є в Mini App, на сайті — ні, у панелі — «Потребує уваги»."""
+    from api.schemas import ProductOut
+    repo = SqlRepository(env.session)
+    assert 5 not in [p['id'] for p in (await env.get('/api/public/catalog')).json()['products']]
+    assert (await env.get('/api/public/products/5')).status_code == 404
+    assert 5 in [p.id for p in await repo.list_products(channel='miniapp')]
+    old = ProductOut.model_validate(await repo.get_product(5))
+    assert old.site_issues == ['photo', 'description'] and 'seo_title' in old.seo_hints
+    assert ProductOut.model_validate(await repo.get_product(1)).site_issues == []
+    flagged = await repo.list_products(inventory='attention')
+    assert [p.id for p in flagged] == [4, 5]  # 4 — активний товар у прихованій категорії
+    assert await repo.count_products(only_active=False, inventory='attention') == 2
+    # Покупець не купить його на сайті навіть зі старого кошика браузера.
+    headers = await csrf(env)
+    response = await env.post('/api/web/checkout/quote', headers=headers, json={'items': [{'product_id': 5, 'qty': 1}]})
+    assert response.status_code == 409 and 'недоступні на сайті' in response.json()['detail']
+    check = (await env.post('/api/web/cart/check', json={'items': [{'product_id': 5, 'qty': 1}]})).json()['items'][0]
+    assert check['available'] is False
+
+
+@pytest.mark.asyncio
+async def test_category_channels_hide_groups_separately_on_site_and_in_miniapp(env):
+    repo = SqlRepository(env.session)
+    await repo.update_category(1, {'show_on_site': False})
+    data = (await env.get('/api/public/catalog')).json()
+    assert data['products'] == [] and data['categories'] == []
+    assert sorted(p.id for p in await repo.list_products(channel='miniapp')) == [1, 2, 5]
+    await repo.update_category(1, {'show_on_site': True, 'show_in_miniapp': False})
+    assert await repo.list_products(channel='miniapp') == [] and await repo.list_categories(channel='miniapp') == []
+    assert sorted(p['id'] for p in (await env.get('/api/public/catalog')).json()['products']) == [1, 2]
+    product = await repo.get_product(1)
+    assert product.published_in('site') and not product.published_in('miniapp') and product.is_published
+    # Субкатегорія з прихованою для Mini App батьківською категорією теж прихована.
+    assert await repo.list_subcategories(channel='miniapp') == []
+
+
+@pytest.mark.asyncio
+async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    repo = SqlRepository(env.session)
+    head = await seo.head_for(repo, '/product/1-old-name?utm_source=x')
+    assert '<link rel="canonical" href="https://shop.example.com/product/1-ridyna-30-ml" />' in head
+    assert '"@type":"Product"' in head and '"price":"600.00"' in head and 'og:image' in head
+    assert '<title>Рідина 30 мл — купити за 600 грн | Vapora</title>' in head
+    await repo.update_product(1, {'seo_title': 'Рідина <script>alert(1)</script>', 'seo_description': 'Свій опис'})
+    head = await seo.head_for(repo, '/product/1')
+    assert '<script>alert' not in head and 'Свій опис' in head
+    assert await seo.page_exists(repo, '/product/1-x') and not await seo.page_exists(repo, '/product/5')
+    assert not await seo.page_exists(repo, '/catalog/2') and await seo.page_exists(repo, '/catalog/1-ridyny')
+    assert await seo.page_exists(repo, '/cart') and 'noindex' in await seo.head_for(repo, '/checkout')
+    assert not await seo.page_exists(repo, '/no-such-page')
+    sitemap = await seo.sitemap(repo)
+    assert '/product/1-' in sitemap and '/product/2-' in sitemap and '/product/5-' not in sitemap
+    assert 'Sitemap: https://shop.example.com/sitemap.xml' in await seo.robots(repo)
+    assert seo.slugify("Рідина Ґудзик з'їсти 30 мл") == 'ridyna-gudzyk-zisty-30-ml'
+
+
+@pytest.mark.asyncio
+async def test_blog_can_be_switched_off_in_settings(env, monkeypatch):
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache, save_shop_settings
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    repo = SqlRepository(env.session)
+    assert (await env.get('/api/public/blog')).status_code == 200
+    await save_shop_settings(repo, {'blog_enabled': False})
+    invalidate_cache()
+    assert (await env.get('/api/public/blog')).status_code == 404
+    assert (await env.get('/api/public/site-config')).json()['blog_enabled'] is False
+    assert not await seo.page_exists(repo, '/blog') and '/blog' not in await seo.sitemap(repo)
+    await save_shop_settings(repo, {'blog_enabled': True})
+    invalidate_cache()
+
+
+def test_site_nginx_block_inserts_seo_head_and_answers_real_404():
+    config, _ = _deploy_module("domain_config")
+    block = config.render("__SITE_SERVERS__", "elfar.pp.ua", [], "shop.example.com", edge_conf="/nonexistent")
+    assert "auth_request /__page_exists;" in block and "error_page 403 =404 /__page_missing;" in block
+    assert "ssi on;" in block and 'proxy_set_header X-Site-Path $request_uri;' in block
+    assert "/api/public/seo/sitemap.xml" in block and "/api/public/seo/robots.txt" in block
+    # Збій API не ламає сторінку: 500 auth_request — сторінка без перевірки, помилка head — типові теги.
+    assert "error_page 500 = /__page_unchecked;" in block and "= /__seo_empty;" in block

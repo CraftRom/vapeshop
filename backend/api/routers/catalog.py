@@ -40,7 +40,8 @@ async def get_category(category_id: int, repo: Repository = Depends(get_repo)):
 async def update_category(
     category_id: int, data: CategoryIn, repo: Repository = Depends(get_repo)
 ):
-    category = await repo.update_category(category_id, data.model_dump())
+    # Лише передані поля: старий клієнт без прапорців каналів не скине їх.
+    category = await repo.update_category(category_id, data.model_dump(exclude_unset=True))
     if not category:
         raise HTTPException(404, "Категорію не знайдено")
     return category
@@ -90,7 +91,7 @@ async def create_subcategory(data: SubcategoryIn, repo: Repository = Depends(get
 @router.put("/subcategories/{subcategory_id}", response_model=SubcategoryOut)
 async def update_subcategory(subcategory_id: int, data: SubcategoryIn, repo: Repository = Depends(get_repo)):
     try:
-        found = await repo.update_subcategory(subcategory_id, data.model_dump())
+        found = await repo.update_subcategory(subcategory_id, data.model_dump(exclude_unset=True))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     if not found:
@@ -124,7 +125,7 @@ async def list_products(category_id: int | None = None, subcategory_id: int | No
                         is_new: bool | None = None, is_sale: bool | None = None,
                         uncategorized: bool = False,paginated:bool=False,
                         limit:int=Query(500,ge=1,le=1000),offset:int=Query(0,ge=0,le=1000000),
-                        inventory:Literal['','available','low','out','unpriced','hidden','missing_photos']='',
+                        inventory:Literal['','available','low','out','unpriced','hidden','missing_photos','attention']='',
                         sort:Literal['','name-asc','name-desc','stock-asc','stock-desc','price-asc','price-desc']='',
                         repo: Repository = Depends(get_repo)):
     filters=dict(category_id=category_id,subcategory_id=subcategory_id,search=search,only_active=only_active,
@@ -148,6 +149,14 @@ async def create_product(data: ProductIn, who: Principal = Depends(require_staff
                        f"{product.name} · {product.stock} шт. · {product.price} ₴",
                        href=f"/catalog/products/{product.id}", entity_id=product.id, actor=who.name or who.login)
     return product
+
+
+@router.get("/products/quality")
+async def products_quality(repo: Repository = Depends(get_repo)):
+    """Лічильник для панелі: скільки активних товарів не потрапляє на сайт і чому."""
+    from shop.services.product_quality import ISSUES, HINTS, DESCRIPTION_MIN, NAME_MIN
+    return {"attention": await repo.count_products(only_active=False, inventory="attention"),
+            "issues": ISSUES, "hints": HINTS, "description_min": DESCRIPTION_MIN, "name_min": NAME_MIN}
 
 
 @router.get("/products/{product_id}/photo")
@@ -189,6 +198,9 @@ async def _save_product(product_id, payload, repo):
 async def update_product(product_id: int, data: ProductIn, repo: Repository = Depends(get_repo)):
     payload = data.model_dump()
     payload.pop("sku", None)
+    for key in ("seo_title", "seo_description", "image_alt"):
+        if key not in data.model_fields_set:
+            payload.pop(key)  # старі клієнти не надсилають SEO — не стираємо його
     return await _save_product(product_id, payload, repo)
 
 

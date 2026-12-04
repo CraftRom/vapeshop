@@ -21,7 +21,14 @@ from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 
 admin = APIRouter(dependencies=[Depends(require_admin)])
-public = APIRouter()
+async def blog_enabled(repo: Repository = Depends(get_repo)) -> None:
+    """Вимкнений у налаштуваннях блог для сайту не існує: 404 без підказок."""
+    from shop.services.shop_settings import get_shop_settings
+    if not getattr(await get_shop_settings(repo), "blog_enabled", True):
+        raise HTTPException(404, "Блог вимкнено")
+
+
+public = APIRouter(dependencies=[Depends(blog_enabled)])
 Status = r"^(draft|published|archived)$"
 
 

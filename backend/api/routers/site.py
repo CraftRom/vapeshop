@@ -65,6 +65,7 @@ def _site_config(shop) -> dict:
             "novaposhta_enabled": bool(shop.novaposhta_connected),
         },
         "bonus_enabled": bool(shop.bonus_enabled),
+        "blog_enabled": bool(getattr(shop, "blog_enabled", True)),
         "google_client_id": shop.site("google_client_id"),
         "legal_ready": legal.seller_ready(shop),
     }
@@ -80,8 +81,10 @@ def _product_card(p, *, full=False) -> dict:
     description = (p.description or "").strip()
     has_photo = bool(p.photo_file_id or p.photo_url)
     photo = (p.photo_url or (f"/api/public/products/{p.id}/photo" if p.photo_file_id else "")) if has_photo else ""
+    from shop.services.seo import slugify
     return {
-        "id": p.id, "name": p.name, "sku": p.sku,
+        "id": p.id, "name": p.name, "sku": p.sku, "slug": slugify(p.name),
+        "image_alt": p.image_alt or p.name,
         "category_id": p.category_id, "category_name": p.category_name,
         "subcategory_id": p.subcategory_id, "subcategory_name": p.subcategory_name,
         "price": f"{p.price:.2f}", "old_price": f"{p.old_price:.2f}" if p.old_price else None,
@@ -92,15 +95,17 @@ def _product_card(p, *, full=False) -> dict:
 
 
 def _sellable(p) -> bool:
-    return bool(p.is_published and p.price and p.price > 0 and (p.name or "").strip())
+    """На сайті: опубліковано, група показується на сайті й картка заповнена."""
+    return bool(p.published_in("site") and p.price and p.price > 0 and (p.name or "").strip())
 
 
 @public.get("/catalog")
 async def catalog(response: Response, repo: Repository = Depends(get_repo)):
     """Категорії, підкатегорії й усі опубліковані товари одним запитом."""
-    categories = await repo.list_categories(only_active=True)
-    subcategories = await repo.list_subcategories(only_active=True)
-    products = [p for p in await repo.list_products(only_active=True, limit=CATALOG_LIMIT) if _sellable(p)]
+    from shop.services.seo import slugify
+    categories = await repo.list_categories(channel="site")
+    subcategories = await repo.list_subcategories(channel="site")
+    products = [p for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
     counts: dict[int, int] = {}
     sub_counts: dict[int, int] = {}
     for p in products:
@@ -111,9 +116,9 @@ async def catalog(response: Response, repo: Repository = Depends(get_repo)):
     response.headers["Cache-Control"] = "public, max-age=60"
     return {
         "categories": [{"id": c.id, "name": c.name, "description": c.description or "",
-                        "count": counts.get(c.id, 0)} for c in categories],
+                        "slug": slugify(c.name), "count": counts.get(c.id, 0)} for c in categories],
         "subcategories": [{"id": s.id, "name": s.name, "category_id": s.category_id,
-                           "count": sub_counts.get(s.id, 0)} for s in subcategories],
+                           "slug": slugify(s.name), "count": sub_counts.get(s.id, 0)} for s in subcategories],
         "products": [_product_card(p) for p in products],
         "truncated": len(products) >= CATALOG_LIMIT,
     }

@@ -89,6 +89,10 @@ class Category:
     sort_order: int = 0
     is_active: bool = True
     products_count: int = 0
+    show_on_site: bool = True
+    show_in_miniapp: bool = True
+    seo_title: str = ""
+    seo_description: str = ""
 
 
 @dataclass
@@ -125,6 +129,13 @@ class Product:
     # не переписує його, і повторне ввімкнення групи не публікує товари,
     # приховані окремо (A08).
     parent_active: bool = True
+    seo_title: str = ""
+    seo_description: str = ""
+    image_alt: str = ""
+    updated_at: datetime | None = None
+    # Канали з урахуванням категорії та субкатегорії (див. Category.show_*).
+    on_site: bool = True
+    in_miniapp: bool = True
 
     def __post_init__(self) -> None:
         if not self.name_lower:
@@ -134,6 +145,17 @@ class Product:
     def is_published(self) -> bool:
         """Товар видно покупцям і його можна купити (крім ціни/залишку)."""
         return bool(self.is_active and self.parent_active)
+
+    def published_in(self, channel: str | None) -> bool:
+        """Опубліковано в каналі: "site" — сайт Vapora, "miniapp" — бот і Mini App."""
+        if not self.is_published:
+            return False
+        if channel == "site":
+            from shop.services.product_quality import site_ready
+            return self.on_site and site_ready(self)
+        if channel == "miniapp":
+            return self.in_miniapp
+        return True
 
 
 @dataclass

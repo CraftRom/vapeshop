@@ -57,7 +57,7 @@ export function Photo({ product, className = 'product-photo', loading = 'lazy' }
     <img
       className={className}
       src={src}
-      alt={product.name}
+      alt={product.image_alt || product.name}
       loading={loading}
       referrerPolicy="no-referrer"
       decoding="async"

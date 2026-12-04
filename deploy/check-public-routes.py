@@ -98,7 +98,16 @@ def check_site_routes(site, get, require):
         raise RuntimeError('site-config has no shop_name')
     closed = get(site, '/api/orders')
     require(closed[0] == 404, site, '/api/orders (must be closed on the site domain)', closed)
-    print(f'OK site {site}: HTML, asset, site-config; panel API closed')
+    # SEO (shop/services/seo.py): теги з SSI, robots/sitemap з API, справжній 404.
+    if '<!--#' in html:
+        raise RuntimeError(f'{site} /: SSI is off — <head> tags are not inserted (ssi on in the site server block)')
+    robots = get(site, '/robots.txt')
+    require(robots[0] == 200 and b'Sitemap: https://' + site.encode() in robots[2], site, '/robots.txt', robots)
+    sitemap = get(site, '/sitemap.xml')
+    require(sitemap[0] == 200 and b'<urlset' in sitemap[2], site, '/sitemap.xml', sitemap)
+    missing = get(site, '/product/999999999-check')
+    require(missing[0] == 404, site, '/product/999999999 (unknown page must be HTTP 404)', missing)
+    print(f'OK site {site}: HTML, asset, site-config, SEO (SSI, robots, sitemap, 404); panel API closed')
 
 
 if __name__ == '__main__':

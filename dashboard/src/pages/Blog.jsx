@@ -135,7 +135,14 @@ export default function Blog() {
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const [siteUrl, setSiteUrl] = useState('')
-  useEffect(() => { api.settings.get().then((s) => setSiteUrl((s.site_url || '').replace(/\/$/, ''))).catch(() => {}) }, [])
+  const [blogEnabled, setBlogEnabled] = useState(null)
+  const [toggling, setToggling] = useState(false)
+  useEffect(() => { api.settings.get().then((s) => { setSiteUrl((s.site_url || '').replace(/\/$/, '')); setBlogEnabled(s.blog_enabled !== false) }).catch(() => {}) }, [])
+  async function toggleBlog() {
+    setToggling(true)
+    try { const saved = await api.settings.update({ blog_enabled: !blogEnabled }); setBlogEnabled(saved.blog_enabled !== false); notify(saved.blog_enabled !== false ? 'Блог увімкнено на сайті' : 'Блог вимкнено на сайті') }
+    catch (err) { notify(err.message, 'bad') } finally { setToggling(false) }
+  }
   useEffect(() => { const timer = setTimeout(() => { setSearch(q.trim()); setPage(0) }, 300); return () => clearTimeout(timer) }, [q])
   useEffect(() => {
     let active = true
@@ -157,6 +164,7 @@ export default function Blog() {
     <PageHeader title="Блог сайту" description="Статті й новини для сайту Vapora: чернетки, відкладена публікація, SEO."
       actions={<div className="actions">{siteUrl && <a className="btn ghost" href={siteUrl + '/blog'} target="_blank" rel="noopener noreferrer">Відкрити блог</a>}<button className="btn primary" onClick={() => setEditor({})}>Нова стаття</button></div>} />
     <ErrorBar error={error} />
+    {blogEnabled !== null && <div className={'blog-switch ' + (blogEnabled ? 'on' : 'off')} role="status"><span><strong>{blogEnabled ? 'Блог показується на сайті' : 'Блог вимкнено'}</strong>{blogEnabled ? ' — розділ є в меню, статті в пошуку й sitemap.' : ' — розділ прихований, адреси /blog віддають 404. Статті тут зберігаються й повернуться після ввімкнення.'}</span><button className={'btn small ' + (blogEnabled ? 'ghost' : 'primary')} disabled={toggling} onClick={toggleBlog}>{blogEnabled ? 'Вимкнути блог' : 'Увімкнути блог'}</button></div>}
     <div className="blog-admin-filters">
       <input className="input" aria-label="Пошук статей" placeholder="Пошук за заголовком…" value={q} onChange={(e) => setQ(e.target.value)} />
       <select className="input" aria-label="Стан статей" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0) }}>

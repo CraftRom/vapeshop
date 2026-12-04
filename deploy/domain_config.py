@@ -99,18 +99,60 @@ server {{
 
     location /api/ {{ return 404; }}
 
+    # SEO (shop/services/seo.py, як у ACCORD NICHE): robots і sitemap будує API.
+    location = /robots.txt {{ proxy_pass $api_backend/api/public/seo/robots.txt; proxy_set_header Host $host; }}
+    location = /sitemap.xml {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/sitemap.xml; proxy_set_header Host $host; }}
+
+    # Спільні заголовки сторінок сайту; локації з власним add_header їх не успадковують.
+    include /etc/nginx/hsts.d/*.conf;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
+    # Google Identity Services: script, its stylesheet and the sign-in iframe.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+
+    # Збірка й статичні файли — без звернення до API.
+    location /assets/ {{ proxy_pass $website_static; proxy_set_header Host $host; }}
+    location ~ "^/[A-Za-z0-9._-]+\\.(?:svg|png|ico|webmanifest|txt|xml|jpg|webp)$" {{ proxy_pass $website_static; proxy_set_header Host $host; }}
+
+    # Сторінки SPA: невідомий товар, категорія чи стаття — справжній 404
+    # (auth_request), а <head> з title/description/canonical/JSON-LD
+    # підставляє SSI. Повільний чи недоступний API нічого не ламає: сторінка
+    # віддається з типовими тегами з index.html.
     location / {{
+        auth_request /__page_exists;
+        error_page 403 =404 /__page_missing;
+        error_page 500 = /__page_unchecked;
         proxy_pass $website_static;
         proxy_set_header Host $host;
-        include /etc/nginx/hsts.d/*.conf;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header X-Frame-Options "DENY" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
-        add_header X-Permitted-Cross-Domain-Policies "none" always;
-        # Google Identity Services: script, its stylesheet and the sign-in iframe.
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+        proxy_set_header Accept-Encoding "";
+        ssi on;
+        ssi_silent_errors on;
     }}
+    location = /__page_missing {{ internal; proxy_pass $website_static/index.html; proxy_set_header Accept-Encoding ""; ssi on; ssi_silent_errors on; }}
+    location = /__page_unchecked {{ internal; proxy_pass $website_static/index.html; proxy_set_header Accept-Encoding ""; ssi on; ssi_silent_errors on; }}
+    location = /__page_exists {{
+        internal;
+        proxy_pass $api_backend/api/public/seo/exists;
+        proxy_set_header Host $host;
+        proxy_set_header X-Site-Path $request_uri;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_read_timeout 2s;
+    }}
+    location = /__seo_head {{
+        internal;
+        proxy_pass $api_backend/api/public/seo/head;
+        proxy_set_header Host $host;
+        # У SSI-підзапиті $request_uri — адреса, яку відкрив відвідувач.
+        proxy_set_header X-Site-Path $request_uri;
+        proxy_read_timeout 3s;
+        proxy_intercept_errors on;
+        error_page 400 403 404 422 429 500 502 503 504 = /__seo_empty;
+    }}
+    location = /__seo_empty {{ internal; return 204; }}
 }}
 '''
 
