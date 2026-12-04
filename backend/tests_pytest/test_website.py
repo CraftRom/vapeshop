@@ -294,7 +294,9 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
         ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vapora"}'),
         ("/api/orders", True): (404, {}, b""),
         ("/robots.txt", True): (200, {}, b"User-agent: *\nSitemap: https://shop.example.com/sitemap.xml\n"),
-        ("/sitemap.xml", True): (200, {}, b"<urlset></urlset>"),
+        ("/sitemap.xml", True): (200, {}, b"<sitemapindex><sitemap><loc>https://shop.example.com/sitemap-products.xml</loc>"
+                                          b"</sitemap></sitemapindex>"),
+        ("/sitemap-products.xml", True): (200, {}, b"<urlset></urlset>"),
         ("/product/999999999-check", True): (404, {}, b""),
     }
 
@@ -308,6 +310,16 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
     with pytest.raises(RuntimeError, match="SSI is off"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
     answers[("/", True)] = (200, {"content-type": "text/html"}, html)
+    # Старий плоский sitemap або розділ, що пішов у статику сайту, — провал.
+    flat = answers[("/sitemap.xml", True)]
+    answers[("/sitemap.xml", True)] = (200, {}, b"<urlset></urlset>")
+    with pytest.raises(RuntimeError, match="/sitemap.xml"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/sitemap.xml", True)] = flat
+    answers[("/sitemap-products.xml", True)] = (200, {"content-type": "text/html"}, html)
+    with pytest.raises(RuntimeError, match="sitemap-products"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/sitemap-products.xml", True)] = (200, {}, b"<urlset></urlset>")
     answers[("/product/999999999-check", True)] = (200, {}, b"")
     with pytest.raises(RuntimeError, match="HTTP 404"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
