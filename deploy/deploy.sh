@@ -21,7 +21,9 @@ mkdir -p "$ROLLBACK_DIR"
 # Durable backup jobs and worker heartbeats shared by api and the workers.
 # Created here, by the deploy user, so Docker does not create the bind mounts
 # as root-owned.
-mkdir -p ./data/jobs ./data/heartbeats ./data/backups ./data/logs
+mkdir -p ./data/jobs ./data/heartbeats ./data/backups ./data/logs ./data/env
+# ENV, змінені з панелі (секрети): лише власник.
+chmod 700 ./data/env
 
 fail() { echo "ПОМИЛКА: $*" >&2; exit 1; }
 

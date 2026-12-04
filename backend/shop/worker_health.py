@@ -107,8 +107,34 @@ async def pulse(service: str, stop: asyncio.Event, *, directory: Path | None = N
                 suppressed = 0
             else:
                 suppressed += 1
+        with contextlib.suppress(Exception):
+            restart_if_requested(service)
         with contextlib.suppress(asyncio.TimeoutError):
             await asyncio.wait_for(stop.wait(), interval)
+
+
+_restarting = False
+
+
+def restart_if_requested(service: str) -> bool:
+    """Нові ENV з панелі: процес сам мʼяко завершується, Docker піднімає його знову.
+
+    SIGTERM — той самий шлях, що й ``docker stop``: кожен виконавець має
+    власний обробник і дочищає поточну роботу. Лише під наглядом Docker
+    (ELFAR_SUPERVISED=1) — у розробці процес ніхто б не підняв.
+    """
+    global _restarting
+    from shop import env_store
+    if _restarting or not env_store.supervised() or not env_store.restart_due():
+        return False
+    _restarting = True
+    import logging
+    import signal
+    logging.getLogger("worker_health").warning(
+        "%s перезапускається, щоб прочитати нові змінні оточення", service,
+        extra={"event": "worker.env.restart", "worker": service})
+    os.kill(os.getpid(), signal.SIGTERM)
+    return True
 
 
 def _describe(exc: Exception, target: Path) -> str:
