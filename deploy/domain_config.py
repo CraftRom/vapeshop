@@ -217,7 +217,7 @@ server {{
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['primary', 'domains', 'site', 'render'])
-    parser.add_argument('--env', default='../.env')
+    parser.add_argument('--env', default=str(Path(__file__).resolve().parent.parent / '.env'))
     parser.add_argument('--template', default='nginx/app.conf.template')
     parser.add_argument('--output', default='nginx/generated/app.conf')
     args = parser.parse_args()
