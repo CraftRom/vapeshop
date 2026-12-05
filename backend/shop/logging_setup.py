@@ -64,7 +64,7 @@ def _secret_values() -> list[str]:
     names = ("BOT_TOKEN", "JWT_SECRET", "DATA_ENCRYPTION_KEY", "POSTGRES_PASSWORD",
              "REDIS_PASSWORD", "WEBHOOK_SECRET", "CRON_SECRET", "NOVAPOSHTA_API_KEY",
              "DASHBOARD_PASSWORD", "SALESDRIVE_FORM_KEY", "SALESDRIVE_API_KEY",
-             "SALESDRIVE_WEBHOOK_TOKEN")
+             "SALESDRIVE_WEBHOOK_TOKEN", "PROMO_CONTROLLER_TOKEN")
     return [os.environ.get(name, "") for name in names if len(os.environ.get(name, "")) >= 6]
 
 def redact(value):

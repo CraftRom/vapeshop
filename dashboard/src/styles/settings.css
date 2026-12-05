@@ -133,3 +133,8 @@
   .env-summary-value { font-size: 18px; }
   .env-banner { flex-direction: column; align-items: stretch; }
 }
+/* Підключення бота */
+.env-bot { padding: 0; margin-bottom: var(--space-4); }
+.env-bot > .row, .env-bot > .env-bot-result, .env-bot > .error-bar { margin: var(--space-3) var(--space-5); }
+.env-bot-result { display: grid; gap: var(--space-2); }
+.env-bot-result .btn { justify-self: start; }

@@ -7,6 +7,7 @@ import logging
 from shop.logging_setup import setup as setup_logging
 
 from bot.factory import build_bot, build_dispatcher
+from shop.config import settings
 from bot.runner import Supervisor, _public_url, install_signals, prepare
 from bot.version import BOT_VERSION
 from shop import bots
@@ -18,16 +19,99 @@ from bot.polling_log import install as install_polling_log  # noqa: E402
 install_polling_log()
 
 
+WAIT_CHECK_SECONDS = 15
+
+
+def _stop_event() -> asyncio.Event:
+    """SIGTERM/SIGINT → подія: очікування завершується чисто, з кодом 0."""
+    import signal
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except (NotImplementedError, RuntimeError):
+            pass
+    return stop
+
+
+async def wait_for_token(reason: str) -> None:
+    """Без робочого основного токена бот не падає в циклі перезапусків, а чекає.
+
+    Раніше порожній чи відкликаний BOT_TOKEN валив процес, Docker піднімав
+    його знову — і так кожні кілька секунд, з помилкою й сповіщенням
+    щоразу. Тепер процес чекає: після збереження токена в панелі й
+    «Застосувати зараз» запит на перезапуск завершує очікування.
+    """
+    from shop.worker_health import restart_if_requested
+    log.warning("Бот не запущено: %s. Задайте BOT_TOKEN у панелі (Налаштування → "
+                "Змінні оточення → Підключення бота) і натисніть «Застосувати зараз»",
+                reason, extra={"event": "bot.waiting_token", "reason": reason})
+    stop = _stop_event()
+    while not stop.is_set():
+        try:
+            restart_if_requested("bot")
+        except Exception:
+            pass
+        try:
+            await asyncio.wait_for(stop.wait(), WAIT_CHECK_SECONDS)
+        except asyncio.TimeoutError:
+            pass
+
+
+async def connect(bot, public_url: str) -> str | None:
+    """prepare() з повторами на мережевих збоях. None — Telegram не прийняв токен."""
+    from aiogram.exceptions import (
+        TelegramNetworkError, TelegramNotFound, TelegramServerError, TelegramUnauthorizedError,
+    )
+    from bot.runner import retry_delay
+    from shop.worker_health import restart_if_requested
+    attempt = 0
+    stop = None
+    while True:
+        try:
+            return await prepare(bot, public_url)
+        except (TelegramUnauthorizedError, TelegramNotFound):
+            return None
+        except (TelegramNetworkError, TelegramServerError, OSError, asyncio.TimeoutError) as exc:
+            attempt += 1
+            delay = retry_delay(exc, attempt)
+            log.warning("Telegram недоступний на старті (%s), повтор через %d с",
+                        type(exc).__name__, delay,
+                        extra={"event": "bot.start.retry", "attempt": attempt, "delay": delay})
+            stop = stop or _stop_event()
+            try:
+                restart_if_requested("bot")
+            except Exception:
+                pass
+            try:
+                await asyncio.wait_for(stop.wait(), delay)
+            except asyncio.TimeoutError:
+                continue
+            raise SystemExit(0)
+
+
 async def main() -> None:
     log.info("Бот %s запускається", BOT_VERSION,
              extra={"event": "bot.start", "version": BOT_VERSION})
+    if not (settings.bot_token or "").strip():
+        await wait_for_token("BOT_TOKEN не задано")
+        return
+    try:
+        bot = build_bot()
+    except Exception:
+        # aiogram перевіряє формат токена ще в конструкторі
+        await wait_for_token("BOT_TOKEN має неправильний формат")
+        return
     await init_db()
 
-    bot = build_bot()
     bots.adopt(bot)
     try:
         public_url = await _public_url()
-        username = await prepare(bot, public_url)
+        username = await connect(bot, public_url)
+        if username is None:
+            await wait_for_token("Telegram не прийняв BOT_TOKEN (відкликано або помилка)")
+            return
         dp = build_dispatcher()
         log.info("Бот @%s запущено в режимі polling", username)
         # A04: heartbeat only while polling is actually running.

@@ -615,6 +615,7 @@ export const api = {
       update: (data) => request('/settings/env', { method: 'PUT', body: data }),
       rollback: (data) => request('/settings/env/rollback', { method: 'POST', body: data }),
       apply: (data) => request('/settings/env/apply', { method: 'POST', body: data }),
+      checkBot: (token = '') => request('/settings/env/check-bot', { method: 'POST', body: { token } }),
     },
     salesdriveCheck: () => request('/integrations/salesdrive/check', { method: 'POST' }),
     salesdriveDictionaries: () => request('/integrations/salesdrive/dictionaries'),
