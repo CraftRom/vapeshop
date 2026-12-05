@@ -139,6 +139,7 @@ run_node commerce-dom tests/commerce.dom.mjs dashboard
 run_node orders-attention tests/orders-attention.dom.mjs dashboard
 run_node catalog-import tests/catalog-import.dom.mjs dashboard
 run_node backups-ui tests/backups.dom.mjs dashboard
+run_node env-manager-ui tests/env-manager.dom.mjs dashboard
 run_node bots-ui tests/bots.dom.mjs dashboard
 run_node site-content tests/site-content.dom.mjs dashboard
 run_node dialog tests/dialog.mjs dashboard

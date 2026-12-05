@@ -107,6 +107,12 @@ export default function EnvironmentManager() {
         </div>
       </div>
 
+      {!query && (filter === 'all' || filter === 'secret') && byField.bot_token && (
+        <BotConnect item={byField.bot_token} username={byField.bot_username} draft={draft}
+          disabled={data.disabled || restarting}
+          onUsername={(name) => change(byField.bot_username, { value: name })} />
+      )}
+
       {!groups.length && <div className="card"><p className="u-m-0">Нічого не знайдено.</p></div>}
       {groups.map((group) => (
         <section className="card env-group" key={group.id} aria-labelledby={`env-group-${group.id}`}>
@@ -172,6 +178,63 @@ export default function EnvironmentManager() {
   )
 }
 
+/** Підключення бота: токен → перевірка в Telegram → імʼя бота → перезапуск.
+ *
+ * Перевіряє новий токен із чернетки (ще до збереження) або той, що діє.
+ * Нічого не зберігає: збереження й перезапуск — звичайним шляхом нижче.
+ */
+function BotConnect({ item, username, draft, disabled, onUsername }) {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const draftToken = draft.bot_token?.value || ''
+  const draftName = draft.bot_username?.value
+  const currentName = String(draftName ?? username?.value ?? '').replace(/^@/, '')
+
+  const check = async () => {
+    setBusy(true); setError(''); setResult(null)
+    try {
+      setResult(await api.settings.env.checkBot(draftToken))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const steps = item.set || draftToken
+  return (
+    <section className="card env-bot" aria-labelledby="env-bot-title">
+      <header className="env-group-head">
+        <h3 id="env-bot-title">🤖 Підключення бота</h3>
+        <p className="faint">
+          1. Створіть бота в @BotFather і скопіюйте токен. 2. Вставте його в <code>BOT_TOKEN</code> нижче («Замінити»)
+          й натисніть «Перевірити». 3. Збережіть і натисніть «Застосувати зараз» — бот запуститься сам.
+        </p>
+      </header>
+      <div className="row">
+        <StateBadge tone={draftToken ? 'info' : item.set ? 'success' : 'warning'}>
+          {draftToken ? 'новий токен у чернетці' : item.set ? 'токен задано' : 'токен не задано'}
+        </StateBadge>
+        <button type="button" className="btn small" disabled={busy || disabled || !steps} onClick={check}>
+          {busy ? 'Перевіряємо…' : draftToken ? 'Перевірити новий токен' : 'Перевірити бота'}
+        </button>
+      </div>
+      <ErrorBar error={error} />
+      {result && (
+        <div className="env-bot-result" role="status">
+          <p className="u-m-0">Telegram підтвердив: <strong>{result.name}</strong> <a href={result.link} target="_blank" rel="noreferrer">@{result.username}</a></p>
+          {result.username && currentName.toLowerCase() !== result.username.toLowerCase() && (
+            <button type="button" className="btn ghost small" disabled={disabled} onClick={() => onUsername(result.username)}>
+              Підставити BOT_USERNAME = {result.username}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function EnvRow({ item, change, disabled, onChange }) {
   const [editing, setEditing] = useState(false)
   const [reveal, setReveal] = useState(false)
@@ -220,7 +283,7 @@ function EnvRow({ item, change, disabled, onChange }) {
     control = (
       <select id={inputId} className="input" aria-label={item.key} value={String(value ?? '')} disabled={disabled} onChange={(event) => onChange({ value: event.target.value })}>
         {!item.options.includes(String(value)) && <option value={String(value ?? '')}>{String(value ?? '') || '—'}</option>}
-        {item.options.map((option) => <option key={option} value={option}>{option}</option>)}
+        {item.options.map((option) => <option key={option} value={option}>{option || '— вимкнено —'}</option>)}
       </select>
     )
   } else {
@@ -241,6 +304,7 @@ function EnvRow({ item, change, disabled, onChange }) {
         <div className="env-row-badges">
           <StateBadge tone={source.tone}>{source.label}</StateBadge>
           {item.pending && <StateBadge tone="warning">чекає перезапуску</StateBadge>}
+          {item.shadowed && <StateBadge tone="warning">діє значення з «Налаштувань»</StateBadge>}
           {changed && <StateBadge tone="info">у чернетці</StateBadge>}
         </div>
       </div>
@@ -248,6 +312,7 @@ function EnvRow({ item, change, disabled, onChange }) {
         {control}
         {item.hint && !item.locked && <p className="faint env-hint">{item.hint}</p>}
         {item.locked && <p className="faint env-hint">{item.locked_reason}</p>}
+        {item.shadowed && <p className="faint env-hint">Це поле збережене на сторінці налаштувань магазину, і там його значення має пріоритет. Змінюйте його там — ENV діє лише як значення за замовчуванням.</p>}
         {changed && item.danger && <p className="env-danger" role="note">⚠ {item.danger}</p>}
         <div className="env-row-actions">
           {changed && <button type="button" className="link-button" onClick={() => { setEditing(false); onChange(null) }}>Скасувати зміну</button>}

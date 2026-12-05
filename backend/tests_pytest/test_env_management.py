@@ -74,7 +74,9 @@ async def test_only_sysadmin_sees_env(http):
     data = await state(http)
     items = {i['key']: i for i in data['items']}
     # Кожна змінна конфігу є в панелі
-    assert set(items) == {name.upper() for name in Settings.model_fields}
+    # … і кожна змінна, яку код читає напряму з оточення (журнал, вхід, промосторінки)
+    from shop import env_catalog
+    assert set(items) == {name.upper() for name in Settings.model_fields} | {n.upper() for n in env_catalog.EXTRA}
     assert {g['id'] for g in data['groups']} >= {i['group'] for i in items.values()}
     # Секрети не повертаються — лише «задано»
     assert items['BOT_TOKEN']['value'] is None and items['BOT_TOKEN']['set'] is True
@@ -176,3 +178,37 @@ def test_restart_request_is_seen_by_workers(tmp_path, monkeypatch):
     monkeypatch.setenv('ELFAR_SUPERVISED', '1')
     assert worker_health.restart_if_requested('bot') is True
     assert worker_health.restart_if_requested('bot') is False and len(killed) == 1
+
+
+
+@pytest.mark.asyncio
+async def test_extra_variables_and_bot_check(http, monkeypatch):
+    """Змінні поза Settings — так само з панелі; перевірка бота лише для sysadmin."""
+    for key in ('PROMO_CONTROLLER_TOKEN', 'ALERTS'):
+        monkeypatch.delenv(key, raising=False)
+    revision = (await state(http))['revision']
+    response = await http.put('/api/settings/env', headers=root(), json={
+        'password': PASSWORD, 'revision': revision,
+        'set': {'promo_controller_token': 'promo-secret-token', 'alerts': False, 'login_max_attempts': 7}})
+    assert response.status_code == 200, response.text
+    items = {i['key']: i for i in response.json()['items']}
+    assert items['PROMO_CONTROLLER_TOKEN']['value'] is None and items['PROMO_CONTROLLER_TOKEN']['set']
+    assert items['ALERTS']['value'] is False and items['LOGIN_MAX_ATTEMPTS']['value'] == '7'
+    assert 'promo-secret-token' not in response.text
+    stored = json.loads((env_store.env_dir() / 'overrides.json').read_text())['values']
+    assert stored['alerts'] == '0', 'журнал чекає саме «0»'
+    assert items['SHOP_NAME']['shadowed'] is False
+
+    assert (await http.post('/api/settings/env/check-bot', json={'token': 'x'}, headers=boss())).status_code == 403
+    response = await http.post('/api/settings/env/check-bot', json={'token': 'not-a-token'}, headers=root())
+    assert response.status_code == 422 and 'BotFather' in response.text
+
+
+@pytest.mark.asyncio
+async def test_value_saved_in_shop_settings_is_marked_shadowed(http):
+    """ENV-значення, перекрите сторінкою «Налаштування», панель позначає."""
+    from shop.services.shop_settings import save_shop_settings
+    repo = http._transport.app.dependency_overrides[get_repo]()
+    await save_shop_settings(repo, {'shop_name': 'ELFAR'})
+    items = {i['key']: i for i in (await state(http))['items']}
+    assert items['SHOP_NAME']['shadowed'] is True and items['LOG_LEVEL']['shadowed'] is False

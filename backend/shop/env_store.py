@@ -24,6 +24,8 @@ import fcntl
 import hashlib
 import json
 import os
+import re
+import threading
 import time
 from pathlib import Path
 
@@ -88,9 +90,68 @@ def read() -> tuple[dict[str, str], str]:
     return _parse(raw), _revision(raw)
 
 
+_KEY_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+# Те, що було в оточенні процесу до застосування панелі: «повернути .env»
+# і перевірка конфігу без панелі мають бачити саме це, а не значення панелі.
+_baseline: dict[str, str | None] = {}
+_exported: set[str] = set()
+_isolation = threading.local()
+
+
+def _allowed(name: str) -> bool:
+    """Лише відомі каталогу ключі. Пошкоджений або підкинутий файл не задасть
+    PATH, LD_PRELOAD чи PYTHON* — тільки змінні магазину."""
+    from shop import env_catalog
+    return bool(_KEY_NAME.match(name)) and env_catalog.known(name)
+
+
+def apply_to_environ() -> dict[str, str]:
+    """Значення панелі → os.environ процесу. Викликається з ``shop/__init__.py``.
+
+    Так їх бачить увесь код, що читає оточення напряму: маскування секретів
+    у журналі, рівень журналу, оплати, Android, SMS, ліміти входу. Без цього
+    токен бота, заданий у панелі, не маскувався б у журналі, а LOG_LEVEL із
+    панелі програвав би значенню з .env.
+    """
+    values = load_for_settings()
+    for name, value in values.items():
+        if not _allowed(name):
+            continue
+        key = name.upper()
+        if name not in _exported:
+            _baseline[name] = os.environ.get(key)
+            _exported.add(name)
+        os.environ[key] = value
+    return values
+
+
+def baseline(name: str) -> str | None:
+    """Значення з оточення (.env) без панелі; None — змінної там немає."""
+    if name in _exported:
+        return _baseline.get(name)
+    return os.environ.get(name.upper())
+
+
+def exported() -> set[str]:
+    return set(_exported)
+
+
+@contextlib.contextmanager
+def isolated():
+    """Конфіг будується без файла панелі — для перевірки нового набору значень."""
+    previous = getattr(_isolation, "on", False)
+    _isolation.on = True
+    try:
+        yield
+    finally:
+        _isolation.on = previous
+
+
 def load_for_settings() -> dict[str, str]:
     """Значення для Settings. Пошкоджений файл не валить старт — лише попереджає."""
     global _loaded
+    if getattr(_isolation, "on", False):
+        return {}
     if disabled():
         _loaded = {}
         return {}
