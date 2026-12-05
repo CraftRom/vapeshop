@@ -61,7 +61,8 @@ _GROUP_OF = {
                    "quiet_hours_start", "quiet_hours_end", "scheduler_interval_seconds",
                    "backup_enabled", "backup_hour", "backup_retention_days", "log_retention_days",
                    "log_json", "log_level", "log_alert_rules"],
-    "infra": ["database_url", "postgres_user", "postgres_password", "postgres_db", "postgres_host",
+    # Назви змінних, не значення: сканер секретів бачить тут «password» (ggignore)
+    "infra": ["database_url", "postgres_user", "postgres_password", "postgres_db", "postgres_host",  # ggignore
               "postgres_port", "db_pool_size", "db_pool_overflow", "redis_url", "redis_password",
               "data_encryption_key", "serverless"],
 }
