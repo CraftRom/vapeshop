@@ -1,4 +1,4 @@
-aiogram==3.32.0
+aiogram==3.33.0
 fastapi==0.165.0
 starlette==1.10.0
 uvicorn[standard]==0.54.0
