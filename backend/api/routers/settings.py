@@ -164,38 +164,69 @@ class EnvWrite(EnvConfirm):
     generate: list[str] = Field(default_factory=list, max_length=10)
 
 
+class BotCheck(BaseModel):
+    # Порожньо — перевірити токен, який діє зараз (з панелі або .env)
+    token: str = Field(default="", max_length=128)
+
+
 class EnvRollback(EnvConfirm):
     revision: str = Field(max_length=64)
 
 
-def _env_state() -> dict:
+async def _env_state(repo: Repository) -> dict:
     from shop.config import Settings, settings as running
 
+    # Поля, збережені на сторінці «Налаштування» (у базі), перекривають ENV:
+    # зміна такої змінної тут нічого б не змінила, і панель має це сказати.
+    try:
+        stored = {key for key, value in (await repo.get_settings_map() or {}).items()
+                  if str(value or "").strip()}
+    except Exception:
+        stored = set()
     values, revision = env_store.read()
     loaded = env_store.loaded()
     pending = {k for k in set(values) | set(loaded) if values.get(k) != loaded.get(k)}
     items = []
     for item in env_catalog.describe(Settings):
         name = item["field"]
-        field = Settings.model_fields[name]
-        current = getattr(running, name, None)
+        extra = item.get("extra", False)
+        if extra:
+            # Діє те, що процес отримав на старті (панель уже в os.environ).
+            current = os.environ.get(item["key"])
+            default = None
+        else:
+            field = Settings.model_fields[name]
+            current = getattr(running, name, None)
+            default = field.default
+        original = env_store.baseline(name)
         if name in values:
             source = "panel"
-        elif item["key"] in os.environ or current != field.default:
+        elif original is not None or (not extra and name not in env_store.exported() and current != default):
             source = "env"
         else:
             source = "default"
+        # Що діятиме після перезапуску: значення панелі; якщо його щойно
+        # прибрали — значення з .env (або за замовчуванням); інакше чинне.
+        if name in values:
+            effective = values[name]
+        elif name in loaded:
+            effective = original if original is not None else default
+        else:
+            effective = current
         if item["secret"]:
-            effective = values[name] if name in values else current
             item["set"] = bool(str(effective or "").strip())
             item["value"] = None
         else:
-            effective = values[name] if name in values else current
-            item["value"] = "" if effective is None else (
-                effective if isinstance(effective, (bool, int, float)) else str(effective))
+            if extra and env_catalog.EXTRA[name]["type"] == "flag01":
+                fallback = "1" if name == "alerts" else "0"
+                item["value"] = str(effective if effective not in (None, "") else fallback).strip() == "1"
+            else:
+                item["value"] = "" if effective is None else (
+                    effective if isinstance(effective, (bool, int, float)) else str(effective))
             item["set"] = item["value"] not in ("", None)
         item["source"] = source
         item["pending"] = name in pending
+        item["shadowed"] = name in stored
         items.append(item)
     return {
         "groups": env_catalog.GROUPS,
@@ -228,8 +259,8 @@ async def _confirm(password: str, who: Principal, repo: Repository, action: str)
 
 
 @router.get("/env")
-async def read_env(who: Principal = Depends(require_sysadmin)):
-    return _env_state()
+async def read_env(who: Principal = Depends(require_sysadmin), repo: Repository = Depends(get_repo)):
+    return await _env_state(repo)
 
 
 @router.put("/env")
@@ -242,7 +273,7 @@ async def write_env(
 
     if env_store.disabled():
         raise HTTPException(409, "Зміни з панелі вимкнено на сервері (ENV_OVERRIDES_DISABLED)")
-    fields = Settings.model_fields
+    fields = env_catalog.fields_of(Settings)
     unknown = sorted({*data.set, *data.generate} - set(fields))
     if unknown:
         raise HTTPException(422, "Невідомі змінні: " + ", ".join(k.upper() for k in unknown)[:300])
@@ -263,7 +294,7 @@ async def write_env(
         for name, value in data.set.items():
             if name in env_catalog.LOCKED:
                 raise env_catalog.EnvValueError(name, "змінюється лише на сервері")
-            changes[name] = None if value is None else env_catalog.normalize(name, value, fields[name])
+            changes[name] = None if value is None else env_catalog.normalize(name, value, fields.get(name))
         for name in data.generate:
             changes[name] = env_catalog.generate(name)
         values, _ = env_store.read()
@@ -284,7 +315,28 @@ async def write_env(
                                  "крок data-init створить його з правильними правами") from None
     security.record("security.env.changed", actor=who.login, role=who.role.value,
                     reason=", ".join(sorted(k.upper() for k in changes)))
-    return _env_state()
+    return await _env_state(repo)
+
+
+@router.post("/env/check-bot")
+async def check_bot(data: BotCheck, who: Principal = Depends(require_sysadmin)):
+    """Чи приймає Telegram токен, і як звати бота. Нічого не зберігає."""
+    from shop.config import settings as running
+    from shop.services import bot_check
+
+    if not bot_check.allowed(who.login):
+        raise HTTPException(429, "Забагато перевірок. Спробуйте за хвилину")
+    token = data.token.strip()
+    if not token:
+        values, _ = env_store.read()
+        token = values.get("bot_token") or running.bot_token or ""
+    try:
+        result = await bot_check.check(token)
+    except bot_check.BotCheckError as exc:
+        raise HTTPException(422, str(exc)) from None
+    security.record("security.env.bot_checked", actor=who.login, role=who.role.value,
+                    reason="@" + result["username"])
+    return result
 
 
 @router.post("/env/rollback")
@@ -311,7 +363,7 @@ async def rollback_env(
         problem = str(exc)
     security.record("security.env.rolled_back", actor=who.login, role=who.role.value,
                     reason=", ".join(k.upper() for k in keys))
-    return {**_env_state(), "warning": problem}
+    return {**(await _env_state(repo)), "warning": problem}
 
 
 @router.post("/env/apply")
@@ -336,7 +388,7 @@ async def apply_env(
     if not env_store.supervised():
         return {"restarting": False,
                 "message": "Автоматичний перезапуск доступний лише в Docker-розгортанні. "
-                           "Виконайте на сервері: cd deploy && docker compose -f docker-compose.prod.yml restart"}
+                           "Виконайте на сервері: cd deploy && docker compose -f docker-compose.prod.yml restart api bot scheduler maintenance"}
     env_store.request_restart(who.login)
     security.record("security.env.restart", actor=who.login, role=who.role.value)
     env_store.restart_self(delay=2.0)
