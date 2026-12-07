@@ -20,6 +20,7 @@ const PATHS = {
   chevron: 'M9 6l6 6-6 6',
   filter: 'M4 6h16M7 12h10M10 18h4',
   minus: 'M6 12h12', plus: 'M12 6v12M6 12h12',
+  menu: 'M4 7h16M4 12h16M4 17h16',
 }
 export function Icon({ name, size = 20, filled = false }) {
   return (
@@ -191,16 +192,57 @@ function SearchBox({ compact = false }) {
   )
 }
 
+// Розділи довідки: однакові для меню на телефоні й рядка розділів на комп'ютері.
+function infoLinks(config) {
+  return [
+    ...(config.data?.blog_enabled !== false ? [['/blog', 'Блог']] : []),
+    ['/delivery', 'Доставка'], ['/payment', 'Оплата'], ['/returns', 'Повернення'], ['/contacts', 'Контакти'], ['/about', 'Про магазин'],
+  ]
+}
+
+/** Меню на телефоні: на весь екран під шапкою, великі рядки під палець, спершу категорії. */
+function MobileMenu({ onClose }) {
+  const config = useConfig()
+  const catalog = useCatalog()
+  const favorites = useStore(favoritesStore)
+  const categories = (catalog.data?.categories || []).filter((c) => c.count > 0).slice(0, 12)
+  useEffect(() => {
+    const key = (event) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', key)
+    document.documentElement.classList.add('menu-open')
+    return () => { document.removeEventListener('keydown', key); document.documentElement.classList.remove('menu-open') }
+  }, [])
+  return (
+    <nav id="mobile-menu" className="mobile-menu" aria-label="Меню">
+      <p className="menu-title">Каталог</p>
+      <Link to="/catalog" onClick={onClose}><span>Усі товари</span><Icon name="chevron" size={18} /></Link>
+      {categories.map((c) => (
+        <Link key={c.id} to={categoryPath(c)} onClick={onClose}><span>{c.name}</span><span className="menu-count">{c.count}<Icon name="chevron" size={18} /></span></Link>
+      ))}
+      <p className="menu-title">Покупцям</p>
+      <Link to="/favorites" onClick={onClose}><span>Обране</span><span className="menu-count">{favorites.length > 0 && favorites.length}<Icon name="chevron" size={18} /></span></Link>
+      {infoLinks(config).map(([to, label]) => <Link key={to} to={to} onClick={onClose}><span>{label}</span><Icon name="chevron" size={18} /></Link>)}
+      <p className="fine">{config.data?.min_age || 18}+ · продаж лише повнолітнім</p>
+    </nav>
+  )
+}
+
 export function Header() {
   const config = useConfig()
+  const { path } = useRoute()
   const siteName = config.data?.shop_name || 'Vapora'
   const cart = useStore(cartStore)
   const favorites = useStore(favoritesStore)
+  const [menu, setMenu] = useState(false)
+  useEffect(() => { setMenu(false) }, [path])
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
   return (
     <header className="site-header">
       <a className="skip" href="#main">Перейти до вмісту</a>
       <div className="wrap header-row">
+        <button type="button" className="icon-btn menu-btn" aria-expanded={menu} aria-controls="mobile-menu" aria-label={menu ? 'Закрити меню' : 'Відкрити меню'} onClick={() => setMenu(!menu)}>
+          <Icon name={menu ? 'close' : 'menu'} size={24} />
+        </button>
         <Link to="/" className="logo" aria-label={`${siteName} — на головну`}>{siteName}<sup>18+</sup></Link>
         <div className="header-search"><SearchBox /></div>
         <nav className="header-links" aria-label="Особисте">
@@ -214,12 +256,9 @@ export function Header() {
       <div className="wrap mobile-search"><SearchBox compact /></div>
       <nav className="wrap main-nav" aria-label="Розділи">
         <Link to="/catalog">Каталог</Link>
-        {config.data?.blog_enabled !== false && <Link to="/blog">Блог</Link>}
-        <Link to="/delivery">Доставка</Link>
-        <Link to="/payment">Оплата</Link>
-        <Link to="/contacts">Контакти</Link>
-        <Link to="/about">Про магазин</Link>
+        {infoLinks(config).filter(([to]) => to !== '/returns').map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
       </nav>
+      {menu && <MobileMenu onClose={() => setMenu(false)} />}
     </header>
   )
 }
@@ -247,14 +286,15 @@ export function Footer() {
 
 export function BottomNav() {
   const cart = useStore(cartStore)
+  const favorites = useStore(favoritesStore)
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
   return (
     <nav className="bottom-nav" aria-label="Швидка навігація">
-      <Link to="/"><Icon name="home" /><span>Головна</span></Link>
-      <Link to="/catalog"><Icon name="grid" /><span>Каталог</span></Link>
-      <Link to="/search"><Icon name="search" /><span>Пошук</span></Link>
-      <Link to="/cart"><Icon name="bag" /><span>Кошик</span>{count > 0 && <b className="dot" aria-label={`${count} у кошику`}>{count}</b>}</Link>
-      <Link to="/profile"><Icon name="user" /><span>Профіль</span></Link>
+      <Link to="/"><Icon name="home" size={24} /><span>Головна</span></Link>
+      <Link to="/catalog"><Icon name="grid" size={24} /><span>Каталог</span></Link>
+      <Link to="/favorites"><Icon name="heart" size={24} /><span>Обране</span>{favorites.length > 0 && <b className="dot" aria-label={`${favorites.length} в обраному`}>{favorites.length}</b>}</Link>
+      <Link to="/cart"><Icon name="bag" size={24} /><span>Кошик</span>{count > 0 && <b className="dot" aria-label={`${count} у кошику`}>{count}</b>}</Link>
+      <Link to="/profile"><Icon name="user" size={24} /><span>Профіль</span></Link>
     </nav>
   )
 }
