@@ -573,6 +573,15 @@ export default function Settings() {
   const [category, setCategory] = useState(isAdmin() ? 'store' : 'loyalty')
   const [query, setQuery] = useState('')
   const [sdDicts, setSdDicts] = useState({ statuses: [], payments: [], deliveries: [] })
+  const [envPending, setEnvPending] = useState([])
+  // Збережені, але не застосовані змінні оточення — видно з будь-якого розділу.
+  // Інакше токен бота лежав у файлі, а Mini App далі відповідала «Не заданий BOT_TOKEN».
+  useEffect(() => {
+    if (!isSysadmin() || category === 'env') return undefined
+    let alive = true
+    api.settings.env.get().then((data) => { if (alive) setEnvPending(data.pending || []) }).catch(() => {})
+    return () => { alive = false }
+  }, [category])
   const [sdDictError, setSdDictError] = useState('')
   const [sdDictBusy, setSdDictBusy] = useState(false)
 
@@ -857,6 +866,15 @@ export default function Settings() {
           )}
           {needle && !shownGroups.length && <div className="card"><p className="u-m-0">Нічого не знайдено. Спробуйте іншу назву.</p></div>}
 
+          {!envPage && envPending.length > 0 && (
+            <div className="card settings-note env-pending-note" role="status">
+              <p className="u-m-0">
+                <strong>Збережено, але ще не діє: {envPending.join(', ')}.</strong>{' '}
+                Сервіси прочитають нові значення після перезапуску.
+              </p>
+              <button type="button" className="btn small" onClick={() => setCategory('env')}>Застосувати…</button>
+            </div>
+          )}
           {envPage ? <EnvironmentManager /> : (
             <>
               {!needle && current?.id === 'system' && <ModuleStatus />}

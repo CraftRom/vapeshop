@@ -11,6 +11,17 @@ import { api } from './api'
 import { clientLog } from './logger'
 import { createPhotoCache } from './photoCache'
 
+// WebP-копії фото з /media/ (бекенд image_variants): телефон бере найменшу,
+// що вміщується, а не багатомегабайтний оригінал для кожної картки.
+const WIDTHS = [320, 640, 960, 1600]
+const SIZES = { 'detail-image': '100vw', 'detail-thumbnail-image': '80px', 'store-card-image': '50vw' }
+export function responsive(src, className = '') {
+  const media = String(src || '').match(/^\/media\/([A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
+  if (!media) return { src }
+  const base = '/api/public/media/' + media[1]
+  return { src: base + '?w=640', srcSet: WIDTHS.map((w) => `${base}?w=${w} ${w}w`).join(', '), sizes: SIZES[className] || '50vw' }
+}
+
 const photoCache = createPhotoCache(id => api.productPhoto(id), url => URL.revokeObjectURL(url))
 
 export function Photo({ product, className = 'product-photo', loading = 'lazy' }) {
@@ -56,7 +67,7 @@ export function Photo({ product, className = 'product-photo', loading = 'lazy' }
   return (
     <img
       className={className}
-      src={src}
+      {...(product.photo_url ? responsive(src, className) : { src })}
       alt={product.image_alt || product.name}
       loading={loading}
       referrerPolicy="no-referrer"

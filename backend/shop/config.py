@@ -41,6 +41,33 @@ class PanelOverrides(PydanticBaseSettingsSource):
                 if key in fields}
 
 
+
+def telegram_handle(value: str | None, field: str) -> str | None:
+    """Імʼя бота чи коротка назва Mini App з того, що вставили в поле.
+
+    Приймає «@bot», «/app», а також цілі посилання з BotFather:
+    «https://t.me/bot/app», «t.me/bot/app?startapp=x», «http://t.me/bot».
+    Раніше посилання в полі короткої назви ставало рядком «https:/t.me/bot/app»,
+    і кнопки Mini App вели в нікуди.
+    """
+    if not value:
+        return value
+    text = value.strip()
+    lowered = text.lower()
+    for prefix in ("https://", "http://"):
+        if lowered.startswith(prefix):
+            text, lowered = text[len(prefix):], lowered[len(prefix):]
+    if lowered.startswith("www."):
+        text, lowered = text[4:], lowered[4:]
+    if lowered.startswith(("t.me/", "telegram.me/")):
+        path = text.split("/", 1)[1].split("?", 1)[0].split("#", 1)[0]
+        parts = [p for p in path.split("/") if p]
+        if field == "bot_username":
+            return parts[0].lstrip("@") if parts else ""
+        return parts[1] if len(parts) > 1 else ""
+    return text.lstrip("@").strip("/")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -324,9 +351,9 @@ class Settings(BaseSettings):
 
     @field_validator("bot_username", "miniapp_short_name", mode="after")
     @classmethod
-    def _clean_handle(cls, value: str) -> str:
-        # «@bot» і «/app» копіюють просто з адреси або з профілю
-        return value.lstrip("@").strip("/") if value else value
+    def _clean_handle(cls, value: str, info) -> str:
+        # «@bot», «/app» і цілі посилання t.me копіюють просто з адреси або з BotFather
+        return telegram_handle(value, info.field_name)
 
     def validate_production_security(self) -> None:
         from shop.production_security import validate_production_security
@@ -424,3 +451,4 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+

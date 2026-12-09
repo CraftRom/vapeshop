@@ -95,3 +95,17 @@ test('phone menu lists categories and help pages, closes on Escape and on naviga
     assert.deepEqual(bottom, ['/', '/catalog', '/favorites', '/cart', '/profile'])
   } finally { app.close() }
 })
+
+test('uploaded photos come as WebP copies sized for the slot (srcset), other URLs stay as they are', async () => {
+  const withPhotos = { ...catalog, products: catalog.products.map((p, i) => ({ ...p, photo: i === 0 ? '/media/abc123.jpg' : i === 2 ? 'https://cdn.example/x.png' : null })) }
+  const app = mount({ routes: (url) => url.pathname === '/api/public/catalog' ? new Response(JSON.stringify(withPhotos), { headers: { 'content-type': 'application/json' } }) : null })
+  try {
+    await waitFor(() => app.document.querySelectorAll('article.product img').length === 2)
+    const [local, remote] = [...app.document.querySelectorAll('article.product img')]
+    assert.equal(local.getAttribute('src'), '/api/public/media/abc123.jpg?w=960')
+    assert.match(local.getAttribute('srcset'), /\/api\/public\/media\/abc123\.jpg\?w=320 320w, .*1600w$/)
+    assert.match(local.getAttribute('sizes'), /50vw/)
+    assert.equal(remote.getAttribute('src'), 'https://cdn.example/x.png')
+    assert.equal(remote.getAttribute('srcset'), null)
+  } finally { app.close() }
+})

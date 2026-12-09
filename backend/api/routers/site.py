@@ -186,6 +186,34 @@ async def product_photo(product_id: int, repo: Repository = Depends(get_repo)):
 # ------------------------------------------------------------- документи
 
 
+_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}
+
+
+@public.get("/media/{name}")
+async def media_image(name: str, w: int | None = None):
+    """Фото з /media/ потрібної ширини (srcset сайту): WebP-копія або оригінал.
+
+    Імена файлів містять хеш вмісту, тож відповідь кешується надовго.
+    Ширина — лише з переліку image_variants.WIDTHS: довільна ширина дала б
+    змогу заповнити диск копіями.
+    """
+    from fastapi.responses import FileResponse
+    from starlette.concurrency import run_in_threadpool
+    from shop.paths import media_dir
+    from shop.services import image_variants
+    path = media_dir() / name
+    if not image_variants.NAME.fullmatch(name) or not path.is_file() or path.is_symlink():
+        raise HTTPException(404, "Фото немає")
+    headers = {"Cache-Control": "public, max-age=2592000, immutable", "X-Content-Type-Options": "nosniff"}
+    if w is not None:
+        if w not in image_variants.WIDTHS:
+            raise HTTPException(422, "Ширина: " + ", ".join(map(str, image_variants.WIDTHS)))
+        smaller = await run_in_threadpool(image_variants.variant, name, w)
+        if smaller is not None:
+            return FileResponse(smaller, media_type="image/webp", headers=headers)
+    return FileResponse(path, media_type=_MIME.get(path.suffix.lower(), "application/octet-stream"), headers=headers)
+
+
 @public.get("/pages/{key}")
 async def public_document(key: DocKey, response: Response, repo: Repository = Depends(get_repo)):
     shop = await get_shop_settings(repo)

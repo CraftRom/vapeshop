@@ -129,6 +129,19 @@ async def _sender(shop) -> Sender:
     return found
 
 
+def _shop_today(shop) -> datetime:
+    """Поточний момент за часом магазину (Europe/Kyiv за замовчуванням).
+
+    Контейнери працюють в UTC: з 00:00 до 02:00–03:00 за Києвом datetime.now()
+    дав би вчорашню дату, і Нова пошта відхилила б накладну з датою в минулому.
+    """
+    tz = getattr(shop, "tz", None)
+    if tz is None:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Europe/Kyiv")
+    return datetime.now(tz)
+
+
 def document_properties(order: Order, shop, sender: Sender, recipient_ref: str,
                         contact_ref: str, today: datetime | None = None) -> dict:
     """Тіло InternetDocument.save. Окремою функцією — щоб перевіряти без мережі."""
@@ -138,7 +151,7 @@ def document_properties(order: Order, shop, sender: Sender, recipient_ref: str,
     props = {
         "PayerType": "Recipient",
         "PaymentMethod": "Cash",
-        "DateTime": (today or datetime.now()).strftime("%d.%m.%Y"),
+        "DateTime": (today or _shop_today(shop)).strftime("%d.%m.%Y"),
         "CargoType": "Parcel",
         "Weight": shipment.money(box.weight_kg),
         "ServiceType": "WarehouseWarehouse",

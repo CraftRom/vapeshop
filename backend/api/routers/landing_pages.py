@@ -970,8 +970,19 @@ async def preview_page(
     return _html_response(_render(row, row.draft_config or {}, preview=True), headers={"Cache-Control": "no-store"})
 
 
+def _shop_zone():
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    from shop.config import settings
+    try:
+        return ZoneInfo(settings.timezone or "Europe/Kyiv")
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone.utc
+
+
 async def _bump(db: AsyncSession, page_id: int, field: str) -> None:
-    day = datetime.now(timezone.utc).date().isoformat()
+    # День за часом магазину: інакше візити з 00:00 до 02:00–03:00 за Києвом
+    # потрапляли б у статистику попереднього дня.
+    day = datetime.now(_shop_zone()).date().isoformat()
     result = await db.execute(
         update(PromoLandingDailyStat)
         .where(PromoLandingDailyStat.page_id == page_id, PromoLandingDailyStat.day == day)

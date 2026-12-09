@@ -46,13 +46,30 @@ export function Breadcrumbs({ items }) {
   )
 }
 
+// WebP-копії завантажених фото (бекенд image_variants): браузер бере найменшу,
+// що вміщується, і телефон не тягне багатомегабайтний оригінал для картки.
+const WIDTHS = [320, 640, 960, 1600]
+const SIZES = {
+  big: '(max-width: 900px) 100vw, 60vw',
+  thumb: '80px',
+  wide: '(max-width: 560px) 100vw, (max-width: 900px) 50vw, 33vw',
+  '': '(max-width: 560px) 50vw, (max-width: 1200px) 33vw, 25vw',
+}
+export function responsive(src, className = '') {
+  const media = String(src || '').match(/^\/media\/([A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
+  if (!media) return { src }
+  const base = '/api/public/media/' + media[1]
+  const kind = ['big', 'thumb', 'wide'].find((k) => className.split(' ').includes(k)) || ''
+  return { src: base + '?w=960', srcSet: WIDTHS.map((w) => `${base}?w=${w} ${w}w`).join(', '), sizes: SIZES[kind] }
+}
+
 export function Photo({ src, alt, label = 'Фото товару', className = '' }) {
   const [broken, setBroken] = useState(false)
   if (!src || broken) {
     const name = alt || label
     return <div className={`photo placeholder ${className}`} {...(name ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true })}><Icon name="image" size={26} />{label && <span>{label}</span>}</div>
   }
-  return <div className={`photo ${className}`}><img src={src} alt={alt || ''} loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>
+  return <div className={`photo ${className}`}><img {...responsive(src, className)} alt={alt || ''} loading={className.includes('big') ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} /></div>
 }
 
 export function Empty({ icon = 'bag', title, text, action }) {

@@ -21,6 +21,8 @@ test('bot connection: new token is checked before saving and fills BOT_USERNAME'
  dom.window.fetch=async(url,options={})=>{
   const path=new URL(url).pathname;calls.push({path,method:options.method||'GET',body:options.body})
   if(path.endsWith('/check-bot'))return response({ok:true,username:'accord_shop_bot',name:'Accord',link:'https://t.me/accord_shop_bot'})
+  if(path.endsWith('/apply'))return response({restarting:true,message:'Сервіси перезапускаються'})
+  if(options.method==='PUT')return response({...state,pending:['BOT_TOKEN','BOT_USERNAME']})
   return response(state)
  }
  try{
@@ -48,5 +50,19 @@ test('bot connection: new token is checked before saving and fills BOT_USERNAME'
   await waitFor(()=>doc.querySelector('#env-bot_username').value==='accord_shop_bot')
   assert.match(doc.body.textContent,/Змін у чернетці: 2/)
   assert.equal(calls.some(c=>c.method==='PUT'),false,'перевірка нічого не зберігає')
+  // Збереження одразу застосовує: інакше токен лежить у файлі, а бот і Mini App без нього
+  button(dom,'Перевірити й зберегти').click()
+  await waitFor(()=>doc.querySelector('#env-confirm-form'))
+  const apply=[...doc.querySelectorAll('.env-agree')].find(l=>l.textContent.includes('Одразу застосувати')).querySelector('input')
+  assert.equal(apply.checked,true,'застосування увімкнено за замовчуванням')
+  const password=doc.querySelector('.env-password input')
+  const confirm=['qa','confirm',Date.now()].join('-')
+  setter.call(password,confirm);password.dispatchEvent(new dom.window.Event('input',{bubbles:true}))
+  await waitFor(()=>!button(dom,'Зберегти')?.disabled)
+  doc.querySelector('#env-confirm-form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}))
+  await waitFor(()=>calls.some(c=>c.path.endsWith('/apply')))
+  const put=calls.findIndex(c=>c.method==='PUT'),applied=calls.findIndex(c=>c.path.endsWith('/apply'))
+  assert.ok(put>=0&&applied>put,'спершу зберегти, потім застосувати')
+  assert.ok(calls[applied].body.includes(confirm),'той самий пароль підтверджує й застосування')
  }finally{dom.window.close()}
 })

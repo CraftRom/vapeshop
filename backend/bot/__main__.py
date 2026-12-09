@@ -44,19 +44,44 @@ async def wait_for_token(reason: str) -> None:
     «Застосувати зараз» запит на перезапуск завершує очікування.
     """
     from shop.worker_health import restart_if_requested
+    failed = settings.bot_token or ""
     log.warning("Бот не запущено: %s. Задайте BOT_TOKEN у панелі (Налаштування → "
                 "Змінні оточення → Підключення бота) і натисніть «Застосувати зараз»",
                 reason, extra={"event": "bot.waiting_token", "reason": reason})
     stop = _stop_event()
     while not stop.is_set():
         try:
-            restart_if_requested("bot")
+            if restart_if_requested("bot") or token_saved(failed):
+                return
         except Exception:
             pass
         try:
             await asyncio.wait_for(stop.wait(), WAIT_CHECK_SECONDS)
         except asyncio.TimeoutError:
             pass
+
+
+def token_saved(failed: str) -> bool:
+    """У панелі зберегли новий BOT_TOKEN: бот, що чекає, перезапускається сам.
+
+    Раніше після «Зберегти» треба було ще натиснути «Застосувати зараз»;
+    без цього бот чекав далі, хоча токен уже лежав у файлі. Процесу, що
+    чекає, перезапуск нічого не коштує. Лише під наглядом Docker
+    (ELFAR_SUPERVISED=1): інакше його ніхто не підняв би.
+    """
+    import os
+    import signal
+    from shop import env_store
+    if not env_store.supervised():
+        return False
+    values, _ = env_store.read()
+    token = (values.get("bot_token") or "").strip()
+    if not token or token == failed:
+        return False
+    log.warning("У панелі збережено новий BOT_TOKEN — бот перезапускається, щоб його прочитати",
+                extra={"event": "bot.token_saved"})
+    os.kill(os.getpid(), signal.SIGTERM)
+    return True
 
 
 async def connect(bot, public_url: str) -> str | None:

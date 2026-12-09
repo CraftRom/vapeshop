@@ -129,7 +129,9 @@ server {{
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
     add_header X-Permitted-Cross-Domain-Policies "none" always;
     # Google Identity Services: script, its stylesheet and the sign-in iframe.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+    # Cloudflare Web Analytics: домен сайту за Cloudflare, і маячок, який він
+    # вставляє сам, без цих джерел блокувався з помилкою в консолі (як в ACCORD 1.62.1).
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com/gsi/ https://cloudflareinsights.com; frame-src https://accounts.google.com/gsi/; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
 
     # Збірка й статичні файли — без звернення до API.
     location /assets/ {{ proxy_pass $website_static; proxy_set_header Host $host; }}
