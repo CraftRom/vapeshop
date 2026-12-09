@@ -159,6 +159,7 @@ export default function EnvironmentManager() {
           draft={draft}
           byField={byField}
           revision={data.revision}
+          canApply={Boolean(data.supervised)}
           onClose={() => setDialog(null)}
           onDone={(result) => {
             setDialog(null)
@@ -167,9 +168,16 @@ export default function EnvironmentManager() {
               if (result.restarting) setRestarting(true)
               return
             }
-            setData(result)
+            const saved = result.saved || result
+            setData(saved)
             setDraft({})
-            if (result.warning) setError(result.warning)
+            if (saved.warning) setError(saved.warning)
+            if (result.applied) {
+              notify(result.applied.message || 'Змінні збережено, сервіси перезапускаються')
+              if (result.applied.restarting) setRestarting(true)
+              return
+            }
+            if (result.applyError) setError(`Змінні збережено, але не застосовано: ${result.applyError}. Натисніть «Застосувати зараз».`)
             notify(dialog === 'save' ? 'Змінні збережено. Застосуйте їх перезапуском' : 'Попередню версію повернено')
           }}
         />
@@ -209,7 +217,7 @@ function BotConnect({ item, username, draft, disabled, onUsername }) {
         <h3 id="env-bot-title">🤖 Підключення бота</h3>
         <p className="faint">
           1. Створіть бота в @BotFather і скопіюйте токен. 2. Вставте його в <code>BOT_TOKEN</code> нижче («Замінити»)
-          й натисніть «Перевірити». 3. Збережіть і натисніть «Застосувати зараз» — бот запуститься сам.
+          й натисніть «Перевірити». 3. Збережіть: з позначкою «Одразу застосувати» сервіси перезапустяться й бот запуститься сам.
         </p>
       </header>
       <div className="row">
@@ -329,9 +337,12 @@ const DIALOGS = {
   rollback: { title: 'Відкотити останню зміну', action: 'Відкотити', busy: 'Відкочуємо…' },
 }
 
-function ConfirmDialog({ kind, draft, byField, revision, onClose, onDone }) {
+function ConfirmDialog({ kind, draft, byField, revision, canApply = false, onClose, onDone }) {
   const [password, setPassword] = useState('')
   const [agree, setAgree] = useState(false)
+  // Збереження без перезапуску нічого не змінює для запущених процесів:
+  // токен лежав у файлі, а Mini App і бот далі працювали без нього.
+  const [applyNow, setApplyNow] = useState(canApply)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const text = DIALOGS[kind]
@@ -345,7 +356,16 @@ function ConfirmDialog({ kind, draft, byField, revision, onClose, onDone }) {
     setBusy(true); setError('')
     try {
       let result
-      if (kind === 'save') result = await api.settings.env.update({ password, revision, ...envPayload(draft) })
+      if (kind === 'save') {
+        result = await api.settings.env.update({ password, revision, ...envPayload(draft) })
+        if (applyNow && canApply) {
+          try {
+            result = { saved: result, applied: await api.settings.env.apply({ password }) }
+          } catch (err) {
+            result = { saved: result, applyError: err.message }
+          }
+        }
+      }
       else if (kind === 'rollback') result = await api.settings.env.rollback({ password, revision })
       else result = await api.settings.env.apply({ password })
       onDone(result)
@@ -378,6 +398,9 @@ function ConfirmDialog({ kind, draft, byField, revision, onClose, onDone }) {
             <strong>Наслідки цієї зміни</strong>
             <ul>{dangers.map(({ item }) => <li key={item.field}><code>{item.key}</code> — {item.danger}</li>)}</ul>
           </div>
+        )}
+        {kind === 'save' && canApply && (
+          <label className="env-agree"><input type="checkbox" checked={applyNow} onChange={(event) => setApplyNow(event.target.checked)} /> Одразу застосувати: сервіси перезапустяться (10–30 секунд)</label>
         )}
         {needsAgree && (
           <label className="env-agree"><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} /> Розумію наслідки й хочу продовжити</label>

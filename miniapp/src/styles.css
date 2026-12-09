@@ -840,6 +840,8 @@ input, textarea, select {
 }
 
 .empty h2 { margin-bottom: var(--s2); font-size: 18px; font-weight: 600; }
+/* У профілі порожня історія стоїть одразу під заголовком розділу — без великого відступу. */
+.empty.empty-compact { padding: var(--s3) var(--s5) var(--s2); }
 
 .empty p {
   max-width: 34ch;
@@ -1512,6 +1514,8 @@ input, textarea, select {
   gap: 10px;
   padding: 0 var(--page-x);
 }
+/* Непарна остання картка (бонуси чи реферали вимкнені) — на всю ширину, без дірки поруч. */
+.stats > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 .stat {
   padding: 14px var(--s4);

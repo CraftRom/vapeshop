@@ -898,9 +898,10 @@ class ShopSettingsIn(BaseModel):
 
     @field_validator("bot_username", "miniapp_short_name", mode="after")
     @classmethod
-    def _clean_name(cls, value):
-        # Люди копіюють із «собакою» або зі слешем — приймаємо як є
-        return value.strip().lstrip("@").strip("/") if value else value
+    def _clean_name(cls, value, info):
+        # Люди копіюють із «собакою», зі слешем або цілим посиланням t.me
+        from shop.config import telegram_handle
+        return telegram_handle(value, info.field_name)
 
     @field_validator("public_url", mode="after")
     @classmethod

@@ -80,7 +80,8 @@ async def _check_token(token: str) -> dict:
 
 
 def _short_name(value: str | None) -> str:
-    value = (value or "").strip().strip("/")
+    from shop.config import telegram_handle
+    value = telegram_handle((value or "").strip(), "miniapp_short_name") or ""
     if value and not SHORT_NAME_RE.match(value):
         raise _rejected(422, "Коротка назва Mini App — 3–30 латинських літер, цифр або _")
     return value

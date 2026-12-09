@@ -181,6 +181,11 @@ CATALOG: dict[str, Event] = {event.code: event for event in (
     _e("security.env.restart", "notice",
        "Перезапуск для застосування ENV",
        "Сервіси бекенду перезапускаються, щоб прочитати нові значення."),
+    _e("security.env.apply_refused", "notice",
+       "Змінні оточення не застосовано",
+       "«Застосувати зараз» не перезапустило сервіси: config_invalid — нові значення не пройдуть "
+       "старт (виправте їх), not_supervised — процеси не під наглядом Docker, перезапустіть "
+       "вручну: cd deploy && docker compose -f docker-compose.prod.yml restart api bot scheduler maintenance."),
     _e("security.env.bot_checked", "notice",
        "Перевірено токен бота",
        "Системний адміністратор перевірив токен у Telegram (getMe). Токен у журнал не пишеться."),

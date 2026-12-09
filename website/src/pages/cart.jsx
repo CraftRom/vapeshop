@@ -13,6 +13,15 @@ function useCartCheck(cart) {
   return useLoad(() => cart.length ? api('/api/web/cart/check', { method: 'POST', body: { items: cart.map(({ product_id, qty }) => ({ product_id, qty })) } }) : { items: [] }, [key])
 }
 
+/** Комісія накладеного платежу: «2% + 20 грн». Без даних — порожньо, а не «NaN%». */
+function codFee(delivery) {
+  const pct = Number(delivery?.cod_percent), fixed = Number(delivery?.cod_fixed)
+  const parts = []
+  if (delivery?.cod_percent != null && delivery.cod_percent !== '' && Number.isFinite(pct)) parts.push(`${pct}%`)
+  if (delivery?.cod_fixed != null && delivery.cod_fixed !== '' && Number.isFinite(fixed)) parts.push(`${fixed} грн`)
+  return parts.join(' + ')
+}
+
 export function Cart() {
   const cart = useStore(cartStore)
   const catalog = useCatalog()
@@ -84,7 +93,7 @@ export function Cart() {
           <dl>
             <div><dt>Товари</dt><dd>{uah(subtotal)}</dd></div>
             <div><dt>Доставка</dt><dd>{config.data ? `від ${config.data.delivery.cost_from} грн за тарифами НП` : 'уточнюється'}</dd></div>
-            <div><dt>Комісія накладеного платежу</dt><dd>{config.data ? `${Number(config.data.delivery.cod_percent)}% + ${Number(config.data.delivery.cod_fixed)} грн` : 'за умовами'}</dd></div>
+            <div><dt>Комісія накладеного платежу</dt><dd>{codFee(config.data?.delivery) || 'за умовами'}</dd></div>
           </dl>
           <p className="total">Разом <strong>{uah(subtotal)}</strong></p>
           <p className="fine">Знижки й бонуси сервер розрахує на кроці оформлення.</p>
@@ -298,7 +307,7 @@ export function Checkout() {
                 <label key={v} className={form.payment_method === v ? 'on' : ''}><input type="radio" name="payment_method" value={v} checked={form.payment_method === v} onChange={() => set('payment_method', v)} /> {l}</label>
               ))}
             </div>
-            <p className="fine">{form.payment_method === 'cod' ? `Оплата під час отримання. Комісія перевізника: ${delivery ? `${Number(delivery.cod_percent)}% + ${Number(delivery.cod_fixed)} грн` : 'за тарифами'}.` : 'Реквізити для переказу зʼявляться після оформлення; відправляємо після зарахування.'}</p>
+            <p className="fine">{form.payment_method === 'cod' ? `Оплата під час отримання. Комісія перевізника: ${codFee(delivery) || 'за тарифами'}.` : 'Реквізити для переказу зʼявляться після оформлення; відправляємо після зарахування.'}</p>
             <Field id="comment" label="Коментар до замовлення (необовʼязково)"><textarea id="comment" rows="2" maxLength={500} value={form.comment} onChange={(e) => set('comment', e.target.value)} /></Field>
           </fieldset>
           <fieldset id="review">

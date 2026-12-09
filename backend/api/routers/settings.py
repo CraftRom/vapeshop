@@ -384,8 +384,14 @@ async def apply_env(
     try:
         env_catalog.check_whole(Settings, env_store.read()[0])
     except env_catalog.EnvValueError as exc:
+        # Без запису в журнал «Застосувати» мовчки нічого не робило, і з
+        # журналу не було видно чому: значення збережене, а не діє.
+        security.record("security.env.apply_refused", actor=who.login, role=who.role.value,
+                        reason="config_invalid")
         raise HTTPException(422, f"Перезапуск скасовано, конфіг не пройде старт: {exc}") from None
     if not env_store.supervised():
+        security.record("security.env.apply_refused", actor=who.login, role=who.role.value,
+                        reason="not_supervised")
         return {"restarting": False,
                 "message": "Автоматичний перезапуск доступний лише в Docker-розгортанні. "
                            "Виконайте на сервері: cd deploy && docker compose -f docker-compose.prod.yml restart api bot scheduler maintenance"}
