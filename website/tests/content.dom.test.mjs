@@ -75,6 +75,9 @@ test('blog switched off in the panel disappears from the menu and its address', 
   try {
     await waitFor(() => app.document.querySelector('.empty h2')?.textContent === 'Сторінку не знайдено', 'blog route must become 404')
     assert.equal([...app.document.querySelectorAll('.main-nav a')].some((a) => a.getAttribute('href') === '/blog'), false)
+    app.document.querySelector('.menu-btn').click()
+    await waitFor(() => app.document.querySelector('#mobile-menu'))
+    assert.equal([...app.document.querySelectorAll('#mobile-menu a')].some((a) => a.getAttribute('href') === '/blog'), false)
     assert.equal(app.calls.some((c) => c.url.pathname.startsWith('/api/public/blog')), false)
   } finally { app.close() }
 })

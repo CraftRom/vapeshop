@@ -71,3 +71,27 @@ test('product page, search and unknown routes', async () => {
     try { await waitFor(() => byText(missing.document, 'h2', 'Сторінку не знайдено'), path) } finally { missing.close() }
   }
 })
+
+test('phone menu lists categories and help pages, closes on Escape and on navigation', async () => {
+  const app = mount()
+  try {
+    await waitFor(() => app.document.querySelector('.menu-btn') && app.document.querySelector('.category-name'))
+    const button = app.document.querySelector('.menu-btn')
+    assert.equal(button.getAttribute('aria-expanded'), 'false')
+    button.click()
+    await waitFor(() => app.document.querySelector('#mobile-menu'))
+    assert.equal(button.getAttribute('aria-expanded'), 'true')
+    const links = [...app.document.querySelectorAll('#mobile-menu a')].map((a) => a.textContent)
+    for (const label of ['Усі товари', 'Рідини', 'Пристрої', 'Обране', 'Доставка', 'Контакти']) assert.ok(links.some((t) => t.includes(label)), label)
+    assert.ok(app.document.documentElement.classList.contains('menu-open'))
+    app.document.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape' }))
+    await waitFor(() => !app.document.querySelector('#mobile-menu'))
+    assert.ok(!app.document.documentElement.classList.contains('menu-open'))
+    button.click()
+    await waitFor(() => app.document.querySelector('#mobile-menu'))
+    byText(app.document, '#mobile-menu a', 'Рідини').click()
+    await waitFor(() => !app.document.querySelector('#mobile-menu') && app.document.querySelector('h1')?.textContent === 'Рідини')
+    const bottom = [...app.document.querySelectorAll('.bottom-nav a')].map((a) => a.getAttribute('href'))
+    assert.deepEqual(bottom, ['/', '/catalog', '/favorites', '/cart', '/profile'])
+  } finally { app.close() }
+})
