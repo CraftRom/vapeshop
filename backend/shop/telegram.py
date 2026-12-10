@@ -148,6 +148,17 @@ class BroadcastDeliveryResult:
     status: str  # sent / failed / retry / unknown
     error: str | None = None
     retry_after: float = 1.0
+    code: int | None = None  # error_code Telegram, якщо відповідь прочитано
+
+    @property
+    def no_chat(self) -> bool:
+        """Цей бот людині писати не може: токен відкликано, бота заблоковано
+        чи чату з ним немає. Інший бот магазину ще може мати з нею чат."""
+        if self.status != "failed" or self.code is None:
+            return False
+        if self.code in (401, 403):
+            return True
+        return self.code == 400 and "chat not found" in (self.error or "").lower()
 
 
 async def send_broadcast_once(tg_id: int, text: str, photo_url: str | None = None,
@@ -206,9 +217,9 @@ async def send_broadcast_once(tg_id: int, text: str, photo_url: str | None = Non
             delay = max(1.0, _retry_after(data, 1))
             return BroadcastDeliveryResult("retry", error, delay)
         if isinstance(code, int) and 400 <= code < 500:
-            return BroadcastDeliveryResult("failed", error)
+            return BroadcastDeliveryResult("failed", error, code=code)
         # A gateway/server failure may occur after Telegram accepts the request.
-        return BroadcastDeliveryResult("unknown", error)
+        return BroadcastDeliveryResult("unknown", error, code=code if isinstance(code, int) else None)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
         return BroadcastDeliveryResult("retry", "З'єднання з Telegram не встановлено", 5.0)
     except httpx.HTTPError:

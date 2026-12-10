@@ -235,6 +235,10 @@ services:
       - ./data/logs:/data/logs
       - ./data/backups:/data/backups
       - ./data/env:/data/env:ro
+      # Відкладені розсилки й повтори після 429 виконує саме планувальник.
+      # Без цього каталогу фото розсилки не читалось (файлова система лише
+      # для читання), і кожен отримувач отримував «failed».
+      - ./data/media:/data/media:ro
     deploy:
       resources:
         limits: {memory: 512M}

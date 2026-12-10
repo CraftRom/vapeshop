@@ -155,4 +155,14 @@ r.check(bad == 422 and missing == 404, "непідтримувана ширин�
 image_variants.forget("qa0photo.jpg")
 r.check(not list((media_dir() / ".variants").glob("qa0photo-jpg-w*.webp")), "видалення фото прибирає його копії")
 
+# ------------------------------------------------------- розсилки: планувальник
+import yaml  # noqa: E402
+
+compose = yaml.safe_load(Path(__file__).resolve().parents[2].joinpath("deploy/docker-compose.prod.yml")
+                         .read_text(encoding="utf-8"))
+for service in ("api", "scheduler"):
+    mounts = [str(v) for v in compose["services"][service].get("volumes", [])]
+    r.check(any(v.split(":")[1] == "/data/media" for v in mounts if v.count(":") >= 1),
+            f"{service} бачить /data/media — фото розсилок читається там, де розсилка виконується", mounts)
+
 sys.exit(1 if r.done() else 0)
