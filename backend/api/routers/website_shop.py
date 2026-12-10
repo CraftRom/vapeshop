@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select, update
 
-from api.routers.shop import CheckoutIn, _orders_payload
+from api.routers.shop import CheckoutIn, _orders_payload, order_summary
 from api.webapp_auth import InitDataError, parse_any_init_data
 from shop import models as m
 from shop.repo.base import Repository
@@ -133,6 +133,12 @@ async def _account(request: Request, repo: Repository):
     user = await repo.get_user(account.user_id)
     if not user or user.is_blocked:
         raise HTTPException(403, "Профіль заблоковано. Зверніться до підтримки")
+    # Блокування в Telegram діє і на сайті: інакше заблокований покупець
+    # привʼязав би свій Telegram до Google-профілю й далі оформлював замовлення.
+    if account.linked_telegram_user_id and account.linked_telegram_user_id != account.user_id:
+        linked = await repo.get_user(account.linked_telegram_user_id)
+        if linked and linked.is_blocked:
+            raise HTTPException(403, "Профіль заблоковано. Зверніться до підтримки")
     return account
 
 
@@ -473,8 +479,7 @@ async def order_detail(order_id: int, request: Request, repo: Repository = Depen
     if not row or row.user_id not in await _owned_user_ids(repo, account):
         raise HTTPException(404, "Замовлення не знайдено")
     # Статус і підказки — тим самим кодом, що й список (CRM-статус, кнопки).
-    summary = next((item for item in await _orders_payload(repo, row.user_id, limit=60)
-                    if item["id"] == row.id), {})
+    summary = order_summary(row)
     return {**summary, "id": row.id,
             "items": [{"name": i.name, "qty": i.qty, "price": _money(i.price)} for i in (row.items or [])],
             "contact_name": " ".join(x for x in [row.contact_surname, row.contact_name, row.contact_patronymic] if x),

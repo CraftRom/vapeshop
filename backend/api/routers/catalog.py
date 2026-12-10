@@ -10,7 +10,8 @@ from typing import Literal
 from pydantic import BaseModel
 from fastapi.responses import Response
 
-from api.auth import Principal, require_staff
+from api.auth import Principal, require_admin, require_staff
+from shop import security_log as security
 from api.schemas import CategoryIn, CategoryOut, SubcategoryIn, SubcategoryOut, ProductIn, ProductOut, ProductPatch, StockDeltaIn, StockIn
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
@@ -79,7 +80,8 @@ async def delete_category(category_id: int, repo: Repository = Depends(get_repo)
 
 
 @router.delete("/categories/{category_id}/purge")
-async def purge_category(category_id: int, repo: Repository = Depends(get_repo)):
+async def purge_category(category_id: int, who: Principal = Depends(require_admin),
+                         repo: Repository = Depends(get_repo)):
     """Остаточне видалення: категорія та її товари стираються з бази назавжди.
 
     Окремий шлях, а не прапорець у DELETE — щоб випадковий запит не зніс дані.
@@ -88,13 +90,20 @@ async def purge_category(category_id: int, repo: Repository = Depends(get_repo))
     """
     if not await repo.get_category(category_id):
         raise HTTPException(404, "Категорію не знайдено")
-    return {"purged_products": await repo.purge_category(category_id)}
+    purged = await repo.purge_category(category_id)
+    security.record("security.data.purged", actor=who.login, reason=f"категорія #{category_id}, товарів: {purged}")
+    return {"purged_products": purged}
 
 
 @router.delete("/products/{product_id}/purge", status_code=204)
-async def purge_product(product_id: int, repo: Repository = Depends(get_repo)):
+async def purge_product(product_id: int, who: Principal = Depends(require_admin),
+                        repo: Repository = Depends(get_repo)):
+    # Безповоротні дії — лише адміністратору: менеджер приховує товар
+    # звичайним DELETE, а стерти його з бази разом з історією може тільки
+    # той, хто відповідає за магазин.
     if not await repo.purge_product(product_id):
         raise HTTPException(404, "Товар не знайдено")
+    security.record("security.data.purged", actor=who.login, reason=f"товар #{product_id}")
 
 
 @router.get("/subcategories", response_model=list[SubcategoryOut])
@@ -129,10 +138,13 @@ async def delete_subcategory(subcategory_id: int, repo: Repository = Depends(get
 
 
 @router.delete("/subcategories/{subcategory_id}/purge")
-async def purge_subcategory(subcategory_id: int, repo: Repository = Depends(get_repo)):
+async def purge_subcategory(subcategory_id: int, who: Principal = Depends(require_admin),
+                            repo: Repository = Depends(get_repo)):
     if not await repo.get_subcategory(subcategory_id):
         raise HTTPException(404, "Субкатегорію не знайдено")
-    return {"purged_products": await repo.purge_subcategory(subcategory_id)}
+    purged = await repo.purge_subcategory(subcategory_id)
+    security.record("security.data.purged", actor=who.login, reason=f"субкатегорія #{subcategory_id}, товарів: {purged}")
+    return {"purged_products": purged}
 
 
 class ProductPage(BaseModel):
