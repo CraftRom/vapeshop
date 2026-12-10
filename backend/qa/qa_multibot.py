@@ -483,6 +483,58 @@ res = run(raw.send_broadcast_once(9101, "Акція", None, "Магазин", "h
 r.check(res.status == "sent" and EXTRA_TOKEN in calls[-1][0], "розсилка клієнту йде через Bot API його бота")
 r.check(calls[-1][1]["json"]["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://t.me/elfar_two_bot?startapp=sale",
         "кнопка розсилки веде в Mini App його бота")
+# Будь-яке посилання на основного бота (імʼя з налаштувань), а не лише канонічний URL
+main_name = bots.primary().name
+r.check(bots.localize_url(f"https://t.me/{main_name}?start=hello", 888002) == "https://t.me/elfar_two_bot?start=hello",
+        "посилання на чат основного бота → чат бота отримувача", bots.localize_url(f"https://t.me/{main_name}?start=hello", 888002))
+r.check(bots.localize_url(f"https://t.me/{main_name.upper()}/shop?startapp=sale", 888002) == "https://t.me/elfar_two_bot?startapp=sale",
+        "Named Mini App основного бота (будь-яка назва) → Mini App бота отримувача")
+r.check(bots.localize_url(f"https://t.me/{main_name}?startapp", 888002) == "https://t.me/elfar_two_bot?startapp",
+        "головний Mini App основного бота → бота отримувача")
+r.check(bots.localize_url("https://t.me/some_channel", 888002) == "https://t.me/some_channel", "посилання на сторонній канал не чіпаємо")
+r.check(bots.localize_url(f"https://t.me/{main_name}", None) == f"https://t.me/{main_name}", "клієнтам основного бота — без змін")
+
+from shop.services import broadcast as broadcast_service  # noqa: E402
+
+
+class Refuses:
+    """Додатковий бот відповідає заданою відмовою, основний — доставляє."""
+
+    def __init__(self, code, description):
+        self.code, self.description, self.urls = code, description, []
+
+    async def post(self, url, **kw):
+        self.urls.append(url)
+        if EXTRA_TOKEN in url:
+            return SimpleNamespace(status_code=self.code, json=lambda: {
+                "ok": False, "error_code": self.code, "description": self.description})
+        return SimpleNamespace(status_code=200, json=lambda: {"ok": True})
+
+
+item = SimpleNamespace(id=1, text="Акція", photo_url=None, button_text=None, button_url=None, text_format="plain")
+for code, description in ((403, "Forbidden: bot was blocked by the user"), (401, "Unauthorized"),
+                          (400, "Bad Request: chat not found")):
+    client_ = Refuses(code, description)
+    res = run(broadcast_service.deliver_via_bots(9102, item, client_, 888002))
+    r.check(res.status == "sent" and len(client_.urls) == 2 and TOKEN in client_.urls[-1],
+            f"бот клієнта відповів {code} — розсилка доходить основним ботом", (res, client_.urls))
+client_ = Refuses(400, "Bad Request: can't parse entities")
+res = run(broadcast_service.deliver_via_bots(9102, item, client_, 888002))
+r.check(res.status == "failed" and len(client_.urls) == 1 and res.error.startswith("@elfar_two_bot: "),
+        "помилка вмісту не повторюється іншим ботом і підписана ботом", res)
+
+
+class BothRefuse(Refuses):
+    async def post(self, url, **kw):
+        self.urls.append(url)
+        return SimpleNamespace(status_code=403, json=lambda: {
+            "ok": False, "error_code": 403, "description": "Forbidden: bot can't initiate conversation with a user"})
+
+
+client_ = BothRefuse(0, "")
+res = run(broadcast_service.deliver_via_bots(9102, item, client_, 888002))
+r.check(res.status == "failed" and "@elfar_two_bot" in res.error and "основний бот" in res.error,
+        "обидва боти відмовили — у журналі видно відповідь кожного", res)
 mapping = run(with_repo(lambda repo: repo.user_bot_ids([client.id, 1, 2])))
 r.check(mapping == {client.id: 888002}, "репозиторій віддає ботів отримувачів одним запитом", mapping)
 

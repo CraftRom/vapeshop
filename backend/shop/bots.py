@@ -342,21 +342,41 @@ async def remember_user_profile(repo, user, profile: BotProfile) -> None:
 
 
 def localize_url(url: str, bot_id: int | None) -> str:
-    """Посилання на Mini App основного бота → на Mini App вказаного бота."""
+    """Посилання на основного бота → на вказаного бота отримувача.
+
+    Розуміє канонічний Named Mini App (NAMED_MINIAPP_URL), а також будь-яке
+    посилання на основного бота за його імʼям з налаштувань:
+    ``t.me/<основний>/<app>?startapp=…`` і ``t.me/<основний>?startapp=…`` ведуть
+    у Mini App бота отримувача, ``t.me/<основний>`` і ``?start=…`` — у чат із ним.
+    Раніше переписувався лише жорстко заданий URL, і клієнти додаткових ботів
+    отримували кнопку в чужого бота, з яким у них немає чату.
+    """
+    from urllib.parse import parse_qs, urlsplit, urlunsplit
     from shop.links import NAMED_MINIAPP_URL
 
     profile = profile_for_id(bot_id) if bot_id is not None else None
-    if profile is None or profile.primary or not profile.name or not url.startswith(NAMED_MINIAPP_URL):
+    if profile is None or profile.primary or not profile.name:
         return url
-    rest = url[len(NAMED_MINIAPP_URL):]
-    if rest and rest[0] not in "?#":
+    if url.startswith(NAMED_MINIAPP_URL):
+        rest = url[len(NAMED_MINIAPP_URL):]
+        if not rest or rest[0] in "?#":
+            start = (parse_qs(rest[1:].split("#", 1)[0]).get("startapp") or [""])[0] if rest.startswith("?") else ""
+            return profile.app_url(start or None)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
         return url
-    start = ""
-    if rest.startswith("?"):
-        from urllib.parse import parse_qs
-
-        start = (parse_qs(rest[1:].split("#", 1)[0]).get("startapp") or [""])[0]
-    return profile.app_url(start or None)
+    host = (parts.hostname or "").lower().removeprefix("www.")
+    if parts.scheme not in ("http", "https") or host not in ("t.me", "telegram.me"):
+        return url
+    segments = [segment for segment in parts.path.split("/") if segment]
+    main = primary().name.lower()
+    if not main or not segments or segments[0].lower() != main or len(segments) > 2:
+        return url
+    query = parse_qs(parts.query, keep_blank_values=True)
+    if len(segments) == 2 or "startapp" in query:
+        return profile.app_url((query.get("startapp") or [""])[0] or None)
+    return urlunsplit(("https", "t.me", "/" + profile.name, parts.query, parts.fragment))
 
 
 def current_bot_id() -> int | None:

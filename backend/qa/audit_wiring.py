@@ -229,8 +229,13 @@ _env_rw = sorted(_svc for _svc, _spec in _compose["services"].items()
                  if v.startswith("./data/env:") and not v.endswith(":ro"))
 check(_env_rw == ["api", "data-init"],
       "ENV із панелі пише лише API (і data-init виставляє права); решта — :ro", _env_rw)
-check("./data/media" not in _mounts["scheduler"],
-      "планувальнику не потрібні медіа", _mounts["scheduler"])
+# Планувальник виконує відкладені розсилки й повтори після 429, а фото
+# розсилки читає з диска (broadcast_media). Без каталогу кожен отримувач
+# отримував «failed». Тож медіа йому потрібні, але лише на читання.
+_scheduler_media = [v for v in (_compose["services"]["scheduler"].get("volumes") or [])
+                    if v.startswith("./data/media:")]
+check(_scheduler_media == ["./data/media:/data/media:ro"],
+      "планувальник читає фото розсилок, але не може змінити медіа", _scheduler_media)
 check(all(v.endswith(":ro") for v in _compose["services"]["nginx"]["volumes"] if v.startswith("./data")),
       "nginx лише читає дані")
 _nginx_vols = " ".join(_compose["services"]["nginx"]["volumes"])
