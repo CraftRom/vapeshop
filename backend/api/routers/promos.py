@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from api.auth import require_staff
+from api.auth import Principal, require_admin, require_staff
 from api.schemas import PromoIn, PromoOut
+from shop import security_log as security
 from shop.repo.base import PromoCodeConflict, Repository
 from shop.repo.factory import get_repo
 
@@ -66,7 +67,9 @@ async def delete_promo(promo_id: int, repo: Repository = Depends(get_repo)):
 
 
 @router.delete("/{promo_id}/purge", status_code=204)
-async def purge_promo(promo_id: int, repo: Repository = Depends(get_repo)):
-    """Остаточне видалення разом з історією застосувань."""
+async def purge_promo(promo_id: int, who: Principal = Depends(require_admin),
+                      repo: Repository = Depends(get_repo)):
+    """Остаточне видалення разом з історією застосувань. Лише адміністратор."""
     if not await repo.purge_promo(promo_id):
         raise HTTPException(404, "Промокод не знайдено")
+    security.record("security.data.purged", actor=who.login, reason=f"промокод #{promo_id}")

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { api } from '../api'
+import { api, isAdmin } from '../api'
 import { promoDateInput, promoPayload, validatePromoForm } from '../promoForm'
 import {
   Empty,
@@ -918,15 +918,17 @@ export default function Promos() {
                         ? 'Вимкнути'
                         : 'Увімкнути'}
                   </button>
-                  <button
-                    className="icon-btn promo-delete"
-                    disabled={pending !== null}
-                    title="Стерти назавжди"
-                    aria-label={`Стерти ${p.code}`}
-                    onClick={() => action(p, 'purge')}
-                  >
-                    <PromoIcon kind="delete" />
-                  </button>
+                  {isAdmin() && (
+                    <button
+                      className="icon-btn promo-delete"
+                      disabled={pending !== null}
+                      title="Стерти назавжди"
+                      aria-label={`Стерти ${p.code}`}
+                      onClick={() => action(p, 'purge')}
+                    >
+                      <PromoIcon kind="delete" />
+                    </button>
+                  )}
                 </div>
               </article>
             )

@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.auth import Principal, require_staff
+from shop import security_log as security
 from api.schemas import CustomerOut, CustomerPatch, CustomerPage
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
@@ -48,17 +49,32 @@ async def customer_summary(customer_id: int, repo: Repository = Depends(get_repo
 
 @router.patch("/{customer_id}", response_model=CustomerOut)
 async def patch_customer(
-    customer_id: int, data: CustomerPatch, repo: Repository = Depends(get_repo)
+    customer_id: int, data: CustomerPatch,
+    who: Principal = Depends(require_staff), repo: Repository = Depends(get_repo),
 ):
-    if not await repo.get_user(customer_id):
+    customer = await repo.get_user(customer_id)
+    if not customer:
         raise HTTPException(404, "Клієнта не знайдено")
 
-    if data.is_blocked is not None:
+    # Списання не може зробити баланс від'ємним: інакше наступне
+    # нарахування мовчки «гасило б» борг, якого покупець не бачив.
+    if data.bonus_delta and data.bonus_delta < 0 and customer.bonus_balance + data.bonus_delta < 0:
+        raise HTTPException(409, f"На балансі лише {customer.bonus_balance} бонусів — більше списати не можна")
+
+    changes = []
+    if data.is_blocked is not None and data.is_blocked != customer.is_blocked:
         await repo.set_blocked(customer_id, data.is_blocked)
+        changes.append("заблоковано" if data.is_blocked else "розблоковано")
 
     if data.bonus_delta:
         await repo.add_bonus(customer_id, data.bonus_delta, data.bonus_reason)
+        changes.append(f"бонуси {data.bonus_delta:+}")
 
+    if changes:
+        # Хто й що змінив — без цього не відповісти, звідки в покупця
+        # з'явились бонуси чи чому його заблоковано.
+        security.record("security.customer.changed", actor=who.login,
+                        role=who.role.value, customer=customer_id, reason=", ".join(changes))
     return await repo.get_user(customer_id)
 
 

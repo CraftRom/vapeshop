@@ -5,7 +5,7 @@ import { useProductImage } from '../components/catalog/useProductImage'
 import NewProductModal from '../components/catalog/NewProductModal'
 import TaxonomyManager from '../components/catalog/TaxonomyManager'
 
-import { api } from '../api'
+import { api, isAdmin } from '../api'
 import { useFilters } from '../components/useFilters'
 import { Empty, ErrorBar, Field, Loading, Modal, confirmPurge, money, useToast } from '../components/ui'
 import { PageHeader } from '../components/page'
@@ -487,13 +487,16 @@ export default function Catalog() {
                       Показати
                     </button>
                   )}
-                  <button
-                    className="btn danger small"
-                    onClick={() => purgeProduct(p)}
-                    title="Стерти з бази назавжди. Необоротно"
-                  >
-                    Стерти
-                  </button>
+                  {/* Стерти назавжди — лише адміністратор; менеджер приховує. */}
+                  {isAdmin() && (
+                    <button
+                      className="btn danger small"
+                      onClick={() => purgeProduct(p)}
+                      title="Стерти з бази назавжди. Необоротно"
+                    >
+                      Стерти
+                    </button>
+                  )}
                 </div>
               </article>
             ))}

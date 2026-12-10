@@ -25,7 +25,8 @@ export function BonusForm({ customer, onClose, onSaved }) {
     setError('')
     try {
       const updated = await api.customers.patch(customer.id, {
-        bonus_delta: Number(amount),
+        // Сервер приймає суму з точністю до копійки.
+        bonus_delta: Math.round(Number(amount) * 100) / 100,
         bonus_reason: 'manual',
       })
       onSaved(updated)

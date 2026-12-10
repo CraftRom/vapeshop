@@ -517,8 +517,17 @@ class CustomerOut(ORMModel):
 
 class CustomerPatch(BaseModel):
     is_blocked: bool | None = None
-    bonus_delta: Decimal | None = None
-    bonus_reason: str = "manual"
+    # Межі збігаються з колонкою Numeric(12, 2): без них велике число
+    # падало в базі як 500, а не поверталося зрозумілою 422.
+    bonus_delta: Decimal | None = Field(None, ge=Decimal(-1000000), le=Decimal(1000000),
+                                        max_digits=12, decimal_places=2)
+    # BonusTx.reason — String(64): довша причина ламала запис цілого запиту.
+    bonus_reason: str = Field("manual", min_length=1, max_length=64)
+
+    @field_validator("bonus_reason", mode="before")
+    @classmethod
+    def _clean_reason(cls, value):
+        return " ".join(value.split()) or "manual" if isinstance(value, str) else value
 
 
 # ------------------------------------------------------------------ промокоди

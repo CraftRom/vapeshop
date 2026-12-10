@@ -1077,34 +1077,32 @@ async def order_chat_send(
 
 async def _orders_payload(repo: Repository, user_id: int, limit=20, offset=0, active_only=False, chat_only=False) -> list[dict]:
     orders = await repo.list_orders(user_id=user_id, limit=limit, offset=offset, **({"active_only": True} if active_only else {}))
-    result = []
-    for o in orders:
-        if chat_only and not svc_chat.is_chattable(o):
-            continue
-        crm_name = order_business.effective_crm_status_name(o)
-        crm_authority = order_business.has_crm_authority(o)
-        if crm_authority:
-            display_status = order_business.display_status_label(o)
-            status_source = "crm"
-        else:
-            display_status = order_business.display_status_label(o)
-            status_source = "local"
-        result.append({
-            "id": o.id, "status": o.status.value, "status_label": display_status,
-            "status_source": status_source, "crm_status_id": o.crm_status_id,
-            "crm_status_name": crm_name or None, "business_state": order_business.derive_business_state(o),
-            "total": o.total, "created_at": o.created_at,
-            "operator_name": o.operator_name,
-            "tracking_number": o.tracking_number,
-            "is_open": o.status in svc_chat.OPEN_STATUSES,
-            "completed_at": o.completed_at, "can_chat": o.can_chat, "chat_until": o.chat_until,
-            # Правило скасування живе на сервері, а вітрина лише показує
-            # кнопку. Дві копії умови розійшлись би при першій же зміні
-            # маршруту статусів.
-            "can_cancel": o.status in SELF_CANCELLABLE,
-            "items": [{"name": i.name, "qty": i.qty, "price": i.price} for i in o.items],
-        })
-    return result
+    return [order_summary(o) for o in orders if not chat_only or svc_chat.is_chattable(o)]
+
+
+def order_summary(o) -> dict:
+    """Картка одного замовлення: спільна для списку й сторінки замовлення.
+
+    Сторінка замовлення на сайті раніше шукала себе серед 60 останніх —
+    у давнього замовлення не було ні статусу, ні кнопок.
+    """
+    crm_name = order_business.effective_crm_status_name(o)
+    return {
+        "id": o.id, "status": o.status.value, "status_label": order_business.display_status_label(o),
+        "status_source": "crm" if order_business.has_crm_authority(o) else "local",
+        "crm_status_id": o.crm_status_id,
+        "crm_status_name": crm_name or None, "business_state": order_business.derive_business_state(o),
+        "total": o.total, "created_at": o.created_at,
+        "operator_name": o.operator_name,
+        "tracking_number": o.tracking_number,
+        "is_open": o.status in svc_chat.OPEN_STATUSES,
+        "completed_at": o.completed_at, "can_chat": o.can_chat, "chat_until": o.chat_until,
+        # Правило скасування живе на сервері, а вітрина лише показує
+        # кнопку. Дві копії умови розійшлись би при першій же зміні
+        # маршруту статусів.
+        "can_cancel": o.status in SELF_CANCELLABLE,
+        "items": [{"name": i.name, "qty": i.qty, "price": i.price} for i in o.items],
+    }
 
 
 @router.get("/orders")
