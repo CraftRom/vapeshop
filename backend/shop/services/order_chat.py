@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from shop.telegram_text import send_retrying
 from shop.formatting import money as format_money
 
 import logging
@@ -105,7 +106,7 @@ async def announce_accepted(
     )
     try:
         bot = await bots.for_user(bot, user)
-        sent = await bot.send_message(user.tg_id, text, reply_markup=chat_keyboard(order.id))
+        sent = await send_retrying(bot.send_message, user.tg_id, text, reply_markup=chat_keyboard(order.id))
     except Exception as exc:
         await _remember_delivery(repo, user, False, exc)
         log.warning(
@@ -150,7 +151,7 @@ async def send_to_client(
         # не залежить від PUBLIC_URL, тому запасний ForceReply більше не потрібен.
         bot = await bots.for_user(bot, user)
         markup = chat_keyboard(order.id)
-        sent = await bot.send_message(
+        sent = await send_retrying(bot.send_message,
             user.tg_id,
             f"{_header(order.id)}\n\n{esc(text)}{signature}",
             reply_markup=markup,
@@ -198,7 +199,7 @@ async def send_tracking(bot, repo: Repository, order: Order, tracking: str) -> b
     )
     try:
         bot = await bots.for_user(bot, user)
-        sent = await bot.send_message(user.tg_id, text, reply_markup=chat_keyboard(order.id))
+        sent = await send_retrying(bot.send_message, user.tg_id, text, reply_markup=chat_keyboard(order.id))
     except Exception as exc:
         await _remember_delivery(repo, user, False, exc)
         log.warning(
@@ -243,7 +244,7 @@ async def send_tracking_update(bot, repo: Repository, order: Order, tracking: st
         return False
     try:
         bot = await bots.for_user(bot, user)
-        sent = await bot.send_message(
+        sent = await send_retrying(bot.send_message,
             user.tg_id,
             f"📦 <b>Замовлення №{order.id}: накладну оновлено</b>\n\n"
             f"Новий номер:\n<code>{esc(tracking)}</code>\n\n"

@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 import time
 import hashlib
 from urllib.parse import urljoin, urlsplit
@@ -37,6 +38,12 @@ STALE_CACHE_SECONDS = 72 * 3600
 OUTAGE_COOLDOWN_SECONDS = 20
 # Пауза перед єдиним повтором після обриву з'єднання або 5xx перевізника.
 RETRY_DELAY_SECONDS = 0.3
+# «To many requests; Try again after 0.5 seconds» приходить як success=false.
+# Скільки разів чекаємо вказану паузу й повторюємо, і найдовша пауза.
+THROTTLE_RETRIES = 2
+THROTTLE_MAX_DELAY = 1.5
+_THROTTLE = re.compile(r"to+ many requests", re.I)
+_THROTTLE_AFTER = re.compile(r"after\s+([0-9]+(?:\.[0-9]+)?)\s*sec", re.I)
 # Скільки різних запитів тримаємо. Кожен набраний рядок — окремий ключ,
 # тож без межі кеш ріс би разом із фантазією покупців.
 CACHE_MAX_ENTRIES = 512
@@ -216,6 +223,52 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         "calledMethod": method,
         "methodProperties": properties,
     }
+    for throttled in range(THROTTLE_RETRIES + 1):
+        data = await _post_with_retry(payload, scope, model, method)
+        detail = _rejection(data, api_key)
+        if detail is None or not _THROTTLE.search(detail):
+            break
+        # Ліміт частоти перевізника — не відмова саме цьому запиту. Раніше
+        # пошук відділень одразу пробував наступний варіант (SettlementRef,
+        # WarehouseId), ще більше перевищував ліміт і віддавав покупцю 502.
+        if throttled == THROTTLE_RETRIES:
+            log.warning("novaposhta.throttled %s.%s: %s", model, method, detail)
+            raise NovaPoshtaUnavailable("Нова пошта просить повторити запит трохи пізніше", retry_after=1)
+        match = _THROTTLE_AFTER.search(detail)
+        pause = min(THROTTLE_MAX_DELAY, float(match.group(1)) if match else 0.5) * (throttled + 1)
+        log.info("novaposhta.throttle_wait %s.%s: %.1fs", model, method, pause)
+        await asyncio.sleep(pause)
+
+    if detail is not None:
+        # Найчастіша причина — прострочений або чужий ключ. Пишемо саме
+        # текст перевізника: він відрізняє «ключ недійсний» від
+        # «перевищено ліміт», а це різні дії адміністратора.
+        log.warning("novaposhta.rejected %s.%s: %s", model, method, detail)
+        raise NovaPoshtaRejected(f"Нова пошта відмовила: {detail}")
+
+    result = data.get('data')
+    if not isinstance(result, list):
+        raise NovaPoshtaError('Нова пошта не повернула список даних')
+    return [row for row in result if isinstance(row, dict)]
+
+
+def _rejection(data, api_key: str) -> str | None:
+    """Текст відмови перевізника (success != true) або None."""
+    if not isinstance(data, dict):
+        raise NovaPoshtaError('Нова пошта повернула некоректну структуру відповіді')
+    if data.get("success") is True:
+        return None
+    reasons = []
+    for field in ("errors", "warnings", "info"):
+        value = (data or {}).get(field)
+        if isinstance(value, list):
+            reasons += [str(v) for v in value if v]
+        elif isinstance(value, dict):
+            reasons += [str(v) for v in value.values() if v]
+    return ('; '.join(reasons) or 'невідома причина').replace(api_key, '[redacted]')[:500]
+
+
+async def _post_with_retry(payload: dict, scope: str, model: str, method: str):
     for attempt in (1, 2):
         try:
             data = await _post(payload)
@@ -246,27 +299,7 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
             raise NovaPoshtaUnavailable("Довідник Нової пошти зараз недоступний",
                                         retry_after=delay) from exc
 
-    if not isinstance(data, dict):
-        raise NovaPoshtaError('Нова пошта повернула некоректну структуру відповіді')
-    if data.get("success") is not True:
-        reasons = []
-        for field in ("errors", "warnings", "info"):
-            value = (data or {}).get(field)
-            if isinstance(value, list):
-                reasons += [str(v) for v in value if v]
-            elif isinstance(value, dict):
-                reasons += [str(v) for v in value.values() if v]
-        detail = ('; '.join(reasons) or 'невідома причина').replace(api_key, '[redacted]')[:500]
-        # Найчастіша причина — прострочений або чужий ключ. Пишемо саме
-        # текст перевізника: він відрізняє «ключ недійсний» від
-        # «перевищено ліміт», а це різні дії адміністратора.
-        log.warning("novaposhta.rejected %s.%s: %s", model, method, detail)
-        raise NovaPoshtaRejected(f"Нова пошта відмовила: {detail}")
-
-    result = data.get('data')
-    if not isinstance(result, list):
-        raise NovaPoshtaError('Нова пошта не повернула список даних')
-    return [row for row in result if isinstance(row, dict)]
+    return data
 
 
 # ------------------------------------------------------------- довідники
