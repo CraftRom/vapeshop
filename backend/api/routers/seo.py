@@ -5,12 +5,16 @@ Nginx сайту передає адресу відвідувача в X-Site-Pa
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import PlainTextResponse, Response
 
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 from shop.services import indexnow, seo
+
+log = logging.getLogger("api.seo")
 
 router = APIRouter()
 
@@ -28,6 +32,11 @@ async def exists(path: str = Query("/", max_length=600), x_site_path: str | None
                  repo: Repository = Depends(get_repo)):
     """Для nginx auth_request: 204 — сторінка є, 403 — nginx відповість 404."""
     found = await seo.page_exists(repo, x_site_path or path)
+    if not found:
+        # Сама адреса приходить заголовком, тож у журналі запиту її не видно.
+        # Без неї не відрізнити видалений товар від зламаного посилання.
+        log.info("Сторінку сайту не знайдено: %s", (x_site_path or path)[:200],
+                 extra={"event": "seo.page_missing", "sitePath": (x_site_path or path)[:200]})
     return Response(status_code=204 if found else 403, headers={"Cache-Control": "no-store"})
 
 

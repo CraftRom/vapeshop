@@ -218,6 +218,7 @@ run tg-contact qa/qa_telegram_contact_bridge.py
 run cart-lock qa/qa_postgres_cart_lock.py
 run systems-audit qa/qa_systems_audit.py
 run access-audit qa/qa_access_audit.py
+run integrations qa/qa_integrations_resilience.py
 run deep-integrity qa/qa_deep_integrity.py
 run order-chat-history qa/qa_order_chat_history.py
 run contracts tests_contracts.py

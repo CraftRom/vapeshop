@@ -40,6 +40,10 @@ current_request_id: ContextVar[str] = ContextVar("request_id", default="")
 # секунд, і без цього перегляд журналу заповнював би журнал сам собою —
 # рівно тими записами, крізь які потім довелося б продиратись.
 QUIET_PATHS = ("/api/health", "/api/debug/", "/api/logs", "/api/shop/client-log")
+# Відповіді, які для цього маршруту є штатною роботою, а не збоєм. 403 від
+# seo/exists — це сигнал nginx віддати 404 на неіснуючу сторінку сайту; як
+# warning він засмічував журнал сотнею «помилок» на день.
+EXPECTED_STATUS = {"/api/public/seo/exists": (403,)}
 
 def safe_query(request: Request) -> str:
     """Query string без секретів; службові токени не повинні жити в логах."""
@@ -173,6 +177,7 @@ class RequestLogMiddleware:
             quiet = request.url.path.startswith(QUIET_PATHS)
             log.log(
                 logging.DEBUG if (quiet and status < 400) else
+                logging.INFO if status in EXPECTED_STATUS.get(request.url.path, ()) else
                 logging.WARNING if status >= 400 else logging.INFO,
                 "%s %s → %s", request.method, safe_path(request.url.path), status,
                 extra={
