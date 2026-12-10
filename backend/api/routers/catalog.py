@@ -153,6 +153,28 @@ class ProductPage(BaseModel):
     limit:int
     offset:int
 
+@router.get("/sku-audit")
+async def sku_audit(repo: Repository = Depends(get_repo)):
+    """Артикули, що не відповідають стандарту ELF-ГГГГ-НННННН-К."""
+    from shop.services import sku as sku_standard
+
+    items = await sku_standard.audit(repo.s)
+    return {"standard": "ELF-ГГГГ-НННННН-К", "example": sku_standard.EXAMPLE,
+            "count": len(items), "items": items[:500]}
+
+
+@router.post("/sku-audit/fix")
+async def sku_audit_fix(who: Principal = Depends(require_admin), repo: Repository = Depends(get_repo)):
+    """Виправляє всі відхилені артикули. Старі лишаються псевдонімами для пошуку й імпорту."""
+    from shop.services import sku as sku_standard
+
+    fixed = await sku_standard.fix(repo.s)
+    if fixed:
+        security.record("security.catalog.sku_fixed", actor=who.login,
+                        reason=f"виправлено артикулів: {len(fixed)}")
+    return {"fixed": len(fixed), "items": fixed[:500]}
+
+
 @router.get("/products", response_model=list[ProductOut] | ProductPage)
 async def list_products(category_id: int | None = None, subcategory_id: int | None = None,
                         search: str | None = Query(None,max_length=160), only_active: bool = False,

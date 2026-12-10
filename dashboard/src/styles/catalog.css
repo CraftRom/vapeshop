@@ -46,3 +46,9 @@
 @media(max-width:900px){.product-editor{grid-template-columns:minmax(0,1fr)}.product-editor-side{position:static;order:-1}.product-channels{grid-template-columns:minmax(0,1fr)}}
 .product-editor .catalog-check,.group-channels .catalog-check{justify-self:start;justify-content:flex-start;text-align:left}
 .product-channels-card{margin-bottom:var(--space-5)}.product-channels-card h2{margin:0 0 var(--space-4);font-size:18px}.product-channels .chip{justify-self:start}
+
+/* Перевірка артикулів: старий → стандартний. */
+.sku-audit-list { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
+.sku-audit-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; }
+.sku-audit-row .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; white-space: nowrap; }
+@media (max-width: 640px) { .sku-audit-row { flex-direction: column; align-items: flex-start; } .sku-audit-row .mono { white-space: normal; word-break: break-all; } }

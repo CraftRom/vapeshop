@@ -115,10 +115,37 @@ function ImportProductsModal({ onClose, onDone }) {
       <Field label="Ціни" hint="За замовчуванням ціни в нашій базі взагалі не змінюються.">
         <select className="input" value={prices} onChange={e=>setPrices(e.target.value)}><option value="none">Не імпортувати ціни</option><option value="regular">Тільки звичайна ціна</option><option value="discount">Ціна зі знижкою + звичайна в поле «Стара ціна»</option><option value="both">Обидві ціни</option></select>
       </Field>
-      <div className="muted">Товари звіряються за системним SKU або зовнішнім артикулом. Кожен новий товар отримує автоматичний SKU ELF-…; при оновленні артикул зберігається. Колонка «Категорія» старого експорту SalesDrive стає субкатегорією. Новий товар без імпорту ціни створюється прихованим з ціною 0, щоб випадково не потрапити у продаж.</div>
+      <div className="muted">Товари звіряються за системним SKU або зовнішнім артикулом. Кожен новий товар отримує автоматичний SKU стандарту ELF-ГГГГ-НННННН-К (старі артикули теж знаходяться); при оновленні артикул зберігається. Колонка «Категорія» старого експорту SalesDrive стає субкатегорією. Новий товар без імпорту ціни створюється прихованим з ціною 0, щоб випадково не потрапити у продаж.</div>
       {running && <div className="card" role="status"><strong>{job.status === 'queued' ? 'Імпорт у черзі' : 'Імпортуємо товари'}</strong><div>Оброблено {job.rows_done} із {job.rows_total} рядків. Вікно можна закрити: імпорт продовжиться на сервері.</div><progress max={job.rows_total || 1} value={job.rows_done}/></div>}
       {result?.replayed && <div className="card warn" role="status"><strong>Цей самий файл уже імпортовано{result.imported_at ? ' ' + new Date(result.imported_at).toLocaleString('uk-UA') : ''}.</strong><div>Повтор не застосовано: залишки з файла перезаписали б продажі, зроблені після імпорту. Нижче — підсумок того імпорту.</div><button className="btn ghost small" disabled={busy} onClick={() => { if (window.confirm('Застосувати файл ще раз? Залишки й дані товарів знову будуть перезаписані значеннями з файла.')) run(true) }}>Застосувати ще раз</button></div>}
       {result && <div className="card"><strong>Готово</strong><div>Рядків: {result.rows} · додано: {result.created} · оновлено: {result.updated} · пропущено: {result.skipped}</div><div>Згенеровано SKU: {result.sku_generated} · змінено цін: {result.prices_changed}</div>{result.errors?.length>0 && <div className="bad">Помилок: {result.errors.length}. Перший рядок: {result.errors[0].row} — {result.errors[0].error}</div>}</div>}
+    </div>
+  </Modal>
+}
+
+/** Артикули, що не відповідають стандарту ELF-ГГГГ-НННННН-К. */
+function SkuAuditModal({ report, onClose, onFixed }) {
+  const notify = useToast()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const fix = async () => {
+    if (busy || !window.confirm(`Привести ${report.count} артикул(ів) до стандарту? Старі артикули залишаться як псевдоніми: пошук та імпорт знаходитимуть товари й за ними.`)) return
+    setBusy(true); setError('')
+    try { const res = await api.products.skuFix(); notify(`Виправлено артикулів: ${res.fixed}`); onFixed() }
+    catch (e) { setError(e.message) } finally { setBusy(false) }
+  }
+  return <Modal title="Перевірка артикулів" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Закрити</button>{isAdmin() && report.count > 0 && <button className="btn" disabled={busy} onClick={fix}>{busy ? 'Виправляємо…' : `Виправити всі (${report.count})`}</button>}</>}>
+    <div className="stack">
+      <ErrorBar error={error} />
+      <div className="muted">Стандарт: <code>ELF-ГГГГ-НННННН-К</code> — код групи, номер товару й контрольна цифра (приклад <code>{report.example}</code>). Контрольна цифра ловить помилку в одній цифрі під час ручного введення.</div>
+      {report.count === 0 ? <div className="card" role="status">Усі артикули відповідають стандарту.</div> : <>
+        {!isAdmin() && <div className="card warn" role="status">Виправити артикули може адміністратор.</div>}
+        <div className="sku-audit-list">{report.items.map((item) => <div className="sku-audit-row" key={item.id}>
+          <div><strong>{item.name}</strong><div className="muted">{item.problem}</div></div>
+          <div className="mono"><s>{item.sku || '—'}</s> → {item.proposed}</div>
+        </div>)}</div>
+        {report.count > report.items.length && <div className="muted">Показано {report.items.length} із {report.count}.</div>}
+      </>}
     </div>
   </Modal>
 }
@@ -151,6 +178,10 @@ export default function Catalog() {
   const setPageSize=value=>setQuery('pageSize',value)
   const [total,setTotal]=useState(null)
   const [attention,setAttention]=useState(0)
+  const [skuReport,setSkuReport]=useState(null)
+  const [skuOpen,setSkuOpen]=useState(false)
+  const loadSku=useCallback(()=>api.products.skuAudit().then(setSkuReport).catch(()=>setSkuReport(null)),[])
+  useEffect(()=>{loadSku()},[loadSku])
   const [loading,setLoading]=useState(true)
   const [loadedKey,setLoadedKey]=useState('')
   const [failedKey,setFailedKey]=useState('')
@@ -371,6 +402,7 @@ export default function Catalog() {
         </div>
       </div>
 
+      {skuReport?.count > 0 && <div className="catalog-attention" role="status"><span><strong>Артикули не за стандартом: {skuReport.count}</strong> — формат ELF-ГГГГ-НННННН-К. Старі артикули після виправлення залишаються псевдонімами.</span><button className="btn small" onClick={() => setSkuOpen(true)}>Переглянути</button></div>}
       {attention > 0 && inventory !== 'attention' && <div className="catalog-attention" role="status"><span><strong>Потребують уваги: {attention}</strong> — активні товари без фото, опису чи категорії. Вони є в боті й Mini App, але не показуються на сайті.</span><button className="btn small" onClick={() => setQuery('inventory', 'attention')}>Показати</button></div>}
       <div className="catalog-extra-filters"><label><span>Стан товарів</span><select className="input" aria-label="Стан товарів" value={inventory} onChange={event=>setQuery('inventory',event.target.value)}><option value="">Усі стани</option>{INVENTORY.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         <label><span>Субкатегорія</span><select className="input" aria-label="Фільтр субкатегорії" value={subcategory} onChange={(e) => setQuery('subcategory', e.target.value)}><option value="">Усі субкатегорії</option>{subcategories.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_name ? ` · ${s.category_name}` : ''}</option>)}</select></label>
@@ -576,6 +608,7 @@ export default function Catalog() {
         </section>
       )}
 
+      {skuOpen && skuReport && <SkuAuditModal report={skuReport} onClose={() => setSkuOpen(false)} onFixed={() => { setSkuOpen(false); loadSku(); load() }} />}
       {importing && <ImportProductsModal onClose={() => setImporting(false)} onDone={load} />}
 
       {editing && <NewProductModal categories={categories} subcategories={subcategories} onClose={() => setEditing(null)} onSaved={(product) => navigate(`/catalog/products/${product.id}`, { state: { catalogBack } })} />}

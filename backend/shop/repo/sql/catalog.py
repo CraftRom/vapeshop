@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import secrets
+
 from shop.repo.sql._common import *  # noqa: F401,F403
 from shop.repo.sql._common import _group_channel, _product_columns
 from shop.services.product_quality import site_ready_sql
@@ -34,9 +36,15 @@ class CatalogMixin:
         if uncategorized:
             query = query.where(m.Product.category_id.is_(None), m.Product.subcategory_id.is_(None))
         if search:
+            from shop.services import sku as sku_standard
+            canonical = sku_standard.canonical(search)
+            aliases = select(m.ProductSkuAlias.product_id).where(
+                m.ProductSkuAlias.sku.icontains(search, autoescape=True))
             query = query.where(or_(m.Product.name_lower.contains(search.lower(), autoescape=True),
                                    m.Product.sku.icontains(search, autoescape=True),
-                                   m.Product.external_sku.icontains(search, autoescape=True)))
+                                   *([m.Product.sku == canonical] if canonical else []),
+                                   m.Product.external_sku.icontains(search, autoescape=True),
+                                   m.Product.id.in_(aliases)))
         if only_active or channel:
             query = query.where(_published(channel))
         if is_new is not None:
@@ -196,31 +204,47 @@ class CatalogMixin:
                 raise ValueError("Ціна й залишок не можуть бути від’ємними")
 
     async def create_product(self, data):
-        from shop.services.product_io import generate_sku
+        from shop.services import sku as sku_standard
         data = dict(data)
         supplied = data.pop("sku", None)
         if supplied and not data.get("external_sku"):
             data["external_sku"] = str(supplied)[:255]
         data.setdefault("is_sale", bool(data.get("old_price") is not None and data["old_price"] > data["price"]))
         await self._validate_product(data)
-        group = await self.get_subcategory(data["subcategory_id"]) if data.get("subcategory_id") else await self.get_category(data["category_id"]) if data.get("category_id") else None
+        parent = None
+        if data.get("subcategory_id") and not data.get("category_id"):
+            group = await self.get_subcategory(data["subcategory_id"])
+            parent = getattr(group, "category_id", None)
         data["name_lower"] = data["name"].lower()
-        for attempt in range(5):
-            data["sku"] = await generate_sku(self, group.name if group else "GEN")
-            row = m.Product(**data)
-            self.s.add(row)
-            try:
-                await self.s.commit()
-                return await self.get_product(row.id)
-            except IntegrityError as exc:
-                await self.s.rollback()
-                if "sku" not in str(exc).lower() or attempt == 4:
-                    raise
-        raise RuntimeError("Не вдалося створити товар")
+        # Артикул ELF-ГГГГ-НННННН-К містить ID товару, тож спершу рядок
+        # отримує тимчасове унікальне значення, а в тій самій транзакції —
+        # остаточний артикул. Колізія неможлива: номер — це сам ID.
+        data["sku"] = f"TMP-SKU-{secrets.token_hex(8)}"
+        row = m.Product(**data)
+        self.s.add(row)
+        await self.s.flush()
+        row.sku = sku_standard.build(sku_standard.top_category(row.category_id, parent), row.id)
+        await self.s.commit()
+        return await self.get_product(row.id)
+
+    async def _sku_owner(self, value: str):
+        """ID товару за системним артикулом або колишнім (псевдонімом)."""
+        from shop.services import sku as sku_standard
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        candidates = {raw.upper()}
+        if canonical := sku_standard.canonical(raw):
+            candidates.add(canonical)
+        found = await self.s.scalar(select(m.Product.id).where(m.Product.sku.in_(candidates)))
+        if found:
+            return found
+        return await self.s.scalar(select(m.ProductSkuAlias.product_id).where(
+            func.upper(m.ProductSkuAlias.sku).in_(candidates | {raw.upper()})))
 
     async def get_product_by_sku(self, sku):
-        row = await self.s.scalar(select(m.Product).where(m.Product.sku == sku.strip().upper()))
-        return await self.get_product(row.id) if row else None
+        found = await self._sku_owner(sku)
+        return await self.get_product(found) if found else None
 
     async def get_product_by_external_sku(self, sku):
         rows = list(await self.s.scalars(select(m.Product.id).where(func.trim(m.Product.external_sku) == sku.strip()).limit(2)))
