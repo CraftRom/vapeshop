@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, isAdmin } from '../api'
 import ImageField from '../components/ImageField'
 import { Empty, ErrorBar, Field, Loading, Modal, useToast } from '../components/ui'
+import { HelpLink } from '../components/page'
 
 const DEFAULT_CONTENT = {
   background_image: '', logo_image: '', eyebrow: '',
@@ -419,7 +420,7 @@ export default function LandingPages() {
 
   return <div>
     <div className="page-head">
-      <div><h1>Промо-сторінки</h1><p>Редагуйте текст, зображення, промокод, адресу сайту та SEO. Налаштування домену й HTTPS розташовані нижче.</p></div>
+      <div><h1>Промо-сторінки</h1><p>Редагуйте текст, зображення, промокод, адресу сайту та SEO. Налаштування домену й HTTPS розташовані нижче. <HelpLink topic="landing" /></p></div>
       <button className="btn" onClick={() => { setForm(newForm()); setCreating(true) }}>Створити сторінку</button>
     </div>
     <ErrorBar error={error} />

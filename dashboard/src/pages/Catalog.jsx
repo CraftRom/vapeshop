@@ -8,7 +8,7 @@ import TaxonomyManager from '../components/catalog/TaxonomyManager'
 import { api, isAdmin } from '../api'
 import { useFilters } from '../components/useFilters'
 import { Empty, ErrorBar, Field, Loading, Modal, confirmPurge, money, useToast } from '../components/ui'
-import { PageHeader } from '../components/page'
+import { HelpLink, PageHeader } from '../components/page'
 
 const SORT_OPTIONS = [
   ['name-asc', 'За назвою (А → Я)'],
@@ -137,7 +137,7 @@ function SkuAuditModal({ report, onClose, onFixed }) {
   return <Modal title="Перевірка артикулів" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Закрити</button>{isAdmin() && report.count > 0 && <button className="btn" disabled={busy} onClick={fix}>{busy ? 'Виправляємо…' : `Виправити всі (${report.count})`}</button>}</>}>
     <div className="stack">
       <ErrorBar error={error} />
-      <div className="muted">Стандарт: <code>ELF-ГГГГ-НННННН-К</code> — код групи, номер товару й контрольна цифра (приклад <code>{report.example}</code>). Контрольна цифра ловить помилку в одній цифрі під час ручного введення.</div>
+      <div className="muted">Стандарт: <code>ELF-ГГГГ-НННННН-К</code> — код групи, номер товару й контрольна цифра (приклад <code>{report.example}</code>). Контрольна цифра ловить помилку в одній цифрі під час ручного введення. <HelpLink topic="sku">Розшифровка артикула</HelpLink></div>
       {report.count === 0 ? <div className="card" role="status">Усі артикули відповідають стандарту.</div> : <>
         {!isAdmin() && <div className="card warn" role="status">Виправити артикули може адміністратор.</div>}
         <div className="sku-audit-list">{report.items.map((item) => <div className="sku-audit-row" key={item.id}>
@@ -342,7 +342,7 @@ export default function Catalog() {
       <div className="page-head catalog-page-head">
         <div>
           <h1>Каталог</h1>
-          <p>Єдиний каталог бота, Mini App і сайту: ціни, залишки, публікація й SEO</p>
+          <p>Єдиний каталог бота, Mini App і сайту: ціни, залишки, публікація й SEO <HelpLink topic="catalog" /></p>
         </div>
         <div className="catalog-head-actions">
           <button className="btn ghost" onClick={() => api.products.exportXlsx().catch(e => notify(e.message, 'bad'))}>Експорт XLSX</button>

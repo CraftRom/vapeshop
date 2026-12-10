@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useInRouterContext } from 'react-router-dom'
 
 // Page building blocks (UI/UX audit UI-007). Every page reads the same way:
 // title → context → filters/actions → content. The components only fix the
@@ -24,7 +24,10 @@ export function PageHeader({ title, description, actions, help, className = '' }
 
 /** UI-028: a contextual link to the matching section of «Інструкції». */
 export function HelpLink({ topic, children = 'Як це працює' }) {
-  return <Link className="help-link" to={`/instructions?topic=${encodeURIComponent(topic)}`}>{children} →</Link>
+  const to = `/instructions?topic=${encodeURIComponent(topic)}`
+  // Поза роутером (ізольований рендер сторінки) — звичайне посилання.
+  if (!useInRouterContext()) return <a className="help-link" href={to}>{children} →</a>
+  return <Link className="help-link" to={to}>{children} →</Link>
 }
 
 /**
