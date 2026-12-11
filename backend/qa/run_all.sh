@@ -139,6 +139,7 @@ run_node commerce-dom tests/commerce.dom.mjs dashboard
 run_node orders-attention tests/orders-attention.dom.mjs dashboard
 run_node catalog-import tests/catalog-import.dom.mjs dashboard
 run_node backups-ui tests/backups.dom.mjs dashboard
+run_node instructions-ui tests/instructions.dom.mjs dashboard
 run_node env-manager-ui tests/env-manager.dom.mjs dashboard
 run_node bots-ui tests/bots.dom.mjs dashboard
 run_node site-content tests/site-content.dom.mjs dashboard
@@ -219,6 +220,7 @@ run cart-lock qa/qa_postgres_cart_lock.py
 run systems-audit qa/qa_systems_audit.py
 run access-audit qa/qa_access_audit.py
 run integrations qa/qa_integrations_resilience.py
+run sku-standard qa/qa_sku_standard.py
 run deep-integrity qa/qa_deep_integrity.py
 run order-chat-history qa/qa_order_chat_history.py
 run contracts tests_contracts.py

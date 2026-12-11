@@ -97,10 +97,13 @@ async def scenario():
         r.check(draft.id not in ids, "чернетка без дати не потрапляє")
 
         # Тихі години мають зупинити запуск, а не пропустити його назавжди
+        # Вікно навколо поточної години: фіксоване 0–23 UTC щодня з 23:00
+        # до півночі UTC вже «закінчувалось», і набір падав залежно від часу.
+        hour = datetime.now(timezone.utc).hour
         await save_shop_settings(repo, {
             "quiet_hours_enabled": True,
-            "quiet_hours_start": 0,
-            "quiet_hours_end": 23,
+            "quiet_hours_start": (hour - 1) % 24,
+            "quiet_hours_end": (hour + 2) % 24,
             "timezone": "UTC",
         })
 

@@ -21,7 +21,8 @@ root=req('POST','/categories',{'name':'Аксесуари'}); other=req('POST','
 sub=req('POST','/subcategories',{'name':'Сумки','category_id':root['id']}); orphan=req('POST','/subcategories',{'name':'Самостійна група'})
 groups=[{}, {'category_id':root['id']}, {'subcategory_id':sub['id']}, {'category_id':root['id'],'subcategory_id':sub['id']}, {'subcategory_id':orphan['id']}]
 ps=[req('POST','/products',{'name':f'Сумка {i}','price':'129.90','stock':4,'sku':'USER-ARTICLE',**group}) for i,group in enumerate(groups)]
-r.check(all(p['sku'].startswith('ELF-') and p['sku']!='USER-ARTICLE' for p in ps),'автоматичний SKU для всіх варіантів групування')
+from shop.services import sku as sku_standard
+r.check(all(sku_standard.problem(p['sku'],p['id']) is None for p in ps),'автоматичний SKU стандарту для всіх варіантів групування',str([p['sku'] for p in ps]))
 r.check(len({p['sku'] for p in ps})==5,'унікальність SKU')
 def public(**params): return c.get('/api/shop/products',params=params,headers=H).json()
 r.check(len(public())==5,'товари без груп не губляться в JOIN')
@@ -61,9 +62,10 @@ async def repository_checks():
   r.check(len(parsed)==5 and all(x['hierarchy'] for x in parsed),'XLSX читає власний експорт із новою ієрархією')
   r.check(kb.product_card(await repo.get_product(ps[0]['id'])).inline_keyboard[-1][0].callback_data=='shelf:all','бот повертає товар без груп до всіх товарів')
   r.check(kb.product_card(await repo.get_product(ps[2]['id'])).inline_keyboard[-1][0].callback_data.startswith('sub:'),'бот відкриває субкатегорії')
-  with patch('shop.services.product_io.generate_sku',side_effect=[article,'ELF-GEN-UNIQUE01']):
-   created=await repo.create_product({'name':'Колізія','price':Decimal('10')})
-  r.check(created.sku=='ELF-GEN-UNIQUE01','колізія під час INSERT повторює генерацію')
+  from shop.services import sku as sku_standard
+  created=await repo.create_product({'name':'Без групи','price':Decimal('10')})
+  r.check(created.sku==sku_standard.build(None,created.id) and sku_standard.problem(created.sku,created.id) is None,
+          'новий товар отримує артикул стандарту ELF-ГГГГ-НННННН-К')
 asyncio.run(repository_checks())
 # Pagination preserves filters and covers products beyond the legacy 500-row cap.
 async def seed_large_catalog():

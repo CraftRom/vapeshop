@@ -80,6 +80,8 @@ class MaintenanceMixin:
             .values(product_id=None)
         )
         await self.s.execute(delete(m.CartItem).where(m.CartItem.product_id == product_id))
+        # Колишні артикули стертого товару не мають знаходити нічого.
+        await self.s.execute(delete(m.ProductSkuAlias).where(m.ProductSkuAlias.product_id == product_id))
         await self._delete_panel_notifications_for_entity(("product.created",), product_id)
         # products_count у SQL — обчислюване поле (COUNT), окремо його не рухаємо
         await self.s.delete(row)

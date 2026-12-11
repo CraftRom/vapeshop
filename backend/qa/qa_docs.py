@@ -3,7 +3,8 @@ import pathlib, re, sys, os
 os.environ.update(BOT_TOKEN="1:t", JWT_SECRET="t"*32)
 # Корінь проєкту — на два рівні вище цього файлу (backend/qa/…)
 root = pathlib.Path(__file__).resolve().parents[2]
-guide = (root/"dashboard/src/pages/Instructions.jsx").read_text()
+# Тексти — у guides.js, подача — в Instructions.jsx; перевіряємо обидва.
+guide = "\n".join((root/f).read_text() for f in ("dashboard/src/guides.js", "dashboard/src/pages/Instructions.jsx"))
 
 fails=[]
 def check(c,l,d=""):
@@ -47,7 +48,7 @@ for section in ("Telegram-груп", "Mini App", "розсилк", "тих", "б
 print("\n--- сторінка журналу описана ---")
 check("Журнал" in guide, "розділ про журнал є")
 check("requestId" in guide, "інструкція вчить шукати за requestId")
-check("sysadminOnly" in guide, "розділ журналу закритий у самій інструкції")
+check(re.search(r"key: 'logs'[^\n]*audience: 'sysadmin'", guide), "розділ журналу закритий у самій інструкції")
 
 print("\n--- права менеджера ---")
 from api.routers.settings import OPERATOR_FIELDS
@@ -64,7 +65,7 @@ from shop.services.passwords import MIN_LENGTH
 # стояло «== 8»: мінімум підняли до 12, тест упав, а підказки в панелі так
 # і обіцяли 8 — людина вводила пароль за підказкою й отримувала відмову.
 check(MIN_LENGTH >= 12, "пароль від 12 символів", MIN_LENGTH)
-for _page in ("dashboard/src/pages/Operators.jsx", "dashboard/src/pages/Instructions.jsx"):
+for _page in ("dashboard/src/pages/Operators.jsx", "dashboard/src/guides.js"):
     _text = (root / _page).read_text()
     _promised = set(re.findall(r"(?:[Мм]інімум|від) (\d+) символ", _text))
     check(_promised == {str(MIN_LENGTH)},
@@ -77,14 +78,15 @@ print("\n--- розділи інструкції відповідають мен
 _menu = (root/"dashboard/src/commerce.js").read_text()
 nav = dict((label, path) for path, label in re.findall(r"\['(/[^']*)','([^']+)'", _menu))
 titles = set(re.findall(r"title: '([^']+)'", guide))
-_sections = {"Огляд": "/", "Замовлення": "/orders", "Каталог": "/catalog", "Клієнти": "/customers",
+_sections = {"Огляд магазину": "/", "Замовлення": "/orders", "Каталог": "/catalog", "Клієнти": "/customers",
              "Промокоди": "/promos", "Розсилки": "/broadcasts", "Налаштування": "/settings",
-             "Менеджери": "/operators"}
+             "Команда та доступ": "/operators", "Підтримка": "/support", "Боти": "/bots",
+             "Резервні копії": "/backups", "Журнал": "/logs"}
 for label, path in _sections.items():
     check(path in nav.values() and label in titles, f"розділ «{label}» є в меню й описаний")
 
 print("\n--- нічого не обіцяно зайвого ---")
-check("adminOnly" in guide, "адмінські розділи приховані від менеджера")
+check(re.search(r"key: 'operators'[^\n]*audience: 'admin'", guide), "адмінські розділи приховані від менеджера")
 check("Інструкції" in nav, "розділ доданий у меню")
 
 print(f"\n{'ПРОВАЛЕНО: '+str(len(fails)) if fails else 'інструкції відповідають коду'}")

@@ -297,6 +297,21 @@ class Product(Base):
     subcategory: Mapped[Subcategory | None] = relationship(back_populates="products")
 
 
+class ProductSkuAlias(Base):
+    """Колишній системний артикул товару.
+
+    Коли артикул приводиться до стандарту ELF-ГГГГ-НННННН-К, старий не
+    зникає: за ним і далі знаходять товар пошук панелі, імпорт таблиць і
+    старі експорти. Один старий артикул — одному товару.
+    """
+    __tablename__ = "product_sku_aliases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    sku: Mapped[str] = mapped_column(String(255), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CartItem(Base):
     __tablename__ = "cart_items"
     __table_args__ = (UniqueConstraint("user_id", "product_id", name="uq_cart_user_product"),)

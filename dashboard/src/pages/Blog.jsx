@@ -164,7 +164,7 @@ export default function Blog() {
     onSaved={(saved) => { setEditor(saved); setRevision((v) => v + 1); notify('Статтю збережено') }}
     onDeleted={() => { setEditor(null); setRevision((v) => v + 1); notify('Статтю видалено') }} /></div>
   return <div className="blog-admin">
-    <PageHeader title="Блог сайту" description="Статті й новини для сайту Vapora: чернетки, відкладена публікація, SEO."
+    <PageHeader title="Блог сайту" help="website" description="Статті й новини для сайту Vapora: чернетки, відкладена публікація, SEO."
       actions={<div className="actions">{siteUrl && <a className="btn ghost" href={siteUrl + '/blog'} target="_blank" rel="noopener noreferrer">Відкрити блог</a>}<button className="btn primary" onClick={() => setEditor({})}>Нова стаття</button></div>} />
     <ErrorBar error={error} />
     {blogEnabled !== null && <div className={'blog-switch ' + (blogEnabled ? 'on' : 'off')} role="status"><span><strong>{blogEnabled ? 'Блог показується на сайті' : 'Блог вимкнено'}</strong>{blogEnabled ? ' — розділ є в меню, статті в пошуку й sitemap.' : ' — розділ прихований, адреси /blog віддають 404. Статті тут зберігаються й повернуться після ввімкнення.'}</span><button className={'btn small ' + (blogEnabled ? 'ghost' : 'primary')} disabled={toggling} onClick={toggleBlog}>{blogEnabled ? 'Вимкнути блог' : 'Увімкнути блог'}</button></div>}

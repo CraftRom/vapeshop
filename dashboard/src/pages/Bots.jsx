@@ -191,6 +191,7 @@ export default function Bots() {
     <div className="bots-page">
       <PageHeader
         title="Боти"
+        help="bots"
         description="Кілька Telegram-ботів з різними назвами для одного магазину. Каталог, кошик, замовлення, бонуси й менеджери — спільні."
         actions={<button className="btn" onClick={() => setDialog({ kind: 'add' })} disabled={!state || full}>Додати бота</button>}
       />

@@ -584,7 +584,7 @@ export default function Support() {
   return (
     <>
       <PageHeader
-        help="chat"
+        help="support"
         className="support-page-head"
         title="Підтримка"
         description="Окремі звернення з /ask зберігаються в історії та групуються по клієнтах"

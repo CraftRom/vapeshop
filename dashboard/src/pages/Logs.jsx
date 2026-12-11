@@ -3,6 +3,7 @@ import { api } from '../api'
 import { useFilters } from '../components/useFilters'
 import { useVisiblePolling } from '../components/useVisiblePolling'
 import { StateBadge } from '../components/StateBadge'
+import { HelpLink } from '../components/page'
 import LogsAlerts from './LogsAlerts'
 
 // Файли сервісів — для тих, хто розбирається саме з процесом. Основний
@@ -411,7 +412,7 @@ export default function Logs() {
           <h1>Журнал</h1>
           <p className="faint u-m-0">
             Журнал за розділами: вітрина, панель, бот, інтеграції, фонові задачі.
-            Помилки йдуть у Telegram за правилами на вкладці «Сповіщення».
+            Помилки йдуть у Telegram за правилами на вкладці «Сповіщення». <HelpLink topic="logs" />
           </p>
         </div>
         {/* Скільки місця журнали займають і скільки їм відведено. Друге
