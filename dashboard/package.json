@@ -20,7 +20,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
-    "vite": "^8.3.8"
+    "vite": "^8.4.0"
   },
   "author": "Halytskyi Dmytro"
 }
