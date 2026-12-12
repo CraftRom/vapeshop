@@ -6,6 +6,7 @@
   --r: 10px; --r-sm: 8px; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --shadow: 0 1px 2px rgba(23, 25, 28, .06); --shadow-lg: 0 12px 40px rgba(23, 25, 28, .18);
   --font: Inter, Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ease: cubic-bezier(.2, .7, .2, 1);
   color-scheme: light;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -39,7 +40,8 @@ main:focus { outline: none; }
 /* ---------- кнопки */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s5);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-weight: 600;
-  text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+  text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; }
+.btn:active:not(:disabled) { transform: scale(.97); }
 .btn:hover { border-color: var(--accent); color: var(--text); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.primary:hover { background: var(--accent-hover); color: #fff; }
@@ -253,7 +255,27 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .sk.line { height: 14px; margin: var(--s2) 0; }
 .sk.line.short { width: 60%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- рух (motion.js): поява сторінки, міні-кошик, політ товару, лічильник */
+.page-in { animation: page-in .3s var(--ease) backwards; }
+.drawer-overlay { animation: shade .28s ease backwards; }
+.drawer-overlay .drawer { animation: drawer .28s var(--ease) backwards; }
+.drawer-overlay.leaving { animation: shade .28s ease reverse forwards; pointer-events: none; }
+.drawer-overlay.leaving .drawer { animation: drawer .28s cubic-bezier(.4,0,1,1) reverse forwards; }
+.lines .line { animation: line-in .34s var(--ease) backwards; animation-delay: min(calc(var(--i, 0) * 45ms + 90ms), 450ms); }
+.lines .line.added { animation: line-in .34s var(--ease) backwards, flash 1.4s ease .78s; }
+.lines .line.landed .thumb { animation: pop .42s cubic-bezier(.3,1.6,.5,1); }
+.lines .line.leaving { animation: line-out .22s ease forwards; pointer-events: none; }
+.fly { position: fixed; z-index: 70; margin: 0; object-fit: cover; pointer-events: none; border-radius: 10px; background: var(--accent); box-shadow: var(--shadow-lg); will-change: transform, opacity; }
+.count.bump, .dot.bump { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes shade { from { background-color: transparent; } }
+@keyframes drawer { from { transform: translateX(100%); } }
+@keyframes line-in { from { opacity: 0; transform: translateX(18px); } }
+@keyframes line-out { to { opacity: 0; transform: translateX(28px); } }
+@keyframes flash { from { background: var(--soft); box-shadow: inset 3px 0 0 var(--accent); } }
+@keyframes pop { 35% { transform: scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 /* ---------- замовлення */
 .status-hero { display: flex; flex-direction: column; gap: var(--s2); }

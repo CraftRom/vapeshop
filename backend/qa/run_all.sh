@@ -187,7 +187,7 @@ if [[ ! -d ../website/node_modules ]]; then
   echo "ПРОВАЛ — немає website/node_modules (npm ci --prefix website)"; fail=1
 elif out=$(cd ../website && npx --no-install vite build 2>&1); then
   echo "ok"
-  for suite in storefront.dom checkout.dom content.dom budget; do
+  for suite in storefront.dom checkout.dom content.dom motion.dom budget; do
     run_node "site-${suite%%.*}" "--test tests/${suite}.test.mjs" website
   done
 else

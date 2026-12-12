@@ -5,6 +5,7 @@ import {
   addToCart, ageStore, availability, cartStore, categoryPath, drawerStore, favoritesStore, historyStore,
   productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
 } from './core.js'
+import { addAndShow, flyToLine, takeLastAdd, useBump, useLeaving, usePresence } from './motion.js'
 
 // ------------------------------------------------------------------ іконки
 
@@ -149,7 +150,7 @@ export function ProductCard({ product, onAdd }) {
           <button type="button" className={`icon-btn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? `Прибрати «${product.name}» з обраного` : `Додати «${product.name}» в обране`} onClick={() => toggleFavorite(product.id)}>
             <Icon name="heart" filled={liked} />
           </button>
-          <button type="button" className="btn small primary" disabled={product.stock <= 0} onClick={() => { addToCart(product); onAdd ? onAdd(product) : drawerStore.set(true) }}>
+          <button type="button" className="btn small primary" disabled={product.stock <= 0} onClick={(event) => { if (onAdd) { addToCart(product); onAdd(product) } else addAndShow(product, 1, event.currentTarget) }}>
             {product.stock > 0 ? 'У кошик' : 'Немає'}<span className="sr-only"> — {product.name}</span>
           </button>
         </div>
@@ -253,6 +254,7 @@ export function Header() {
   const [menu, setMenu] = useState(false)
   useEffect(() => { setMenu(false) }, [path])
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
+  const bump = useBump(count)
   return (
     <header className="site-header">
       <a className="skip" href="#main">Перейти до вмісту</a>
@@ -266,7 +268,7 @@ export function Header() {
           <Link to="/favorites">Обране{favorites.length > 0 && <span className="count" aria-label={`${favorites.length} в обраному`}>{favorites.length}</span>}</Link>
           <Link to="/profile">Профіль</Link>
           <button type="button" className="link-btn" onClick={() => drawerStore.set(true)} aria-haspopup="dialog">
-            Кошик{count > 0 && <span className="count">{count}<span className="sr-only"> {count === 1 ? 'товар' : 'товарів'}</span></span>}
+            Кошик{count > 0 && <span className={`count${bump ? ' bump' : ''}`}>{count}<span className="sr-only"> {count === 1 ? 'товар' : 'товарів'}</span></span>}
           </button>
         </nav>
       </div>
@@ -305,12 +307,13 @@ export function BottomNav() {
   const cart = useStore(cartStore)
   const favorites = useStore(favoritesStore)
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
+  const bump = useBump(count)
   return (
     <nav className="bottom-nav" aria-label="Швидка навігація">
       <Link to="/"><Icon name="home" size={24} /><span>Головна</span></Link>
       <Link to="/catalog"><Icon name="grid" size={24} /><span>Каталог</span></Link>
       <Link to="/favorites"><Icon name="heart" size={24} /><span>Обране</span>{favorites.length > 0 && <b className="dot" aria-label={`${favorites.length} в обраному`}>{favorites.length}</b>}</Link>
-      <Link to="/cart"><Icon name="bag" size={24} /><span>Кошик</span>{count > 0 && <b className="dot" aria-label={`${count} у кошику`}>{count}</b>}</Link>
+      <Link to="/cart"><Icon name="bag" size={24} /><span>Кошик</span>{count > 0 && <b className={`dot${bump ? ' bump' : ''}`} aria-label={`${count} у кошику`}>{count}</b>}</Link>
       <Link to="/profile"><Icon name="user" size={24} /><span>Профіль</span></Link>
     </nav>
   )
@@ -349,12 +352,22 @@ export function MiniCart() {
   const { go } = useRoute()
   const close = () => drawerStore.set(false)
   const ref = useDialog(open, close)
-  if (!open) return null
+  const { mounted, leaving } = usePresence(open)
+  const [removing, remove] = useLeaving(removeLine)
+  const [added, setAdded] = useState(null)
+  // Відкрили додаванням товару: копія фото летить у його рядок, рядок підсвічується.
+  useEffect(() => {
+    if (!open) return
+    const add = takeLastAdd()
+    setAdded(add?.id ?? null)
+    return flyToLine(add, ref.current)
+  }, [open])
+  if (!mounted) return null
   const byId = new Map((catalog.data?.products || []).map((p) => [p.id, p]))
   const subtotal = cart.reduce((sum, l) => sum + Number(byId.get(l.product_id)?.price ?? l.price ?? 0) * l.qty, 0)
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`overlay drawer-overlay${leaving ? ' leaving' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" ref={ref}>
         <div className="drawer-head">
           <h2 id="drawer-title">Кошик · {count}</h2>
@@ -365,10 +378,11 @@ export function MiniCart() {
         ) : (
           <>
             <ul className="lines">
-              {cart.map((line) => {
+              {cart.map((line, index) => {
                 const p = byId.get(line.product_id)
+                const state = removing.has(line.product_id) ? ' leaving' : line.product_id === added ? ' added' : ''
                 return (
-                  <li key={line.product_id} className="line">
+                  <li key={line.product_id} className={`line${state}`} data-line={line.product_id} style={{ '--i': index }}>
                     <Photo src={p?.photo} alt="" className="thumb" label="" />
                     <div className="line-main">
                       <strong>{p?.name || line.name || 'Товар'}</strong>
@@ -377,7 +391,7 @@ export function MiniCart() {
                     </div>
                     <div className="line-side">
                       <strong>{uah(Number(p?.price ?? line.price) * line.qty)}</strong>
-                      <button type="button" className="link-btn muted" onClick={() => removeLine(line.product_id)}>Видалити<span className="sr-only"> {p?.name}</span></button>
+                      <button type="button" className="link-btn muted" onClick={() => remove(line.product_id)}>Видалити<span className="sr-only"> {p?.name}</span></button>
                     </div>
                   </li>
                 )

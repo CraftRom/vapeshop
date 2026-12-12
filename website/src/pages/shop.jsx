@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
-  addToCart, availability, categoryPath, drawerStore, favoritesStore, historyStore, idFrom, plural, rememberSearch,
+  availability, categoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
   searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
 import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, SkeletonGrid, Text } from '../ui.jsx'
 import { NotFound } from './content.jsx'
+import { addAndShow } from '../motion.js'
 
 // ------------------------------------------------------------------ головна
 
@@ -255,7 +256,7 @@ export function Product({ part }) {
                 <output aria-live="polite">{qty}</output>
                 <button type="button" onClick={() => setQty(Math.min(p.stock, qty + 1))} disabled={qty >= p.stock} aria-label="Збільшити кількість"><Icon name="plus" size={16} /></button>
               </div>
-              <button className="btn primary grow" onClick={() => { addToCart(p, qty); drawerStore.set(true) }}>Додати в кошик</button>
+              <button className="btn primary grow" onClick={(event) => addAndShow(p, qty, event.currentTarget)}>Додати в кошик</button>
             </div>
           ) : <p className="notice">Позиції зараз немає. Додайте її в обране, щоб швидко знайти пізніше.</p>}
           <button className={`btn block ${liked ? 'on' : ''}`} aria-pressed={liked} onClick={() => toggleFavorite(p.id)}><Icon name="heart" filled={liked} size={18} /> {liked ? 'В обраному' : 'Додати в обране'}</button>

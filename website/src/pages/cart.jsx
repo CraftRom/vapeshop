@@ -4,6 +4,7 @@ import {
   ApiError, api, cartStore, clearCart, productPath, removeLine, session, setQty, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
 } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
+import { useLeaving } from '../motion.js'
 
 // ------------------------------------------------------------------ кошик
 
@@ -27,6 +28,7 @@ export function Cart() {
   const catalog = useCatalog()
   const check = useCartCheck(cart)
   const config = useConfig()
+  const [removing, remove] = useLeaving(removeLine)
   usePageMeta('Кошик')
   const byId = new Map((catalog.data?.products || []).map((p) => [p.id, p]))
   const status = new Map((check.data?.items || []).map((l) => [l.product_id, l]))
@@ -65,11 +67,11 @@ export function Cart() {
       <div className="two-col">
         <section className="card" aria-label="Позиції кошика">
           <ul className="lines">
-            {cart.map((line) => {
+            {cart.map((line, index) => {
               const p = byId.get(line.product_id), s = status.get(line.product_id)
               const unit = s?.price ?? p?.price ?? line.price
               return (
-                <li className="line" key={line.product_id}>
+                <li className={`line${removing.has(line.product_id) ? ' leaving' : ''}`} key={line.product_id} style={{ '--i': index }}>
                   <Photo src={p?.photo} alt="" className="thumb" label="" />
                   <div className="line-main">
                     {p ? <Link to={productPath(p)}><strong>{p.name}</strong></Link> : <strong>{line.name || 'Товар'}</strong>}
@@ -80,7 +82,7 @@ export function Cart() {
                   </div>
                   <div className="line-side">
                     <strong>{uah(Number(unit) * line.qty)}</strong>
-                    <button type="button" className="link-btn muted" onClick={() => removeLine(line.product_id)}>Видалити<span className="sr-only"> {p?.name}</span></button>
+                    <button type="button" className="link-btn muted" onClick={() => remove(line.product_id)}>Видалити<span className="sr-only"> {p?.name}</span></button>
                   </div>
                 </li>
               )
