@@ -46,7 +46,8 @@ function Layout() {
   return (
     <>
       <Header />
-      <main id="main" className="wrap" tabIndex={-1}>{page(path)}</main>
+      {/* key: нова сторінка — новий <main>, і з ним анімація появи (styles.css: .page-in). */}
+      <main key={path} id="main" className="wrap page-in" tabIndex={-1}>{page(path)}</main>
       <Footer />
       <BottomNav />
       <MiniCart />

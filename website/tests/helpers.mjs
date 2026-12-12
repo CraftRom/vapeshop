@@ -43,7 +43,7 @@ export function type(window, element, value) {
 export const byText = (document, selector, text) => [...document.querySelectorAll(selector)].find((e) => e.textContent.trim().includes(text))
 
 /** Монтує сайт за адресою path. routes(url, method, body) може повернути Response — інакше стандартні відповіді. */
-export function mount({ path = '/', storage = {}, routes = () => null, ageConfirmed = true } = {}) {
+export function mount({ path = '/', storage = {}, routes = () => null, ageConfirmed = true, setup = null } = {}) {
   const dom = new JSDOM('<!doctype html><html><head><title>Vapora</title><meta name="description" content="x"></head><body><div id="root"></div></body></html>',
     { url: 'https://vapora.example' + path, runScripts: 'outside-only', pretendToBeVisual: true })
   const { window } = dom
@@ -66,6 +66,7 @@ export function mount({ path = '/', storage = {}, routes = () => null, ageConfir
     if (product) { const p = catalog.products.find((x) => x.id === Number(product[1])); return p ? response(p) : response({ detail: 'Товар не знайдено' }, 404) }
     return response({ detail: 'not found' }, 404)
   }
+  setup?.(window)  // підміна браузерних API (анімації, matchMedia) до старту сайту
   window.eval(bundle)
   return { window, document: window.document, calls, close: () => window.close() }
 }
