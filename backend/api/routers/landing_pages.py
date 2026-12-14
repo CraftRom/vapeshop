@@ -159,7 +159,10 @@ async def _cloudflare_domain_info(db: AsyncSession, domain: str, origin_ipv4: st
 async def _public_site_probe(domain: str) -> dict:
     url = f"https://{domain}/"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0), follow_redirects=True) as client:
+        # Без переходу за редиректами: 3xx і так означає «сайт працює», а
+        # перехід дав би чужому домену змогу спрямувати запит сервера на
+        # внутрішні адреси (SSRF).
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0), follow_redirects=False) as client:
             response = await client.get(url, headers={"User-Agent": "elfar-promo-check/1.0"})
         code = response.status_code
         if 200 <= code < 400:
