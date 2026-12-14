@@ -93,7 +93,11 @@ async def customer_wishlists(
     """
     from shop.services import wishlist as wl
 
-    lists = await wl.hydrate(repo, await wl.ensure_lists(repo, customer_id))
+    # Лише читання: перегляд картки не створює покупцю порожнє «Обране»
+    # (раніше GET робив INSERT, а для неіснуючого id падав на ключі → 500).
+    if await repo.get_user(customer_id) is None:
+        raise HTTPException(404, "Клієнта не знайдено")
+    lists = await wl.hydrate(repo, await repo.list_wishlists(customer_id))
     return [
         {
             "id": x.id,
