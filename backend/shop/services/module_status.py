@@ -48,6 +48,12 @@ def _needs(worker_states, worker, key, title, ready_detail, absent_detail, cause
     return _module(key, title, "ready" if running else "no_worker", detail, worker)
 
 
+NO_SCHEDULER = ("Планувальник не подає heartbeat. Перевірте: cd deploy && "
+                "docker compose --env-file ../.env -f docker-compose.prod.yml ps scheduler; "
+                "запуск — bash deploy.sh або ... up -d scheduler")
+BROADCASTS_WITHOUT_SCHEDULER = ". Ручна «Надіслати зараз» працює, заплановані — ні."
+
+
 def promo_controller_configured() -> bool:
     return bool(os.environ.get("PROMO_CONTROLLER_TOKEN", "").strip())
 
@@ -56,13 +62,11 @@ async def module_report(repo, *, heartbeat_directory=None, now=None) -> dict:
     shop = await get_shop_settings(repo)
     workers = states(directory=heartbeat_directory, now=now)
     cause = heartbeat_problem(heartbeat_directory) if not all(w["running"] for w in workers.values()) else None
-    no_scheduler = ("Планувальник не подає heartbeat. Перевірте: cd deploy && "
-                    "docker compose --env-file ../.env -f docker-compose.prod.yml ps scheduler; "
-                    "запуск — bash deploy.sh або ... up -d scheduler")
+    no_scheduler = NO_SCHEDULER
     modules = [
         _needs(workers, "scheduler", "scheduled_broadcasts", "Заплановані розсилки",
                "Планувальник запускає розсилки в призначений час.",
-               no_scheduler + ". Ручна «Надіслати зараз» працює, заплановані — ні.", cause=cause),
+               no_scheduler + BROADCASTS_WITHOUT_SCHEDULER, cause=cause),
     ]
     if not shop.backup_enabled:
         modules.append(_module("auto_backups", "Щоденні резервні копії", "disabled",
@@ -101,3 +105,37 @@ async def module_report(repo, *, heartbeat_directory=None, now=None) -> dict:
         "домену недоступне.", None))
     return {"modules": modules, "heartbeat_problem": cause,
             "workers": [workers[name] for name in workers]}
+
+
+# Пояснення для тих, хто розсилки складає, а сервер не обслуговує. Без
+# команд docker і шляхів на сервері: менеджеру вони нічого не дадуть, а
+# зайве про інфраструктуру їм знати не потрібно.
+SCHEDULER_DOWN_FOR_STAFF = (
+    "Планувальник зараз не працює. «Надіслати зараз» спрацює, а заплановані "
+    "розсилки не підуть, доки адміністратор не відновить сервіс."
+)
+
+
+def scheduled_broadcasts_state(*, full_detail: bool, heartbeat_directory=None, now=None) -> dict:
+    """Стан запуску запланованих розсилок для сторінки «Розсилки».
+
+    Сторінку відкривають усі ролі, а повний звіт модулів (/api/system/modules)
+    — лише адміністраторський. Раніше сторінка просила повний звіт і в
+    менеджера на кожному відкритті отримувала 403, а журнал безпеки —
+    хибне «Спроба дії без прав». Тут лише один модуль, без налаштувань
+    магазину; подробиці для сервера — тільки адміністраторам.
+    """
+    workers = states(directory=heartbeat_directory, now=now)
+    running = workers["scheduler"]["running"]
+    if running:
+        return _module("scheduled_broadcasts", "Заплановані розсилки", "ready",
+                       "Планувальник запускає розсилки в призначений час.", "scheduler")
+    if full_detail:
+        # Той самий текст, що й у повному звіті модулів.
+        cause = heartbeat_problem(heartbeat_directory)
+        detail = NO_SCHEDULER + BROADCASTS_WITHOUT_SCHEDULER
+        if cause:
+            detail = f"{cause}. {detail}"
+    else:
+        detail = SCHEDULER_DOWN_FOR_STAFF
+    return _module("scheduled_broadcasts", "Заплановані розсилки", "no_worker", detail, "scheduler")

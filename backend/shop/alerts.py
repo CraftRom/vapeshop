@@ -120,6 +120,24 @@ def record_section(record: logging.LogRecord, service: str = "") -> str:
         return "system"
 
 
+
+def _role_label(value):
+    """Роль у сповіщенні — так, як її називає панель.
+
+    У базі ролі мають старі назви: «operator» — це менеджер, «admin» —
+    системний адміністратор. У каналі «Роль: operator» читалось як окрема
+    роль, якої в панелі немає. Тепер видно підпис і, в дужках, сире
+    значення для пошуку в журналі.
+    """
+    if value in ("", None):
+        return value
+    from shop.entities import OperatorRole, ROLE_TITLES
+
+    try:
+        return f"{ROLE_TITLES[OperatorRole(value)]} ({value})"
+    except (ValueError, KeyError):
+        return value
+
 class TelegramErrorHandler(logging.Handler):
     """Обробник журналу, що пересилає помилки в гілку каналу."""
 
@@ -445,6 +463,8 @@ class TelegramSecurityHandler(TelegramErrorHandler):
         rows = []
         for field, label in labels:
             value = getattr(record, field, "")
+            if field == "role":
+                value = _role_label(value)
             if value not in ("", None):
                 rows.append(f"{label}: <code>{_escape(str(value))}</code>")
         if rows:

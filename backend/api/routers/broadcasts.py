@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
-from api.auth import require_staff
+from api.auth import Principal, require_staff
 from api.schemas import BroadcastIn, BroadcastOut, ScheduleIn, SegmentIn
 from shop.config import settings
 from shop.entities import BroadcastStatus
@@ -14,6 +14,7 @@ from shop.repo.factory import get_repo
 from shop.services import broadcast as broadcast_service
 from shop.services.broadcast_content import validate_content
 from shop.services.broadcast_media import telegram_photo
+from shop.services.module_status import scheduled_broadcasts_state
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(dependencies=[Depends(require_staff)])
@@ -32,6 +33,16 @@ SEGMENTS = {
 @router.get("/segments")
 async def available_segments():
     return [{"type": key, "label": label} for key, label in SEGMENTS.items()]
+
+
+@router.get("/scheduler")
+async def scheduler_state(who: Principal = Depends(require_staff)):
+    """Чи запустяться заплановані розсилки. Доступно всім, хто бачить сторінку.
+
+    Сторінка «Розсилки» відкрита й менеджерам, тож питати про планувальник
+    вона має тут, а не в адміністраторському /api/system/modules.
+    """
+    return await run_in_threadpool(scheduled_broadcasts_state, full_detail=who.is_admin)
 
 
 @router.post("/preview")

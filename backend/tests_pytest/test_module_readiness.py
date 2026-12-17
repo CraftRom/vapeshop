@@ -279,3 +279,16 @@ async def test_readiness_flags_a_worker_still_running_an_older_release(db, monke
     assert data['release']['id'] == release_id() == data['build']
     stale = [p for p in data['problems'] if 'іншій збірці' in p]
     assert len(stale) == 1 and 'previous-release' in stale[0] and 'резервних копій' in stale[0]
+
+
+# ------------------------------------------- стан планувальника для «Розсилок»
+
+def test_scheduler_state_hides_server_commands_from_staff(tmp_path):
+    # Сторінку «Розсилки» відкривають і менеджери: їм — що робити, без docker.
+    staff = module_status.scheduled_broadcasts_state(full_detail=False, heartbeat_directory=tmp_path)
+    admin = module_status.scheduled_broadcasts_state(full_detail=True, heartbeat_directory=tmp_path)
+    assert staff['status'] == admin['status'] == 'no_worker'
+    assert 'docker' not in staff['detail'] and 'docker' in admin['detail']
+    worker_health.beat('scheduler', directory=tmp_path)
+    ready = module_status.scheduled_broadcasts_state(full_detail=False, heartbeat_directory=tmp_path)
+    assert ready['status'] == 'ready'
