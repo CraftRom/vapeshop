@@ -630,6 +630,8 @@ export const api = {
     get: (id) => request(`/broadcasts/${id}`),
     deliveries: (id, after = 0) => request(`/broadcasts/${id}/deliveries?after=${after}&limit=50`),
     segments: () => request('/broadcasts/segments'),
+    // Стан планувальника для всіх ролей. Повний звіт модулів — лише адміністраторам.
+    scheduler: () => request('/broadcasts/scheduler'),
     preview: (segment) => request('/broadcasts/preview', { method: 'POST', body: segment }),
     create: (data) => request('/broadcasts', { method: 'POST', body: data }),
     update: (id, data) => request(`/broadcasts/${id}`, { method: 'PUT', body: data }),

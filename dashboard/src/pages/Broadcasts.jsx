@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ImageField from '../components/ImageField'
-import { moduleByKey, useModuleStatus } from '../components/ModuleStatus'
 import { api } from '../api'
 import {
   Empty,
@@ -634,9 +633,16 @@ function DeliveryJournal({ broadcast, onClose }) {
 }
 
 export default function Broadcasts() {
-  // A04: warn when nothing would run a scheduled broadcast.
-  const { report: modules } = useModuleStatus()
-  const scheduler = moduleByKey(modules, 'scheduled_broadcasts')
+  // A04: попереджаємо, коли запланованих розсилок нікому запустити.
+  // Питаємо окремий ендпоінт розсилок, а не /system/modules: сторінку
+  // відкривають і менеджери, а повний звіт модулів — адміністраторський.
+  const [scheduler, setScheduler] = useState(null)
+  useEffect(() => {
+    let alive = true
+    // Попередження допоміжне: якщо запит не вдався, сторінка працює як завжди.
+    api.broadcasts.scheduler().then((state) => { if (alive) setScheduler(state) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
   const notify = useToast()
   const [items, setItems] = useState(null)
   const [segments, setSegments] = useState([])
