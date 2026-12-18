@@ -195,7 +195,7 @@ const FIELDS = [
       { key: 'instagram_url', label: 'Instagram', hint: 'https://instagram.com/…' },
       { key: 'telegram_channel_url', label: 'Telegram-канал', hint: 'https://t.me/…' },
       { key: 'site_festive_enabled', label: 'Новорічний ефект (сніг)', bool: true,
-        hint: 'Легкий сніг на сайті у святковий період. Не заважає кліками й вимикається для відвідувачів, які в системі обрали «менше анімації»' },
+        hint: 'Легкий сніг на сайті й у Telegram Mini App у святковий період. Не заважає кліками й вимикається для відвідувачів, які в системі обрали «менше анімації»' },
       { key: 'site_festive_from', label: 'Сніг з', placeholder: '06.12', hint: 'ДД.ММ, за часовою зоною магазину' },
       { key: 'site_festive_to', label: 'Сніг по', placeholder: '06.01', hint: 'ДД.ММ включно. Може переходити через Новий рік: 06.12 → 06.01' },
     ],

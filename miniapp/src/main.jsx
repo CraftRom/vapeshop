@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import App from './App'
 import { ConnectivityNotice } from './ConnectivityNotice'
+import { Snow } from './Snow'
 import { clientLog, registerGlobalClientLogging } from './logger'
 import { getInitData, isTelegramContext, legacyHostRedirectUrl, waitForInitData } from './telegram'
 import './styles.css'
@@ -80,6 +81,7 @@ async function boot() {
     <React.StrictMode>
       <ConnectivityNotice />
       <App />
+      <Snow />
     </React.StrictMode>,
   )
 }
