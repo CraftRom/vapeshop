@@ -35,3 +35,27 @@ test('visitors who asked for less motion get no falling snow, only the static de
     assert.equal(app.document.querySelector('.snow'), null)
   } finally { app.close() }
 })
+
+test('hovering a button lets fine snow fall from under its snow cap, each flake fading from its own 40–60 % line', async () => {
+  const app = mount({ routes: festive(true) })
+  try {
+    await waitFor(() => app.document.querySelector('.snow') && app.document.querySelector('.btn'))
+    const button = app.document.querySelector('.btn')
+    button.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 44, right: 210, bottom: 64 })
+    // Слухач ставиться в ефекті після першого малювання — наводимо, доки шар не зʼявиться.
+    await waitFor(() => {
+      button.dispatchEvent(new app.window.MouseEvent('pointerover', { bubbles: true }))
+      return app.document.querySelector('.btn-flurry')
+    }, 'flurry did not appear')
+    const flurry = app.document.querySelector('.btn-flurry')
+    assert.equal(flurry.getAttribute('aria-hidden'), 'true')
+    const lanes = [...flurry.querySelectorAll('span')]
+    assert.ok(lanes.length >= 4 && lanes.length <= 16, 'сніжок рідкий')
+    for (const lane of lanes) {
+      const fade = Number(lane.getAttribute('style').match(/--fade: (\d+)%/)[1])
+      assert.ok(fade >= 40 && fade <= 60, `fade ${fade}`)
+    }
+    button.dispatchEvent(new app.window.MouseEvent('pointerout', { bubbles: true, relatedTarget: app.document.body }))
+    await waitFor(() => !app.document.querySelector('.btn-flurry'), 'flurry did not stop')
+  } finally { app.close() }
+})
