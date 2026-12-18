@@ -24,6 +24,7 @@
   5. У сповіщенні роль показано підписом панелі: «Менеджер (operator)».
 """
 import logging
+import os
 import re
 import secrets
 from pathlib import Path
@@ -37,6 +38,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "dashboard" / "src"
 
 directory = TemporaryDirectory(prefix="panel-roles-")
+# Без цього маршрути медіа й логів пишуть у /data, а на CI туди не можна.
+os.environ["ELFAR_DATA_ROOT"] = directory.name
 app, Session, _bot = boot(str(Path(directory.name) / "panel-roles.db"))
 c = TestClient(app)
 r = Report("РОЛІ ПАНЕЛІ ↔ ПРАВА API")

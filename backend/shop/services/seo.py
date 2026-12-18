@@ -652,8 +652,10 @@ async def announce(repo, *paths: str) -> None:
 async def robots(repo) -> str:
     from shop.services.shop_settings import get_shop_settings
     ctx = Context(await get_shop_settings(repo))
-    # Фото товарів (og:image, sitemap) віддає API — їх дозволяємо явно.
-    lines = ["User-agent: *", "Allow: /", "Allow: /api/public/products/", "Disallow: /api/"]
+    # Сайт — SPA: Google бачить вміст лише після рендерингу, а рендерер
+    # дотримується robots.txt. Тому весь публічний API (налаштування сайту,
+    # каталог, документи, блог, фото товарів) відкритий; закрито решту /api/.
+    lines = ["User-agent: *", "Allow: /", "Allow: /api/public/", "Disallow: /api/"]
     lines += [f"Disallow: {path}" for path in PRIVATE if path != "/maintenance"]
     if ctx.origin:
         lines += ["", f"Sitemap: {ctx.origin}/sitemap.xml"]

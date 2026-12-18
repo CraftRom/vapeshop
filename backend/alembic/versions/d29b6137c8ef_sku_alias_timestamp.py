@@ -10,8 +10,11 @@ depends_on = None
 
 def upgrade():
     op.execute('UPDATE product_sku_aliases SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL')
-    op.alter_column('product_sku_aliases', 'created_at', existing_type=sa.DateTime(timezone=True), nullable=False)
+    # Batch mode: SQLite before 3.53 (QA) cannot ALTER COLUMN in place; PostgreSQL runs it directly.
+    with op.batch_alter_table('product_sku_aliases') as batch:
+        batch.alter_column('created_at', existing_type=sa.DateTime(timezone=True), nullable=False)
 
 
 def downgrade():
-    op.alter_column('product_sku_aliases', 'created_at', existing_type=sa.DateTime(timezone=True), nullable=True)
+    with op.batch_alter_table('product_sku_aliases') as batch:
+        batch.alter_column('created_at', existing_type=sa.DateTime(timezone=True), nullable=True)
