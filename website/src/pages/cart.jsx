@@ -124,11 +124,11 @@ function useDirectory(path, params, enabled) {
   useEffect(() => {
     if (!enabled) { setState({ items: [], manual: false, loading: false }); return }
     const controller = new AbortController()
+    setState({ items: [], manual: false, loading: true })
     const timer = setTimeout(() => {
-      setState((s) => ({ ...s, loading: true }))
       api(`${path}?${new URLSearchParams(params)}`, { signal: controller.signal })
-        .then((data) => setState({ items: data.items || [], manual: Boolean(data.manual), loading: false }))
-        .catch((error) => error.name !== 'AbortError' && setState({ items: [], manual: true, loading: false }))
+        .then((data) => !controller.signal.aborted && setState({ items: data.items || [], manual: Boolean(data.manual), loading: false }))
+        .catch(() => !controller.signal.aborted && setState({ items: [], manual: true, loading: false }))
     }, 250)
     return () => { clearTimeout(timer); controller.abort() }
   }, [key, enabled])
@@ -199,7 +199,7 @@ export function Checkout() {
   }, [])
 
   const cities = useDirectory('/api/web/delivery/cities', { q: form.city }, cityOpen && form.city.trim().length >= 2 && delivery?.novaposhta_enabled)
-  const warehouses = useDirectory('/api/web/delivery/warehouses', { city_ref: form.delivery_city_ref, settlement_ref: citySettlement, q: form.address },
+  const warehouses = useDirectory('/api/web/delivery/warehouses', { city_ref: form.delivery_city_ref, settlement_ref: citySettlement, q: form.delivery_warehouse_ref ? '' : form.address },
     whOpen && form.delivery_method === 'warehouse' && Boolean(form.delivery_city_ref || citySettlement) && delivery?.novaposhta_enabled)
 
   async function submit(event) {
@@ -276,7 +276,10 @@ export function Checkout() {
             <Field id="city" label="Населений пункт" error={errors.city} hint={cities.manual ? 'Довідник недоступний — введіть вручну' : undefined}>
               <div className="combo">
                 <input id="city" autoComplete="off" value={form.city} role="combobox" aria-expanded={cityOpen && cities.items.length > 0} aria-controls="city-list" aria-autocomplete="list"
-                  onChange={(e) => { set('city', e.target.value); set('delivery_city_ref', ''); setCitySettlement(''); setCityOpen(true) }}
+                  onChange={(e) => { set('city', e.target.value); set('delivery_city_ref', ''); setCitySettlement('')
+                    if (form.delivery_warehouse_ref) set('address', '')
+                    set('delivery_warehouse_ref', '')
+                    setCityOpen(true) }}
                   onFocus={() => setCityOpen(true)} onBlur={() => setTimeout(() => setCityOpen(false), 150)} {...err('city')} />
                 {cityOpen && cities.items.length > 0 && (
                   <ul id="city-list" role="listbox" className="options">
@@ -286,7 +289,7 @@ export function Checkout() {
               </div>
             </Field>
             {form.delivery_method === 'warehouse' ? (
-              <Field id="address" label="Відділення або поштомат" error={errors.address} hint={!form.delivery_city_ref && delivery?.novaposhta_enabled ? 'Спершу оберіть населений пункт зі списку' : warehouses.manual ? 'Довідник недоступний — введіть номер і адресу' : undefined}>
+              <Field id="address" label="Відділення або поштомат" error={errors.address} hint={!form.delivery_city_ref && !citySettlement && delivery?.novaposhta_enabled ? 'Спершу оберіть населений пункт зі списку' : warehouses.manual ? 'Довідник недоступний — введіть номер і адресу' : undefined}>
                 <div className="combo">
                   <input id="address" autoComplete="off" value={form.address} role="combobox" aria-expanded={whOpen && warehouses.items.length > 0} aria-controls="wh-list" aria-autocomplete="list" placeholder="Номер або адреса"
                     onChange={(e) => { set('address', e.target.value); set('delivery_warehouse_ref', ''); setWhOpen(true) }}

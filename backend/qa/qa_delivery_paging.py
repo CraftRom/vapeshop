@@ -2,6 +2,9 @@
 import asyncio
 import os
 import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from shop.services import novaposhta as np
@@ -104,7 +107,37 @@ async def main():
     print('PASS has_more follows the variant that is shown')
     np._post = fake_post
 
-    blocked=True
+    np.reset_cache()
+
+    async def directory():
+        return (await np.search_settlements(key, 'Миколаївка', return_meta=True),
+                await np.warehouses(key, 'city-ref', return_meta=True),
+                await np.search_streets(key, 'settlement-1', 'Ши'))
+
+    expected = await directory()
+    before = len(requests)
+    blocked = True
+    np._cache.clear()
+    assert await directory() == expected and len(requests) == before
+    now = np.time.time()
+    np._cache.clear()
+    with patch.object(np.time, 'time', return_value=now + 13 * 3600):
+        assert await directory() == expected and len(requests) > before
+    np._cache.clear()
+    async def broken_streets(payload):
+        return {"success": True, "data": [{"Addresses": 123}]}
+
+    np._provider_unavailable_until.clear()
+    with patch.object(np, "_post", broken_streets), patch.object(np.time, "time", return_value=now + 14 * 3600):
+        assert await np.search_streets(key, 'settlement-1', 'Ши') == expected[2]
+    np._cache.clear()
+    with patch.object(np.time, 'time', return_value=now + 73 * 3600):
+        try:
+            await np.search_streets(key, 'settlement-1', 'Ши')
+            raise AssertionError('expired street returned')
+        except np.NovaPoshtaUnavailable:
+            pass
+    print('PASS persistent directory, outage fallback and expiry')
     np.reset_cache()
     try:
         await np.warehouses(key, 'city-ref')
@@ -114,4 +147,6 @@ async def main():
     print('DELIVERY CATALOG QA PASS')
 
 if __name__=='__main__':
-    asyncio.run(main())
+    with tempfile.TemporaryDirectory() as root:
+        np.DATA_ROOT = Path(root)
+        asyncio.run(main())
