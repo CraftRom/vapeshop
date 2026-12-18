@@ -1,4 +1,4 @@
-"""SEO сайту Vapora: фрагмент <head> для SSI, перевірка сторінки, sitemap, RSS, IndexNow, robots.txt.
+"""SEO сайту Vapora: фрагмент <head> для SSI, перевірка сторінки, sitemap, RSS, llms.txt, IndexNow, robots.txt.
 
 Nginx сайту передає адресу відвідувача в X-Site-Path (див. deploy/domain_config.py);
 параметр path — для ручної перевірки.
@@ -71,6 +71,13 @@ async def blog_rss(if_none_match: str | None = Header(None, max_length=200),
                    repo: Repository = Depends(get_repo)):
     """RSS 2.0 блогу (https://<домен>/blog/rss.xml). Вимкнений блог — 404."""
     return await _document(repo, "rss", "application/rss+xml; charset=utf-8", if_none_match)
+
+
+@router.get("/llms.txt", include_in_schema=False)
+async def llms_txt(if_none_match: str | None = Header(None, max_length=200),
+                   repo: Repository = Depends(get_repo)):
+    """https://<домен>/llms.txt: опис магазину й посилання на каталог і документи для ШІ-агентів."""
+    return await _document(repo, "llms", "text/plain; charset=utf-8", if_none_match)
 
 
 @router.get("/indexnow/{name}.txt", include_in_schema=False)

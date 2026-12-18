@@ -38,7 +38,7 @@ export function Home() {
       </section>
       <section aria-labelledby="home-products">
         <div className="section-head"><h2 id="home-products">Асортимент</h2><Link to="/catalog">Увесь каталог <Icon name="chevron" size={16} /></Link></div>
-        {catalog.data ? (featured.length ? <ProductGrid products={featured} /> : <Empty title="Каталог оновлюється" text="Позиції зʼявляться найближчим часом." />) : !catalog.error && <SkeletonGrid count={4} />}
+        {catalog.data ? (featured.length ? <ProductGrid products={featured} priority={4} /> : <Empty title="Каталог оновлюється" text="Позиції зʼявляться найближчим часом." />) : !catalog.error && <SkeletonGrid count={4} />}
       </section>
       {blog.data?.items?.length > 0 && (
         <section aria-labelledby="home-blog">
@@ -175,7 +175,7 @@ export function Listing({ title, products, subcategories, query = '' }) {
             <p role="status">{list.length} {plural(list.length, 'позиція', 'позиції', 'позицій')}{query && <> за запитом «{query}»</>}</p>
             <label className="sort">Сортування <select value={sort} onChange={(e) => update({ sort: e.target.value })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           </div>
-          {list.length ? <ProductGrid products={list} /> : (
+          {list.length ? <ProductGrid products={list} priority={4} /> : (
             <Empty icon="search" title="Нічого не знайдено" text={active ? 'Спробуйте змінити або скинути фільтри.' : 'У цьому розділі поки немає позицій.'}
               action={active ? <button className="btn" onClick={reset}>Скинути фільтри</button> : <Link className="btn" to="/catalog">До каталогу</Link>} />
           )}
