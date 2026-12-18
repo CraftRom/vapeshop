@@ -332,7 +332,10 @@ def _disk_cache(key: str, value: dict | None = None):
         with closing(sqlite3.connect(DATA_ROOT / "novaposhta.sqlite3", timeout=0.5)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS addresses "
                        "(id TEXT PRIMARY KEY, saved REAL NOT NULL, payload TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS warehouse_cities "
+                       "(scope TEXT, ref TEXT, city TEXT NOT NULL, saved REAL NOT NULL, PRIMARY KEY(scope, ref))")
             if not key:
+                db.execute("DELETE FROM warehouse_cities")
                 db.execute("DELETE FROM addresses")
                 return
             digest = hashlib.sha256(key.encode()).hexdigest()
@@ -360,12 +363,49 @@ def _disk_cache(key: str, value: dict | None = None):
             now = time.time()
             db.execute("INSERT OR REPLACE INTO addresses VALUES (?, ?, ?)",
                        (digest, now, json.dumps(value, default=asdict, ensure_ascii=False)))
+            scope, kind, _ = key.split(":", 2)
+            if kind == 'wh':
+                db.executemany("INSERT OR REPLACE INTO warehouse_cities VALUES (?, ?, ?, ?)",
+                               [(scope, w.ref, w.city_ref, now) for w in value["items"] if w.city_ref])
+                db.execute("DELETE FROM warehouse_cities WHERE saved < ?", (now - STALE_CACHE_SECONDS,))
             db.execute("DELETE FROM addresses WHERE saved < ?", (now - STALE_CACHE_SECONDS,))
             db.execute("DELETE FROM addresses WHERE rowid IN "
                        "(SELECT rowid FROM addresses ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                        (4096,))
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
         log.warning("novaposhta.disk_cache_error %s", type(exc).__name__)
+
+
+def _warehouse_city(scope: str, ref: str) -> str | None:
+    path = DATA_ROOT / "novaposhta.sqlite3"
+    try:
+        if not path.is_file():
+            return None
+        with closing(sqlite3.connect(path, timeout=0.5)) as db:
+            row = db.execute("SELECT city FROM warehouse_cities WHERE scope=? AND ref=? AND saved >= ?",
+                             (scope, ref, time.time() - STALE_CACHE_SECONDS)).fetchone()
+            return row[0] if row else None
+    except (OSError, sqlite3.Error) as exc:
+        log.warning("novaposhta.warehouse_city_cache_error %s", type(exc).__name__)
+        return None
+
+
+async def cached_warehouse_city(api_key: str, ref: str) -> str | None:
+    """Validate known destinations even during an outage, without a live request."""
+    if not api_key or not ref:
+        return None
+    scope = _scope(api_key)
+    city = await asyncio.to_thread(_warehouse_city, scope, ref)
+    if city:
+        return city
+    # A read-only disk or an older cache may still have the directory page in RAM.
+    for key, (stamp, page) in sorted(_cache.items(), key=lambda entry: -entry[1][0]):
+        if not key.startswith(scope + ":wh:") or time.monotonic() - stamp > STALE_CACHE_SECONDS:
+            continue
+        for point in page["items"]:
+            if point.ref == ref and point.city_ref:
+                return point.city_ref
+    return None
 
 
 async def _directory_cache(key: str, *, allow_stale=False):

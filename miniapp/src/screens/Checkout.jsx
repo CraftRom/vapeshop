@@ -338,6 +338,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     if (!directory || cityPick || !cityOpen || cityQuery.length < 2) {
       setCityHits([])
       setCityMore(false)
+      setCityBusy(false)
       return undefined
     }
     let alive = true
@@ -378,6 +379,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     if (!directory || !cityPick || !toWarehouse || manualPoint || selectedPoint) {
       setPoints([])
       setPointMore(false)
+      setPointsBusy(false)
       return undefined
     }
     let alive = true
@@ -552,7 +554,8 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     setSelectedPoint(null)
     setForm((f) => ({
       ...f, city: item.label || item.name,
-      delivery_city_ref: item.ref || item.settlement_ref,
+      // A SettlementRef is for directory lookup only. Villages get CityRef from the chosen point.
+      delivery_city_ref: item.ref || '',
       address: '', delivery_warehouse_ref: '',
     }))
   }
@@ -573,7 +576,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     // У села пошук пункту дає лише SettlementRef, а накладна потребує
     // CityRef. Відділення знає свій CityRef — беремо його.
     setForm((f) => ({
-      ...f, address: point.label, delivery_warehouse_ref: point.ref,
+      ...f, address: point.label, delivery_warehouse_ref: point.city_ref || f.delivery_city_ref ? point.ref : '',
       delivery_city_ref: point.city_ref || f.delivery_city_ref,
     }))
   }

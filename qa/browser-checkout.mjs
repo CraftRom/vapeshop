@@ -7,7 +7,7 @@ let checks = 0
 const check = (condition, label) => { assert.ok(condition, label); checks++; console.log(`PASS ${label}`) }
 const tokens = ['a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64)]
 
-async function setup(width = 390) {
+async function setup(width = 390, directory = false) {
   const context = await browser.newContext({ viewport: { width, height: 820 } })
   const page = await context.newPage()
   const errors = []
@@ -21,7 +21,12 @@ async function setup(width = 390) {
     const path = new URL(route.request().url()).pathname
     const method = route.request().method()
     let data = []
-    if (path.endsWith('/config')) data = { age_confirmed: true, currency: 'грн', bonus_enabled: true, bonus_max_percent: '30', volume_discount_enabled: true, volume_discount_min: '100', volume_discount_percent: '10', referral_enabled: false }
+    if (path.endsWith('/config')) data = { novaposhta_enabled: directory, age_confirmed: true, currency: 'грн', bonus_enabled: true, bonus_max_percent: '30', volume_discount_enabled: true, volume_discount_min: '100', volume_discount_percent: '10', referral_enabled: false }
+    else if (path.endsWith('/delivery/cities')) data = { items: [{ label: 'с. Зелене', settlement_ref: 's1', warehouses: 1 }] }
+    else if (path.endsWith('/delivery/warehouses')) {
+      state.directoryQuery = new URL(route.request().url()).searchParams
+      data = { items: [{ ref: 'w1', city_ref: 'c1', label: 'Відділення №1' }] }
+    }
     else if (path.endsWith('/checkout/quote')) {
       const body = route.request().postDataJSON()
       state.quoteCalls.push(body)
@@ -54,6 +59,7 @@ async function setup(width = 390) {
   await page.getByRole('button', { name: 'Оформити', exact: true }).click()
   await page.getByRole('heading', { name: 'Оформлення', exact: true }).waitFor()
   await page.locator('#surname').fill('Тест')
+  if (directory) return { page, context, state, errors }
   await page.locator('#city').fill('Київ')
   await page.locator('#address').fill('Відділення 1')
   return { page, context, state, errors }
@@ -140,6 +146,24 @@ try {
     await page.getByRole('button', { name: 'Перевірити замовлення', exact: true }).click()
     await page.locator('.order-success').getByText('179,91 грн', { exact: true }).waitFor()
     check(JSON.stringify(state.checkoutCalls[0]) === JSON.stringify(state.checkoutCalls[1]), 'невідомий результат перевіряється повтором незмінного payload і ключа')
+    await context.close()
+  }
+  for (const manual of [true, false]) {
+    const { page, context, state } = await setup(390, true)
+    await page.locator('#city').fill('Зелене')
+    await page.getByRole('option', { name: /Зелене/ }).click()
+    await page.locator('#address').focus()
+    const point = page.getByRole('option', { name: /Відділення №1/ })
+    await point.waitFor()
+    check(state.directoryQuery.get('settlement_ref') === 's1', 'відділення села шукаються за SettlementRef')
+    if (manual) await page.locator('#address').fill('Відділення 2')
+    else await point.click()
+    await page.getByRole('button', { name: 'Підтвердити замовлення', exact: true }).click()
+    await page.locator('.order-success').waitFor()
+    const [sent] = state.checkoutCalls
+    check(manual ? !sent.delivery_city_ref && !sent.delivery_warehouse_ref
+      : sent.delivery_city_ref === 'c1' && sent.delivery_warehouse_ref === 'w1',
+    manual ? 'ручна адреса не передає SettlementRef замість CityRef' : 'місто для села отримано з відділення')
     await context.close()
   }
 } finally { await browser.close() }

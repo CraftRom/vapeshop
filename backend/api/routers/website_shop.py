@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select, update
 
-from api.routers.shop import CheckoutIn, _orders_payload, order_summary
+from api.routers.shop import CheckoutIn, _orders_payload, order_summary, validate_destination
 from api.webapp_auth import InitDataError, parse_any_init_data
 from shop import models as m
 from shop.repo.base import Repository
@@ -410,15 +410,12 @@ async def checkout(data: WebsiteCheckoutIn, request: Request, repo: Repository =
             raise HTTPException(409, "Ключ замовлення вже використано")
         return {"order_id": existing.id, "total": _money(existing.total),
                 "payment_method": existing.payment_method, "replayed": True,
-                "shipping_promotion": existing.shipping_promotion,
+                "shipping_promotion": getattr(existing, "shipping_promotion", None),
                 **await _payment_details(repo, existing.payment_method)}
     shop_now = await get_shop_settings(repo)
     if data.delivery_method == "courier" and not shop_now.delivery_courier_enabled:
         raise HTTPException(422, "Курʼєрська доставка недоступна")
-    if data.delivery_method == "courier" and data.delivery_warehouse_ref:
-        raise HTTPException(422, "Для курʼєрської доставки не передавайте код відділення")
-    if data.delivery_warehouse_ref and not data.delivery_city_ref:
-        raise HTTPException(422, "Для вибраного відділення потрібен населений пункт із довідника")
+    await validate_destination(data, shop_now.novaposhta_api_key)
     cart_ids = [line.product_id for line in await repo.get_cart(user.id)]
     on_site = {p.id for p in await repo.products_by_ids(cart_ids) if p.published_in("site")}
     if any(pid not in on_site for pid in cart_ids):
@@ -461,7 +458,7 @@ async def checkout(data: WebsiteCheckoutIn, request: Request, repo: Repository =
         log.info("website.order.created", extra={"event": "website.order.created", "orderId": order.id,
                                                  "signedIn": signed_in})
     return {"order_id": order.id, "total": _money(order.total), "payment_method": order.payment_method,
-            "shipping_promotion": order.shipping_promotion, "replayed": replayed, **await _payment_details(repo, order.payment_method)}
+            "shipping_promotion": getattr(order, "shipping_promotion", None), "replayed": replayed, **await _payment_details(repo, order.payment_method)}
 
 
 # ------------------------------------------------------------- кабінет
@@ -486,7 +483,8 @@ async def order_detail(order_id: int, request: Request, repo: Repository = Depen
     summary = order_summary(row)
     return {**summary, "id": row.id,
             "items": [{"name": i.name, "qty": i.qty, "price": _money(i.price)} for i in (row.items or [])],
-            "contact_name": " ".join(x for x in [row.contact_surname, row.contact_name, row.contact_patronymic] if x),
+            # shop_service.create_order stores the complete recipient name here.
+            "contact_name": row.contact_name or "",
             "contact_phone": row.contact_phone, "city": row.delivery_city, "address": row.delivery_address,
             "delivery_method": row.delivery_method, "payment_method": row.payment_method,
             "subtotal": _money(row.subtotal), "discount": _money(row.discount), "total": _money(row.total),

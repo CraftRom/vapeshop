@@ -2,7 +2,7 @@ import ShippingOffers from '../ShippingOffers'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
-  ApiError, api, cartStore, clearCart, productPath, removeLine, session, setQty, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
+  ApiError, accountStore, api, cartStore, clearCart, productPath, removeLine, session, setQty, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
 } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
 import { useLeaving } from '../motion.js'
@@ -183,23 +183,57 @@ export function Checkout() {
   const [whOpen, setWhOpen] = useState(false)
   const keyRef = useRef(sessionStorage.getItem('vapora.checkout-key') || newKey())
   const delivery = config.data?.delivery
+  const { data: defaults } = useLoad(async () => {
+    await session()
+    return accountStore.get().has_session ? api('/api/web/checkout/defaults') : null
+  })
+  const edited = useRef(new Set())
+  const request = useRef(0)
   usePageMeta('Оформлення замовлення')
   const items = useMemo(() => cart.map(({ product_id, qty }) => ({ product_id, qty })), [cart])
-  const set = (name, value) => { setForm((f) => ({ ...f, [name]: value })); setErrors((e) => ({ ...e, [name]: undefined })) }
+  const set = (name, value) => { edited.current.add(name); setForm((f) => ({ ...f, [name]: value })); setErrors((e) => ({ ...e, [name]: undefined })) }
 
   async function requote(code = promo) {
+    const id = ++request.current
+    setQuote(null)
     setQuoteError(null)
     try {
       await session()
-      setQuote(await api('/api/web/checkout/quote', { method: 'POST', body: { items, promo_code: code || null } }))
-    } catch (error) { setQuote(null); setQuoteError(error) }
+      if (id !== request.current) return
+      const result = await api('/api/web/checkout/quote', { method: 'POST', body: { items, promo_code: code || null } })
+      if (id === request.current) {
+        // A successful first quote creates a guest session on the server.
+        const account = accountStore.get()
+        if (!account.has_session) accountStore.set({ ...account, has_session: true })
+        setQuote({ ...result, appliedCode: code })
+      }
+    } catch (error) {
+      if (id === request.current) setQuoteError(error)
+    }
   }
   useEffect(() => { if (items.length) requote() }, [JSON.stringify(items)])
   useEffect(() => { sessionStorage.setItem('vapora.checkout-key', keyRef.current) }, [])
-  // Повторний покупець: дані з останнього замовлення (лише його власні).
+  // The destination is one unit. Late defaults must never complete a different city.
   useEffect(() => {
-    session().then(() => api('/api/web/checkout/defaults')).then((d) => setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => v && k in EMPTY && !f[k])) }))).catch(() => {})
-  }, [])
+    if (!delivery || !defaults) return
+    setForm(f => {
+      const next = { ...f }
+      for (const key of ['contact_name', 'contact_surname', 'contact_patronymic', 'contact_phone']) {
+        if (!edited.current.has(key) && defaults[key]) next[key] = defaults[key]
+      }
+      const destination = ['city', 'address', 'delivery_method', 'delivery_city_ref', 'delivery_warehouse_ref']
+      const method = defaults.delivery_method || 'warehouse'
+      if (defaults.city && !destination.some(key => edited.current.has(key)) &&
+          (method === 'warehouse' || (method === 'courier' && delivery.courier_enabled))) {
+        next.city = defaults.city
+        next.address = defaults.address || ''
+        next.delivery_method = method
+        next.delivery_city_ref = defaults.delivery_city_ref || ''
+        next.delivery_warehouse_ref = method === 'warehouse' && defaults.delivery_city_ref ? defaults.delivery_warehouse_ref || '' : ''
+      }
+      return next
+    })
+  }, [delivery, defaults])
 
   const cities = useDirectory('/api/web/delivery/cities', { q: form.city }, cityOpen && form.city.trim().length >= 2 && delivery?.novaposhta_enabled)
   const warehouses = useDirectory('/api/web/delivery/warehouses', { city_ref: form.delivery_city_ref, settlement_ref: citySettlement, q: form.delivery_warehouse_ref ? '' : form.address },
@@ -213,7 +247,7 @@ export function Checkout() {
       document.getElementById(Object.keys(found)[0])?.focus()
       return
     }
-    if (!quote) { await requote(); return }
+    if (!quote || promo !== quote.appliedCode) { await requote(); return }
     setSending(true); setFailure('')
     const body = { ...form, contact_patronymic: form.contact_patronymic || null, comment: form.comment || null,
       promo_code: promo || null, delivery_city_ref: form.delivery_city_ref || null,
@@ -224,7 +258,6 @@ export function Checkout() {
       const order = await api('/api/web/checkout', { method: 'POST', body })
       clearCart()
       sessionStorage.removeItem('vapora.checkout-key')
-      sessionStorage.setItem(`vapora.order-${order.order_id}`, JSON.stringify(order))
       go(`/order/${order.order_id}?new=1`)
     } catch (error) {
       if (error.status === 409) {
@@ -235,7 +268,12 @@ export function Checkout() {
         // Звʼязок обірвався: замовлення могло створитися. Ключ той самий — повтор не задублює.
         try {
           const status = await api(`/api/web/checkout/status?checkout_key=${keyRef.current}`)
-          if (status.found) { clearCart(); go(`/order/${status.order_id}?new=1`); return }
+          if (status.found) {
+            sessionStorage.removeItem('vapora.checkout-key')
+            clearCart()
+            go(`/order/${status.order_id}?new=1`)
+            return
+          }
         } catch { /* лишаємо повідомлення нижче */ }
         setFailure(error.message)
       } else setFailure(error.message)
@@ -299,7 +337,7 @@ export function Checkout() {
                     onFocus={() => setWhOpen(true)} onBlur={() => setTimeout(() => setWhOpen(false), 150)} {...err('address')} />
                   {whOpen && warehouses.items.length > 0 && (
                     <ul id="wh-list" role="listbox" className="options">
-                      {warehouses.items.map((w) => <li key={w.ref} role="option" aria-selected={form.delivery_warehouse_ref === w.ref} onMouseDown={(e) => { e.preventDefault(); set('address', w.label); set('delivery_warehouse_ref', w.ref); if (w.city_ref && !form.delivery_city_ref) set('delivery_city_ref', w.city_ref); setWhOpen(false) }}>{w.label}</li>)}
+                      {warehouses.items.map((w) => <li key={w.ref} role="option" aria-selected={form.delivery_warehouse_ref === w.ref} onMouseDown={(e) => { e.preventDefault(); set('address', w.label); set('delivery_warehouse_ref', w.city_ref || form.delivery_city_ref ? w.ref : ''); if (w.city_ref && !form.delivery_city_ref) set('delivery_city_ref', w.city_ref); setWhOpen(false) }}>{w.label}</li>)}
                     </ul>
                   )}
                 </div>
@@ -326,7 +364,7 @@ export function Checkout() {
             {errors.terms_accepted && <span className="error" id="terms_accepted-error" role="alert">{errors.terms_accepted}</span>}
           </fieldset>
           {failure && <div className="notice warn" role="alert" id="checkout-failure">{failure}</div>}
-          <button className="btn primary block" type="submit" disabled={sending || !quote}>{sending ? 'Оформлюємо…' : quote ? `Підтвердити замовлення на ${uah(quote.total)}` : 'Розраховуємо…'}</button>
+          <button className="btn primary block" type="submit" disabled={sending || !quote}>{sending ? 'Оформлюємо…' : quoteError ? 'Перевірте підсумок' : quote && promo !== quote.appliedCode ? 'Перерахувати суму' : quote ? `Підтвердити замовлення на ${uah(quote.total)}` : 'Розраховуємо…'}</button>
         </form>
         <aside className="card summary" aria-label="Підсумок замовлення" aria-live="polite">
           <h2>Підсумок</h2>
@@ -339,13 +377,13 @@ export function Checkout() {
                 {Number(quote.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(quote.discount)}</dd></div>}
                 <div><dt>Доставка</dt><dd>{quote.shipping_offers?.[0]?.earned ? '0 грн' : 'за тарифами НП'}</dd></div>
               </dl>
-              <form className="promo" onSubmit={(e) => { e.preventDefault(); requote(promo) }}>
-                <label htmlFor="promo">Промокод</label>
-                <div className="range"><input id="promo" value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} maxLength={64} /><button className="btn small" type="submit">Застосувати</button></div>
-              </form>
               <p className="total">Разом <strong>{uah(quote.total)}</strong></p>
             </>
           )}
+          <form className="promo" onSubmit={(e) => { e.preventDefault(); requote(promo) }}>
+            <label htmlFor="promo">Промокод</label>
+            <div className="range"><input id="promo" value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} maxLength={64} /><button className="btn small" type="submit" disabled={sending || (!quote && !quoteError)}>Застосувати</button></div>
+          </form>
         </aside>
       </div>
     </>
@@ -364,7 +402,6 @@ export function OrderStatus({ id }) {
   const [cancelError, setCancelError] = useState('')
   usePageMeta(`Замовлення №${id}`)
   const fresh = params.get('new') === '1'
-  const created = (() => { try { return JSON.parse(sessionStorage.getItem(`vapora.order-${id}`) || 'null') } catch { return null } })()
   if (order.error?.status === 401 || order.error?.status === 404) return (
     <>
       <Breadcrumbs items={[{ label: 'Статус замовлення' }]} />
@@ -380,7 +417,7 @@ export function OrderStatus({ id }) {
   }
   const stage = o ? (o.status === 'paid' ? 'accepted' : o.status) : 'new'
   const reached = STAGES.findIndex(([key]) => key === stage)
-  const card = o?.card_number || created?.card_number
+  const card = o?.payment_method === 'card' && o.card_number
   return (
     <>
       <Breadcrumbs items={[{ label: 'Кабінет', to: '/profile' }, { label: `Замовлення №${id}` }]} />
@@ -402,7 +439,7 @@ export function OrderStatus({ id }) {
               <div><dt>Спосіб отримання</dt><dd>{o.delivery_method === 'courier' ? 'Курʼєр Нової пошти' : 'Нова пошта'}: {[o.city, o.address].filter(Boolean).join(', ')}</dd></div>
               <div><dt>Оплата</dt><dd>{o.payment_method === 'card' ? 'Переказ на картку' : 'Накладений платіж'}</dd></div>
             </dl>
-            {card && o.status === 'new' && <div className="notice"><strong>Реквізити для переказу</strong><p>{card}{(o.card_holder || created?.card_holder) && <> · {o.card_holder || created?.card_holder}</>}</p><p className="fine">Відправимо після зарахування коштів.</p></div>}
+            {card && o.status === 'new' && <div className="notice"><strong>Реквізити для переказу</strong><p>{card}{o.card_holder && <> · {o.card_holder}</>}</p><p className="fine">Відправимо після зарахування коштів.</p></div>}
             {o.can_cancel !== false && ['new', 'accepted'].includes(o.status) && <button className="btn" onClick={cancel} disabled={cancelling}>{cancelling ? 'Скасовуємо…' : 'Скасувати замовлення'}</button>}
             {cancelError && <p className="error" role="alert">{cancelError}</p>}
             <p className="fine">Питання щодо замовлення: {config.data?.contacts?.phone || 'менеджер у Telegram'}{config.data?.contacts?.bot && <> · <a href={config.data.contacts.bot} target="_blank" rel="noopener noreferrer">написати в Telegram</a></>}</p>

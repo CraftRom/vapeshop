@@ -69,7 +69,7 @@ const TABS = [['overview', 'Огляд'], ['orders', 'Мої замовленн�
 export function Profile({ tab = 'overview' }) {
   const account = useStore(accountStore)
   const { go } = useRoute()
-  const data = useLoad(() => session().then((s) => (s.account?.has_session ? api('/api/web/profile') : null)), [account.signed_in])
+  const data = useLoad(() => session().then(() => (accountStore.get().has_session ? api('/api/web/profile') : null)), [account.signed_in])
   usePageMeta('Особистий кабінет')
   if (data.error && data.error.status !== 401) return <ErrorState error={data.error} onRetry={data.reload} />
   const guest = !data.loading && (!data.data || data.error?.status === 401)
