@@ -45,6 +45,11 @@
 /* Фото картки: сніг над фото, але під позначками знижки, «Новинка» і сердечком. */
 .festive .store-card-media::after { --snow-r: 14px; left: 0; right: 0; }
 .festive :is(.store-card-discount, .store-card-new, .store-card-save) { z-index: 2; }
+/* Позначки й сердечко сходять нижче снігу, щоб не лежати на бурульках. */
+.festive .store-card-discount { top: 16px; left: 12px; }
+.festive .store-card-new { top: 18px; }
+.festive .store-card-new.with-discount { top: 52px; }
+.festive .store-card-save:not(.with-label) { top: 14px; }
 .festive .secondary + .secondary::before, .festive .secondary + .primary::before { background-position: 27px 0; }
 .festive .store-card:nth-child(even) .store-card-media::after { background-position: 41px 0; }
 .festive .store-card:nth-child(3n) .store-card-media::after { background-position: 17px 0; }
@@ -53,7 +58,8 @@
 /* --- кулька на головних кнопках: висить на нитці з-під снігу й ледь погойдується --- */
 .festive .primary::after {
   content: ""; position: absolute; pointer-events: none; z-index: 0;
-  right: 8px; top: -3px; width: 16px; height: 30px;
+  /* Не на заокругленні кута, а там, де сніг уже рівний: нитка видно з-під бурульок. */
+  right: calc(var(--radius-sm) + 10px); top: 0; width: 16px; height: 30px;
   background: var(--snow-ball) center / contain no-repeat;
   filter: drop-shadow(0 2px 1.5px rgba(60, 15, 20, .3));
   transform-origin: 50% 0; animation: ball-swing 3.2s ease-in-out infinite alternate;
