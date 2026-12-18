@@ -70,7 +70,7 @@ async def my_orders(callback: CallbackQuery, repo: Repository, user: User) -> No
     shop = await get_shop_settings(repo)
     lines = ["<b>Останні замовлення</b>\n"]
     for order in orders:
-        if order.shipping_promotion:
+        if getattr(order, "shipping_promotion", None):
             lines.append("🚚 Доставка за рахунок магазину")
         items = ", ".join(f"{escape(ln.name)} ×{ln.qty}" for ln in order.items)
         lines.append(

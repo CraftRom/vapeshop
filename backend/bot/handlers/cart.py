@@ -11,6 +11,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, Message
 
 from bot import keyboards as kb
+from bot.callback_numbers import number
 from bot import texts
 from shop.entities import User
 from shop.repo.base import Repository
@@ -73,7 +74,7 @@ async def _show(target: Message | CallbackQuery, repo: Repository, user: User, p
 @router.callback_query(F.data.startswith("cartpage:"))
 async def cart_page(callback: CallbackQuery, repo: Repository, user: User):
     try:
-        page = max(0, int(callback.data.split(":")[1]))
+        page = number(callback.data.partition(":")[2], allow_zero=True)
     except (ValueError, IndexError):
         await callback.answer("Кнопка застаріла", show_alert=True)
         return
@@ -92,7 +93,11 @@ async def cart_callback(callback: CallbackQuery, repo: Repository, user: User) -
 
 @router.callback_query(F.data.startswith("add:"))
 async def add_to_cart(callback: CallbackQuery, repo: Repository, user: User) -> None:
-    product_id = int(callback.data.split(":")[1])
+    try:
+        product_id = number(callback.data.partition(":")[2])
+    except ValueError:
+        await callback.answer("Кнопка застаріла", show_alert=True)
+        return
     qty = await svc.add_to_cart(repo, user.id, product_id, 1)
     if not qty:
         await callback.answer("Не вдалося додати — перевірте наявність", show_alert=True)
@@ -109,8 +114,10 @@ async def add_to_cart(callback: CallbackQuery, repo: Repository, user: User) -> 
 async def change_qty(callback: CallbackQuery, repo: Repository, user: User) -> None:
     try:
         _, product_id, qty, *extra = callback.data.split(":")
-        product_id, qty = int(product_id), max(0, int(qty))
-        page = max(0, int(extra[0])) if extra else 0
+        if len(extra) > 1:
+            raise ValueError
+        product_id, qty = number(product_id), number(qty, allow_zero=True)
+        page = number(extra[0], allow_zero=True) if extra else 0
     except (ValueError, IndexError):
         await callback.answer("Кнопка застаріла", show_alert=True)
         return
