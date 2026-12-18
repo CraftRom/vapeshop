@@ -259,7 +259,7 @@ export function Product({ part }) {
               <button className="btn primary grow" onClick={(event) => addAndShow(p, qty, event.currentTarget)}>Додати в кошик</button>
             </div>
           ) : <p className="notice">Позиції зараз немає. Додайте її в обране, щоб швидко знайти пізніше.</p>}
-          <button className={`btn block fav ${liked ? 'on' : ''}`} aria-pressed={liked} onClick={() => toggleFavorite(p.id)}><Icon name="heart" filled={liked} size={18} /> {liked ? 'В обраному' : 'Додати в обране'}</button>
+          <button className={`btn block ${liked ? 'on' : ''}`} aria-pressed={liked} onClick={() => toggleFavorite(p.id)}><Icon name="heart" filled={liked} size={18} /> {liked ? 'В обраному' : 'Додати в обране'}</button>
           <p className="fine">Продаж лише особам від {config.data?.min_age || 18} років. Вік перевіряється під час отримання.</p>
         </section>
       </div>

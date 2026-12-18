@@ -13,8 +13,8 @@ test('festive season shows decorative snow that screen readers skip', async () =
     assert.ok(snow.querySelectorAll('i').length >= 18)
     assert.match(snow.querySelector('i').getAttribute('style'), /--duration: [\d.]+s/)
     assert.ok(app.document.documentElement.classList.contains('festive'), 'шапки снігу й кульки на кнопках')
-    // Малюнки (сніг на кнопках, кулька, шапка Діда Мороза) приходять CSS-змінними лише в сезон.
-    for (const name of ['--snow-cap', '--snow-ball', '--snow-hat', '--snow-drift']) {
+    // Малюнки (сніг на кнопках, кулька) приходять CSS-змінними лише в сезон.
+    for (const name of ['--snow-cap', '--snow-ball', '--snow-drift']) {
       assert.match(app.document.documentElement.style.getPropertyValue(name), /^url\("data:image\/svg\+xml,/, name)
     }
   } finally { app.close() }
@@ -26,7 +26,7 @@ test('no snow outside the season', async () => {
     await waitFor(() => app.document.querySelector('article.product'))
     assert.equal(app.document.querySelector('.snow'), null)
     assert.ok(!app.document.documentElement.classList.contains('festive'))
-    assert.equal(app.document.documentElement.style.getPropertyValue('--snow-hat'), '')
+    assert.equal(app.document.documentElement.style.getPropertyValue('--snow-cap'), '')
   } finally { app.close() }
 })
 

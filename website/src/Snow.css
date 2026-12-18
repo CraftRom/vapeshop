@@ -49,7 +49,7 @@
 .festive .btn + .btn::before { background-position: 27px 0; }
 .festive .product:nth-child(even)::before { background-position: 41px 0; }
 .festive .product:nth-child(3n)::before { background-position: 17px 0; }
-.festive .btn:disabled::before, .festive .btn:disabled::after { opacity: .6; }
+.festive .btn:disabled::before { opacity: .6; }
 
 /* --- кулька на головних кнопках: висить на нитці з-під снігу й ледь погойдується --- */
 .festive .btn.primary::after {
@@ -61,17 +61,6 @@
 }
 .festive .btn.small.primary::after { right: 4px; top: 1px; width: 12px; height: 23px; }
 @keyframes ball-swing { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
-
-/* --- шапка Діда Мороза на правому верхньому куті білих кнопок і карток ---
-   Схема: правий верхній кут, зміщення 13px вбік і 25px угору, нахил 32°, 39×39px.
-   Кнопку «в обране» (.fav) не чіпаємо. */
-.festive .btn:not(.primary):not(.fav)::after, .festive .product::after {
-  content: ""; position: absolute; pointer-events: none; z-index: 2;
-  right: -13px; top: -25px; width: 39px; height: 39px;
-  background: var(--snow-hat) center / contain no-repeat;
-  transform: rotate(32deg); filter: drop-shadow(0 2px 2px rgba(60, 20, 25, .22));
-}
-.festive .btn.small:not(.primary)::after { right: -10px; top: -19px; width: 30px; height: 30px; }
 
 /* --- замет над підвалом сайту --- */
 .festive .site-footer::before {
@@ -101,4 +90,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .snow, .btn-flurry { display: none; } }
-@media print { .snow, .btn-flurry, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .product::after, .festive .site-footer::before { display: none; } }
+@media print { .snow, .btn-flurry, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .site-footer::before { display: none; } }
