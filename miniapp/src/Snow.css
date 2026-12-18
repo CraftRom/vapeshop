@@ -36,19 +36,19 @@
 .festive :is(.primary, .secondary)::before, .festive .store-card-media::after {
   --snow-r: var(--radius-sm); --snow-t: 6px;
   content: ""; position: absolute; pointer-events: none; z-index: 1;
-  left: -1px; right: -1px; top: calc(-1px - var(--snow-t)); height: calc(var(--snow-r) + var(--snow-t) + 12px);
-  border-radius: calc(var(--snow-r) + 1px) calc(var(--snow-r) + 1px) 0 0 / calc(var(--snow-r) + var(--snow-t) + 1px) calc(var(--snow-r) + var(--snow-t) + 1px) 0 0;
+  /* Рівно по ширині кнопки: заокруглення снігу (радіус кнопки вшир, «радіус + товщина»
+     ввись) сходить нанівець саме там, де закінчується заокруглення кнопки, — без сходинки. */
+  left: 0; right: 0; top: calc(0px - var(--snow-t)); height: calc(var(--snow-r) + var(--snow-t) + 12px);
+  border-radius: var(--snow-r) var(--snow-r) 0 0 / calc(var(--snow-r) + var(--snow-t)) calc(var(--snow-r) + var(--snow-t)) 0 0;
   border-top: 1px solid rgba(159, 184, 210, .85);
   background: var(--snow-cap) 0 0 / 64px 18px repeat-x;
   filter: var(--snow-edge);
 }
 /* Фото картки: сніг над фото, але під позначками знижки, «Новинка» і сердечком. */
-.festive .store-card-media::after { --snow-r: 14px; left: 0; right: 0; }
-.festive :is(.store-card-discount, .store-card-new, .store-card-save) { z-index: 2; }
+.festive .store-card-media::after { --snow-r: 14px; }
+.festive :is(.store-card-badges, .store-card-save) { z-index: 2; }
 /* Позначки й сердечко сходять нижче снігу, щоб не лежати на бурульках. */
-.festive .store-card-discount { top: 16px; left: 12px; }
-.festive .store-card-new { top: 18px; }
-.festive .store-card-new.with-discount { top: 52px; }
+.festive .store-card-badges { top: 16px; }
 .festive .store-card-save:not(.with-label) { top: 14px; }
 .festive .secondary + .secondary::before, .festive .secondary + .primary::before { background-position: 27px 0; }
 .festive .store-card:nth-child(even) .store-card-media::after { background-position: 41px 0; }
