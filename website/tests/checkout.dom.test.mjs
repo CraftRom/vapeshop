@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CSRF, byText, mount, response, type, waitFor } from './helpers.mjs'
+import { CSRF, config, byText, mount, response, type, waitFor } from './helpers.mjs'
 
 const QUOTE = { quote_token: 'a'.repeat(64), subtotal: '640.00', discount: '0.00', total: '640.00',
   items: [{ product_id: 7, qty: 2, name: 'Рідина Ягоди 30 мл', unit_price: '320.00', line_total: '640.00' }] }
@@ -105,4 +105,30 @@ test('shipping campaign shows missing units in the cart and free delivery on a q
       }
     } finally { app.close() }
   }
+})
+
+test('changing the settlement clears a previously chosen warehouse', async () => {
+  const app = mount({ path: '/checkout', storage: cart, routes: (url) => {
+    switch (url.pathname) {
+      case '/api/public/site-config': return response({ ...config, delivery: { ...config.delivery, novaposhta_enabled: true } })
+      case '/api/web/checkout/quote': return response(QUOTE)
+      case '/api/web/delivery/cities': return response({ items: [{ settlement_ref: 's1', label: 'Село' }] })
+      case '/api/web/delivery/warehouses': return response({ items: [{ ref: 'w1', city_ref: 'c1', label: 'Відділення №1' }] })
+      default: return null
+    }
+  } })
+  try {
+    const find = (selector) => app.document.querySelector(selector)
+    const pick = (selector) => find(selector).dispatchEvent(new app.window.MouseEvent('mousedown', { bubbles: true }))
+    await waitFor(() => find('#city'))
+    type(app.window, find('#city'), 'Село')
+    await waitFor(() => find('#city-list li'))
+    pick('#city-list li')
+    find('#address').focus()
+    await waitFor(() => find('#wh-list li'))
+    pick('#wh-list li')
+    await waitFor(() => find('#address').value === 'Відділення №1')
+    type(app.window, find('#city'), 'Київ')
+    assert.equal(find('#address').value, '')
+  } finally { app.close() }
 })

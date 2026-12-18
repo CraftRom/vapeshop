@@ -528,6 +528,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   // цього посилка поїхала б у старе місто з кодом, який там нічого не
   // означає, а помітили б це аж на відправці.
   const changeCity = (value) => {
+    setDirectoryDown(false)
     setCityPick(null)
     setSelectedPoint(null)
     setCityHits([])
@@ -557,6 +558,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   }
 
   const changeAddress = (value) => {
+    setDirectoryDown(false)
     setSelectedPoint(null)
     setPointsOpen(true)
     setPointPage(1)
@@ -892,7 +894,14 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           </div>
         )}
         {manualCity && <p className="hint">Населений пункт буде уточнений менеджером. <button className="text-action" onClick={() => { setManualCity(false); setCityOpen(true) }}>Вибрати зі списку</button></p>}
-        {directoryDown && <p className="hint">Довідник зараз недоступний. Введіть населений пункт вручну.</p>}
+        {directoryDown && <p className="hint">
+          {cityPick ? 'Довідник відділень зараз недоступний.' : 'Довідник зараз недоступний. Введіть населений пункт вручну.'}{' '}
+          <button type="button" className="text-action" onClick={() => {
+            setDirectoryDown(false)
+            if (cityPick) setPointsOpen(true)
+            else setCityOpen(true)
+          }}>Повторити пошук</button>
+        </p>}
       </div>
 
       {toWarehouse ? (
