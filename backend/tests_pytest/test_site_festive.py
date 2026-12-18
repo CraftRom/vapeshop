@@ -57,3 +57,17 @@ def test_values_survive_storage_round_trip():
     shop = _shop(site_festive_enabled=False, site_festive_from='10.12', site_festive_to='10.01')
     back = ShopSettings.from_storage(shop.to_storage())
     assert (back.site_festive_enabled, back.site_festive_from, back.site_festive_to) == (False, '10.12', '10.01')
+
+
+def test_mini_app_config_follows_the_same_switch_and_period(monkeypatch):
+    """Mini App вмикає ефект тими самими налаштуваннями, що й сайт."""
+    from types import SimpleNamespace
+
+    from api.routers import shop as shop_router
+
+    user = SimpleNamespace(age_confirmed=True)
+    monkeypatch.setattr(ShopSettings, 'festive_now', lambda self, moment=None: True)
+    assert shop_router._config(_shop(), user).festive is True
+    monkeypatch.setattr(ShopSettings, 'festive_now', lambda self, moment=None: False)
+    assert shop_router._config(_shop(), user).festive is False
+    assert shop_router.ShopConfigOut.model_fields['festive'].default is False

@@ -198,6 +198,9 @@ class ShopConfigOut(BaseModel):
     seller: dict
     # Адреса сайту ELFAR: Mini App пропонує привʼязати до нього профіль.
     site_url: str = ""
+    # Новорічне оформлення: ті самі налаштування й період, що й для сайту
+    # (ShopSettings.site_festive_*), за часом магазину.
+    festive: bool = False
 
 
 class CartLineOut(BaseModel):
@@ -404,6 +407,7 @@ def _config(shop, user) -> ShopConfigOut:
             "CURRENCY": shop.currency,
         },
         site_url=shop.site_origin,
+        festive=shop.festive_now(),
     )
 
 

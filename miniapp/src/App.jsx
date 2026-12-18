@@ -1,4 +1,5 @@
 import { useResource, ResourceStatus } from './useResource'
+import { setFestive } from './Snow'
 import { money } from './money'
 import { hasCartProblems } from './cartAvailability'
 import { cartSignature, resumeCheckoutDraft } from './checkoutSession'
@@ -27,6 +28,8 @@ import {
 
 export default function App() {
   const [config, setConfig] = useState(null)
+  // Новорічне оформлення (Snow.jsx): ті самі налаштування й період, що й на сайті.
+  useEffect(() => { setFestive(config?.festive) }, [config?.festive])
   const [completedOrder, setCompletedOrder] = useState(null)
   const cartResource = useResource(api.cart)
   const profileResource = useResource(api.profile)
