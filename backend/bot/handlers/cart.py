@@ -31,12 +31,12 @@ def render(lines, *, total=None, start=0) -> str:
     return "\n".join(out)
 
 
-def pages_for(lines):
+def pages_for(lines, reserve=0):
     """Limit both text and keyboard growth; totals always cover the whole cart."""
     total = sum((line.line_total for line in lines), Decimal(0))
     pages, page, start = [], [], 0
     for line in lines:
-        if page and (len(page) >= 8 or units(render([*page, line], total=total, start=start)) > MESSAGE_LIMIT - 100):
+        if page and (len(page) >= 8 or units(render([*page, line], total=total, start=start)) > MESSAGE_LIMIT - 100 - reserve):
             pages.append((start, page))
             start += len(page)
             page = []
@@ -48,11 +48,14 @@ def pages_for(lines):
 
 async def _show(target: Message | CallbackQuery, repo: Repository, user: User, page=0) -> None:
     lines = await repo.get_cart(user.id)
-    pages, total = pages_for(lines)
+    offers = await svc.shipping.progress(repo, lines)
+    hint = "\n\n" + svc.shipping.cart_hint(offers[0]) if offers else ""
+    pages, total = pages_for(lines, units(hint))
     if pages:
         page = max(0, min(page, len(pages) - 1))
         start, visible = pages[page]
         text = render(visible, total=total, start=start) + f"\n\nСторінка {page + 1}/{len(pages)} · позицій: {len(lines)}"
+        text += hint
         markup = kb.cart(visible, page=page, pages=len(pages))
     else:
         text, markup = texts.CART_EMPTY, None

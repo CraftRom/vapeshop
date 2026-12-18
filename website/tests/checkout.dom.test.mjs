@@ -81,3 +81,28 @@ test('cart page warns about changed stock and blocks checkout', async () => {
     assert.equal(byText(app.document, 'a', 'Оформити замовлення').getAttribute('aria-disabled'), 'true')
   } finally { app.close() }
 })
+
+test('shipping campaign shows missing units in the cart and free delivery on a qualifying quote', async () => {
+  const offer = { id: 1, title: 'Літня акція', categories: ['Рідини'], min_qty: 3, qty: 2, min_amount: 0,
+    missing_qty: 1, missing_amount: '0.00', earned: false, ends_on: '2099-06-30' }
+  for (const path of ['/cart', '/checkout']) {
+    const app = mount({ path, storage: cart, routes: url => {
+      if (url.pathname === '/api/web/cart/check') return response({ items: [], shipping_offers: [offer] })
+      if (url.pathname === '/api/web/checkout/quote') return response({ ...QUOTE,
+        shipping_offers: [{ ...offer, min_qty: 2, earned: true, missing_qty: 0 }] })
+      return null
+    } })
+    try {
+      await waitFor(() => app.document.querySelector('.shipping-reward'))
+      const card = app.document.querySelector('.shipping-reward')
+      assert.match(card.textContent, /Рідини/)
+      if (path === '/cart') {
+        assert.match(card.textContent, /Додайте ще 1 шт/)
+        assert.equal(card.querySelector('progress').value, 2 / 3)
+      } else {
+        assert.match(card.textContent, /Доставка за рахунок магазину/)
+        assert.equal(byText(app.document, 'dt', 'Доставка').nextElementSibling.textContent, '0 грн')
+      }
+    } finally { app.close() }
+  }
+})

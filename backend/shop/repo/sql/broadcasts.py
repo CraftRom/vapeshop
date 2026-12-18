@@ -147,10 +147,12 @@ class BroadcastsMixin:
         await self.s.commit()
         return True
 
-    async def release_broadcast(self, broadcast_id, owner, *, cursor_id=None, finished=False, error=None, next_attempt_at=None) -> bool:
+    async def release_broadcast(self, broadcast_id, owner, *, cursor_id=None, finished=False, error=None, next_attempt_at=None, failed=False) -> bool:
         values = {"lease_owner": None, "lease_until": next_attempt_at}
         if cursor_id is not None:
             values["cursor_id"] = cursor_id
+        if failed:
+            values["status"] = BroadcastStatus.FAILED
         if finished:
             values.update(status=BroadcastStatus.SENT, finished_at=datetime.now(timezone.utc))
         if error:

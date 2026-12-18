@@ -338,7 +338,10 @@ async def cart_check(data: QuoteIn, repo: Repository = Depends(get_repo)):
                       "available": sellable and stock > 0, "stock": stock if sellable else 0,
                       "price": f"{p.price:.2f}" if p else None,
                       "name": p.name if p else None})
-    return {"items": lines}
+    from shop.entities import CartLine
+    eligible = [CartLine(row["product_id"], row["qty"], found[row["product_id"]])
+                for row in lines if row["available"] and row["stock"] >= row["qty"]]
+    return {"items": lines, "shipping_offers": await svc.shipping.progress(repo, eligible)}
 
 
 @router.post("/checkout/quote")
@@ -407,6 +410,7 @@ async def checkout(data: WebsiteCheckoutIn, request: Request, repo: Repository =
             raise HTTPException(409, "Ключ замовлення вже використано")
         return {"order_id": existing.id, "total": _money(existing.total),
                 "payment_method": existing.payment_method, "replayed": True,
+                "shipping_promotion": existing.shipping_promotion,
                 **await _payment_details(repo, existing.payment_method)}
     shop_now = await get_shop_settings(repo)
     if data.delivery_method == "courier" and not shop_now.delivery_courier_enabled:
@@ -457,7 +461,7 @@ async def checkout(data: WebsiteCheckoutIn, request: Request, repo: Repository =
         log.info("website.order.created", extra={"event": "website.order.created", "orderId": order.id,
                                                  "signedIn": signed_in})
     return {"order_id": order.id, "total": _money(order.total), "payment_method": order.payment_method,
-            "replayed": replayed, **await _payment_details(repo, order.payment_method)}
+            "shipping_promotion": order.shipping_promotion, "replayed": replayed, **await _payment_details(repo, order.payment_method)}
 
 
 # ------------------------------------------------------------- кабінет

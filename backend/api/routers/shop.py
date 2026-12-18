@@ -211,6 +211,7 @@ class CartLineOut(BaseModel):
 
 
 class CartOut(BaseModel):
+    shipping_offers: list[dict] = Field(default_factory=list)
     lines: list[CartLineOut]
     subtotal: Decimal
     problems: list[str] = []
@@ -341,6 +342,7 @@ class CheckoutIn(BaseModel):
 
 
 class CheckoutOut(BaseModel):
+    shipping_promotion: str | None = None
     order_id: int
     total: Decimal
     payment_method: str
@@ -562,6 +564,7 @@ async def product_photo(
 async def _cart_payload(repo: Repository, user_id: int) -> CartOut:
     lines = await repo.get_cart(user_id)
     return CartOut(
+        shipping_offers=await svc.shipping.progress(repo, lines),
         # CartLine несе вкладений Product, а не пласкі поля
         lines=[
             CartLineOut(
@@ -1092,7 +1095,7 @@ def order_summary(o) -> dict:
         "status_source": "crm" if order_business.has_crm_authority(o) else "local",
         "crm_status_id": o.crm_status_id,
         "crm_status_name": crm_name or None, "business_state": order_business.derive_business_state(o),
-        "total": o.total, "created_at": o.created_at,
+        "total": o.total, "created_at": o.created_at, "shipping_promotion": o.shipping_promotion,
         "operator_name": o.operator_name,
         "tracking_number": o.tracking_number,
         "is_open": o.status in svc_chat.OPEN_STATUSES,
@@ -1480,7 +1483,7 @@ async def checkout(
                 # конфлікту клієнтського запиту.
                 raise HTTPException(409, "Ключ оформлення вже використано")
             return CheckoutOut(
-                order_id=existing.id, total=existing.total,
+                order_id=existing.id, total=existing.total, shipping_promotion=existing.shipping_promotion,
                 payment_method=existing.payment_method or data.payment_method,
                 card_number=None, card_holder=None,
             )
@@ -1596,6 +1599,7 @@ async def checkout(
                         exc_info=True)
     return CheckoutOut(
         order_id=order.id, total=order.total, payment_method=order.payment_method,
+        shipping_promotion=order.shipping_promotion,
         # Реквізити вітрині більше не віддаються: їх надсилає менеджер у
         # чат замовлення, під конкретну суму й актуальну картку.
         card_number=None, card_holder=None,

@@ -158,6 +158,7 @@ function OrderDetails({ order, onClose, onSaved, crmStatuses = [] }) {
           >
             {order.delivery_city && <div>{order.delivery_city}</div>}
             <div className="info-strong">{order.delivery_address}</div>
+            {order.shipping_promotion && <strong>Доставка за рахунок магазину · {order.shipping_promotion}</strong>}
           </Info>
           {order.tracking_number && (
             <Info label="Накладна" copy={order.tracking_number}>

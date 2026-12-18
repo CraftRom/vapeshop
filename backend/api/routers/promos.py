@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from datetime import date
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from api.auth import Principal, require_admin, require_staff
 from api.schemas import PromoIn, PromoOut
 from shop import security_log as security
 from shop.repo.base import PromoCodeConflict, Repository
 from shop.repo.factory import get_repo
+from shop.services import shipping_promotions as shipping
 
 router = APIRouter(dependencies=[Depends(require_staff)])
 
@@ -32,6 +37,61 @@ async def create_promo(data: PromoIn, repo: Repository = Depends(get_repo)):
         return await repo.create_promo(data.model_dump())
     except PromoCodeConflict:
         raise HTTPException(409, "Промокод із таким кодом уже існує") from None
+
+
+
+class ShippingIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    starts_on: date
+    ends_on: date
+    min_qty: int = Field(ge=1, le=2970, strict=True)
+    min_amount: int = Field(default=0, ge=0, le=100000000, strict=True)
+    category_ids: list[Annotated[int, Field(gt=0, le=2147483647, strict=True)]] = Field(default_factory=list, max_length=30)
+
+
+def shipping_view(row):
+    day = shipping.today()
+    if row.ends_on < day:
+        status = "ended"
+    elif not row.enabled:
+        status = "paused"
+    else:
+        status = "scheduled" if day < row.starts_on else "active"
+    return {"id": row.id, "title": row.title, "min_qty": row.min_qty,
+            "min_amount": row.min_amount, "categories": row.categories,
+            "starts_on": row.starts_on, "ends_on": row.ends_on,
+            "enabled": row.enabled, "description": shipping.describe(row),
+            "status": status}
+
+
+@router.get("/shipping")
+async def shipping_list(repo: Repository = Depends(get_repo)):
+    return [shipping_view(row) for row in await repo.list_shipping_promotions()]
+
+
+@router.post("/shipping", status_code=201)
+async def create_shipping(data: ShippingIn, repo: Repository = Depends(get_repo)):
+    if data.ends_on < max(data.starts_on, shipping.today()):
+        raise HTTPException(422, "Перевірте дати акції за київським часом")
+    if not data.title.strip() or not data.title.isprintable():
+        raise HTTPException(422, "Введіть назву акції одним рядком")
+    categories = {str(c.id): c.name for c in await repo.list_categories() if c.id in data.category_ids}
+    if len(categories) != len(set(data.category_ids)):
+        raise HTTPException(422, "Оновіть категорії акції")
+    return shipping_view(await repo.create_shipping_promotion({
+        **data.model_dump(exclude={"category_ids"}), "title": data.title.strip(),
+        "categories": categories, "enabled": True,
+    }))
+
+
+@router.put("/shipping/{offer_id}")
+async def toggle_shipping(offer_id: int, enabled: bool, repo: Repository = Depends(get_repo)):
+    if not 0 < offer_id <= 2147483647:
+        raise HTTPException(404, "Акцію не знайдено")
+    row = await repo.set_shipping_enabled(offer_id, enabled)
+    if row is None:
+        raise HTTPException(404, "Акцію не знайдено")
+    return shipping_view(row)
 
 
 @router.get("/{promo_id}", response_model=PromoOut)

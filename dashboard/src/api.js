@@ -411,6 +411,11 @@ export const api = {
     wishlists: (id) => request(`/customers/${id}/wishlists`),
   },
 
+  shipping: {
+    list: () => request('/promos/shipping'),
+    create: body => request('/promos/shipping', { method: 'POST', body }),
+    toggle: (id, enabled) => request(`/promos/shipping/${id}?enabled=${enabled}`, { method: 'PUT' }),
+  },
   promos: {
     list: () => request('/promos'),
     create: (data) => request('/promos', { method: 'POST', body: data }),

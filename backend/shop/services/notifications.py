@@ -71,6 +71,8 @@ async def build_order_text(repo: Repository, order: Order, user: User) -> str:
         f"{esc(', '.join(p for p in (order.delivery_city, order.delivery_address) if p))}\n"
         f"Оплата: {PAYMENT_LABELS.get(order.payment_method, esc(order.payment_method))}"
     )
+    if order.shipping_promotion:
+        text += f"\n🚚 Доставку оплачує магазин · {esc(order.shipping_promotion)}"
     if order.comment:
         text += f"\n\nКоментар: {esc(order.comment)}"
     if getattr(order, "bot_id", None):

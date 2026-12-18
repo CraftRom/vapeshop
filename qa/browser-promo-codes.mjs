@@ -17,6 +17,7 @@ try {
       const path = new URL(route.request().url()).pathname, method = route.request().method()
       let data = {}
       if (path.endsWith('/auth/session')) data = { role: 'admin', name: 'QA', csrf_token: 'qa' }
+      else if (path.endsWith('/promos/shipping')) data = []
       else if (path.endsWith('/catalog/categories')) {
         if (categoryFail) return route.fulfill({ status: 503, json: { detail: 'Категорії тимчасово недоступні' } })
         data = categories

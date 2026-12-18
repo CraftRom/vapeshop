@@ -12,6 +12,7 @@ from shop.entities import BroadcastStatus
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 from shop.services import broadcast as broadcast_service
+from shop.services.shipping_promotions import message_text
 from shop.services.broadcast_content import validate_content
 from shop.services.broadcast_media import telegram_photo
 from shop.services.module_status import scheduled_broadcasts_state
@@ -74,7 +75,7 @@ async def create_broadcast(data: BroadcastIn, repo: Repository = Depends(get_rep
         existing = await repo.get_broadcast_by_client_key(data.client_key)
         if existing:
             return existing
-    await preflight(data)
+    await preflight(data, repo, data.scheduled_at)
     payload = data.model_dump(exclude={"segment"})
     payload["segment"] = data.segment.model_dump(exclude_none=True)
 
@@ -87,9 +88,10 @@ async def create_broadcast(data: BroadcastIn, repo: Repository = Depends(get_rep
     return await repo.create_broadcast(payload)
 
 
-async def preflight(broadcast):
+async def preflight(broadcast, repo, moment=None):
     try:
-        validate_content(broadcast.text, broadcast.photo_url, broadcast.text_format,
+        text = await message_text(repo, broadcast, _normalize_schedule(moment))
+        validate_content(text, broadcast.photo_url, broadcast.text_format,
                          broadcast.button_text, broadcast.button_url)
         if broadcast.photo_url:
             await run_in_threadpool(telegram_photo, broadcast.photo_url)
@@ -104,7 +106,7 @@ async def update_draft(broadcast_id: int, data: BroadcastIn, repo: Repository = 
         raise HTTPException(404, 'Розсилку не знайдено')
     if found.status != BroadcastStatus.DRAFT:
         raise HTTPException(409, 'Редагувати можна лише чернетку. Зніміть розсилку з черги або створіть копію')
-    await preflight(data)
+    await preflight(data, repo, data.scheduled_at)
     payload = data.model_dump(exclude={'segment', 'client_key', 'scheduled_at'})
     payload['segment'] = data.segment.model_dump(exclude_none=True)
     if not await repo.transition_broadcast(broadcast_id, [BroadcastStatus.DRAFT], payload):
@@ -124,9 +126,8 @@ async def schedule_broadcast(
         raise HTTPException(404, "Розсилку не знайдено")
     if broadcast.status in (BroadcastStatus.SENDING, BroadcastStatus.SENT):
         raise HTTPException(409, "Розсилка вже виконується або надіслана")
-    await preflight(broadcast)
-
     moment = _normalize_schedule(data.scheduled_at)
+    await preflight(broadcast, repo, moment)
     if moment <= datetime.now(timezone.utc):
         raise HTTPException(422, "Час запуску вже минув")
 
@@ -166,7 +167,7 @@ async def send_broadcast(
         raise HTTPException(409, "Розсилка вже виконується")
     if broadcast.status == BroadcastStatus.SENT:
         raise HTTPException(409, "Цю розсилку вже надіслано")
-    await preflight(broadcast)
+    await preflight(broadcast, repo)
 
     if not await repo.transition_broadcast(broadcast_id,
             [BroadcastStatus.DRAFT, BroadcastStatus.SCHEDULED, BroadcastStatus.FAILED],

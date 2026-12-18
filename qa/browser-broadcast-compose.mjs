@@ -8,13 +8,20 @@ try {
  for(const width of [320,390,1280]) {
   const page=await browser.newPage({viewport:{width,height:900},timezoneId:'Europe/Kyiv'})
   const errors=[];page.on('pageerror',e=>errors.push(e.message))
-  const items=[];let creates=0,sends=0,uploads=0,schedules=0,libraryFail=true,uploadHold=null,sendHold=null
+  const offers=[];const items=[];let creates=0,sends=0,uploads=0,schedules=0,libraryFail=true,uploadHold=null,sendHold=null
   let lastPayload,lastSchedule,holdUpload=false,holdSend=false
   await page.route('**/media/**',route=>route.fulfill({contentType:'image/png',body:png}))
   await page.route('**/api/**',async route=>{
    const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method()
    let data={}
    if(path==='/api/auth/session')data={role:'admin',name:'QA',csrf_token:'qa'}
+   else if(path==='/api/catalog/categories')data=[{id:4,name:'Аксесуари'}]
+   else if(path==='/api/promos/shipping' && method==='POST'){
+    const offer=request.postDataJSON()
+    check(offer.min_qty===3 && offer.category_ids[0]===4 && offer.ends_on==='2099-12-31', `${width}: saved campaign scope, quantity and dates`)
+    data={...offer,id:5,enabled:true,status:'active',description:'До 31.12.2099 · Безкоштовна доставка від 3 шт.'}
+    offers.push(data)
+   } else if(path==='/api/promos/shipping')data=offers
    else if(path==='/api/broadcasts/segments')data=[{type:'all',label:'Усі клієнти'},{type:'inactive',label:'Не заходили N днів'}]
    else if(path==='/api/broadcasts/preview')data={count:264}
    else if(path==='/api/media' && method==='POST') {
@@ -138,7 +145,15 @@ try {
    check(await form.getByRole('button',{name:'Прибрати зображення',exact:true}).isVisible(),`${width}: direct image link adds a preview`)
    await form.getByRole('button',{name:'Прибрати зображення',exact:true}).click()
   }
+  await form.locator('.ship-heading').click()
+  await form.getByRole('button',{name:/Створити акцію/}).click()
+  await form.getByLabel('Назва акції').fill('Акція')
+  await form.getByLabel('Діє до включно').fill('2099-12-31')
+  await form.getByLabel('Аксесуари').check()
+  await form.getByRole('button',{name:'Створити й вибрати'}).click()
+  await form.locator('.broadcast-message-text').getByText(/Безкоштовна доставка/).waitFor({state:'attached'})
   await draft.click();await form.waitFor({state:'hidden'})
+  check(lastPayload.shipping_promotion_id===5 && !lastPayload.text.includes('Безкоштовна доставка'), `${width}: campaign linked once, separate from message body`)
   check(creates===2 && lastPayload.photo_url===null && lastPayload.text_format==='plain',`${width}: text-only draft stores no photo`)
   const card=page.getByRole('article',{name:'Текстова чернетка',exact:true})
   // UI-021: launching from the list names the audience and its size; dismissing sends nothing.

@@ -4,6 +4,38 @@ from shop.repo.sql._common import *  # noqa: F401,F403
 
 
 class PromosMixin:
+    async def list_shipping_promotions(self, day=None, *, locked=False):
+        model = m.ShippingPromotion
+        stmt = select(model).order_by(model.id.desc())
+        if day is not None:
+            stmt = stmt.where(model.enabled.is_(True), model.starts_on <= day, model.ends_on >= day)
+        if locked:
+            stmt = stmt.with_for_update(read=True).execution_options(populate_existing=True)
+        return list(await self.s.scalars(stmt))
+
+    async def shipping_category_parents(self, ids, *, locked=False):
+        sub = m.Subcategory
+        stmt = select(sub.id, sub.category_id).where(sub.id.in_(ids)).order_by(sub.id)
+        if locked:
+            stmt = stmt.with_for_update(read=True)
+        return dict((await self.s.execute(stmt)).all())
+
+    async def get_shipping_promotion(self, offer_id):
+        return await self.s.get(m.ShippingPromotion, offer_id, populate_existing=True)
+
+    async def create_shipping_promotion(self, data):
+        row = m.ShippingPromotion(**data)
+        self.s.add(row)
+        await self.s.commit()
+        await self.s.refresh(row)
+        return row
+
+    async def set_shipping_enabled(self, offer_id, enabled):
+        await self.s.execute(update(m.ShippingPromotion).where(
+            m.ShippingPromotion.id == offer_id).values(enabled=enabled))
+        await self.s.commit()
+        return await self.get_shipping_promotion(offer_id)
+
     async def get_promo_by_code(self, code: str) -> Promo | None:
         return _promo(await self.s.scalar(
             select(m.PromoCode).where(func.upper(m.PromoCode.code) == code.strip().upper())

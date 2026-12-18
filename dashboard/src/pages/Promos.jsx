@@ -1,3 +1,4 @@
+import ShippingPromotions from './ShippingPromotions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api, isAdmin } from '../api'
@@ -715,13 +716,14 @@ export default function Promos() {
       <PageHeader
         help="promos"
         title="Промокоди"
-        description="Керуйте знижками, категоріями та умовами використання"
+        description="Керуйте знижками за кодом та автоматичними акціями на доставку"
         actions={<>
           <button className="btn" onClick={() => setEditing({})}>
             <PromoIcon kind="plus" /> Створити промокод
           </button>
         </>}
       />
+      <ShippingPromotions />
       <ErrorBar error={error} />
       {error && (
         <button className="btn ghost small" onClick={load}>

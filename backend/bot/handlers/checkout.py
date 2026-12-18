@@ -322,6 +322,8 @@ async def _show_summary(message: Message, state: FSMContext, repo: Repository, u
     lines.append(f"<b>До сплати: {format_money(total)} {currency}</b>\n")
     lines.append(f"Отримувач: {escape(str(data.get('name') or ''))}")
     lines.append(f"Телефон: {escape(str(data.get('phone') or ''))}")
+    if quote.shipping_offers:
+        lines.append(svc.shipping.cart_hint(quote.shipping_offers[0]))
     lines.append(f"Доставка: {escape(str(data.get('city') or ''))}, {escape(str(data.get('address') or ''))}")
     lines.append("Оплата: " + ("переказ на картку" if data.get("payment") == "card" else "накладений платіж"))
     if data.get("comment"):
@@ -458,6 +460,8 @@ async def confirm_order(
     try:
         confirmation = texts.ORDER_DONE.format(id=order.id, total=format_money(order.total), currency=escape(shop.currency))
         try:
+            if order.shipping_promotion:
+                confirmation += "\n🚚 Доставку оплачує магазин. Комісія за післяплату окремо."
             await callback.message.edit_text(confirmation)
         except Exception:
             await callback.message.answer(confirmation)

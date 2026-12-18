@@ -206,6 +206,7 @@ class OrderCustomer(ORMModel):
 
 
 class OrderOut(ORMModel):
+    shipping_promotion: str | None = None
     attribution: dict | None = None
     id: int
     status: OrderStatus
@@ -621,6 +622,7 @@ class SegmentIn(BaseModel):
 
 
 class BroadcastIn(BaseModel):
+    shipping_promotion_id: int | None = Field(None, gt=0, le=2147483647)
     title: str = Field(min_length=1, max_length=255)
     text: str = Field(min_length=1, max_length=32768)
     text_format: Literal['plain', 'html'] = 'plain'
@@ -659,6 +661,7 @@ class ScheduleIn(BaseModel):
 
 
 class BroadcastOut(ORMModel):
+    shipping_promotion_id: int | None = None
     id: int
     title: str
     text: str

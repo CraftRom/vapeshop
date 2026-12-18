@@ -1,3 +1,4 @@
+import ShippingOffers from '../ShippingOffers'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
@@ -31,6 +32,7 @@ export function Cart() {
   const [removing, remove] = useLeaving(removeLine)
   usePageMeta('Кошик')
   const byId = new Map((catalog.data?.products || []).map((p) => [p.id, p]))
+  const offers = check.loading ? [] : check.data?.shipping_offers
   const status = new Map((check.data?.items || []).map((l) => [l.product_id, l]))
   const problems = []
   cart.forEach((line) => {
@@ -91,10 +93,11 @@ export function Cart() {
           <Link to="/catalog" className="row-link">Продовжити перегляд каталогу <Icon name="chevron" size={16} /></Link>
         </section>
         <aside className="card summary" aria-label="Підсумок">
+          <ShippingOffers offers={offers} />
           <h2>Підсумок</h2>
           <dl>
             <div><dt>Товари</dt><dd>{uah(subtotal)}</dd></div>
-            <div><dt>Доставка</dt><dd>{config.data ? `від ${config.data.delivery.cost_from} грн за тарифами НП` : 'уточнюється'}</dd></div>
+            <div><dt>Доставка</dt><dd>{offers?.[0]?.earned ? '0 грн' : config.data ? `від ${config.data.delivery.cost_from} грн за тарифами НП` : 'уточнюється'}</dd></div>
             <div><dt>Комісія накладеного платежу</dt><dd>{codFee(config.data?.delivery) || 'за умовами'}</dd></div>
           </dl>
           <p className="total">Разом <strong>{uah(subtotal)}</strong></p>
@@ -326,11 +329,12 @@ export function Checkout() {
           <h2>Підсумок</h2>
           {quoteError ? <div className="notice warn" role="alert">{quoteError.message} <Link to="/cart">Перевірити кошик</Link></div> : !quote ? <div aria-busy="true"><div className="sk line" /><div className="sk line short" /></div> : (
             <>
+              <ShippingOffers offers={quote.shipping_offers} />
               <ul className="mini-lines">{quote.items.map((l) => <li key={l.product_id}><span>{l.name} × {l.qty}</span><span>{uah(l.line_total)}</span></li>)}</ul>
               <dl>
                 <div><dt>Товари</dt><dd>{uah(quote.subtotal)}</dd></div>
                 {Number(quote.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(quote.discount)}</dd></div>}
-                <div><dt>Доставка</dt><dd>за тарифами НП</dd></div>
+                <div><dt>Доставка</dt><dd>{quote.shipping_offers?.[0]?.earned ? '0 грн' : 'за тарифами НП'}</dd></div>
               </dl>
               <form className="promo" onSubmit={(e) => { e.preventDefault(); requote(promo) }}>
                 <label htmlFor="promo">Промокод</label>
@@ -406,7 +410,7 @@ export function OrderStatus({ id }) {
             <dl>
               <div><dt>Товари</dt><dd>{uah(o.subtotal)}</dd></div>
               {Number(o.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(o.discount)}</dd></div>}
-              <div><dt>Доставка</dt><dd>за тарифами НП</dd></div>
+              <div><dt>Доставка</dt><dd>{o.shipping_promotion ? '0 грн · за рахунок магазину' : 'за тарифами НП'}</dd></div>
             </dl>
             <p className="total">Разом <strong>{uah(o.total)}</strong></p>
           </aside>

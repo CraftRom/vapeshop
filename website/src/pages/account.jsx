@@ -151,7 +151,7 @@ function OrdersTab() {
                 <span><strong>№{o.id}</strong> <span className="muted">{date(o.created_at)}</span></span>
                 <span className={`status s-${o.status}`}>{o.status_label || STATUS[o.status]}</span>
                 <span className="muted">{(o.items || []).map((i) => `${i.name} × ${i.qty}`).join(', ')}</span>
-                <strong>{uah(o.total)}</strong>
+                <strong>{uah(o.total)}{o.shipping_promotion && <small> · Доставка 0 грн</small>}</strong>
               </Link>
             </li>
           ))}

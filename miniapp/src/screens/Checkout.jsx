@@ -43,6 +43,8 @@ import {
   canRequestContact, haptic, notify, requestContact,
 } from '../telegram'
 
+import ShippingOffers from '../ShippingOffers'
+
 export function Cart({ config, cart, onCartChange, quantityPending = {}, quantityInFlight = new Set(), quantityErrors = {}, onQuantityRefresh, checkoutPending = false, onBrowse }) {
   const [error, setError] = useState('')
   const [rowErrors, setRowErrors] = useState({})
@@ -131,6 +133,7 @@ export function Cart({ config, cart, onCartChange, quantityPending = {}, quantit
         : [2,3,4].includes(totalQty % 10) && ![12,13,14].includes(totalQty % 100) ? 'товари' : 'товарів'}</p>
     </div>
     {feedback}
+    {!changingQuantity && !cart.problems?.length && <ShippingOffers offers={cart.shipping_offers} />}
     {cart.problems?.length > 0 && <div className="banner warn">Змінилася наявність:
       {cart.problems.map(p => <div key={p}>• {p}</div>)}
     </div>}
@@ -178,7 +181,7 @@ export function Cart({ config, cart, onCartChange, quantityPending = {}, quantit
     <div className="summary summary-premium">
       <div className="row-between total num"><span>Разом{changingQuantity ? ' (попередньо)' : ''}</span><span>{money(cart.subtotal)} {config.currency}</span></div>
       {changingQuantity && <p className="cart-saving-note" role="status">Зберігаємо зміни. Підсумкова сума оновиться після підтвердження сервера.</p>}
-      <p className="summary-note">Знижки, промокод і бонуси врахуємо на наступному кроці. Доставка оплачується окремо.</p>
+      <p className="summary-note">Знижки, промокод і бонуси врахуємо на наступному кроці.{!cart.shipping_offers?.[0]?.earned && ' Доставка оплачується окремо.'}</p>
     </div>
     <div className="cart-tools">
       {confirmClear ? <div className="cart-clear-confirm" role="group" aria-label="Підтвердження очищення кошика">
@@ -614,6 +617,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   }
 
   const quote = quoteState.data
+  const freeShipping = quoteReady && quote?.shipping_offers?.[0]?.earned
   const subtotal = quote?.subtotal
   const discount = quote?.discount
   const byVolume = quote?.discount_source === 'volume'
@@ -1082,18 +1086,19 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           </span>
         </div>
 
+        {quoteReady && <ShippingOffers offers={quote?.shipping_offers} />}
         {/* Доставка стоїть ПІСЛЯ підсумку і поза ним навмисно. Її платять
             перевізникові на відділенні, а не нам — вписати її в «До
             сплати» означало б показати суму, якої покупець нам не
             переказує. */}
-        {shipping && (shipping.cost || shipping.cost_from > 0) && (
+        {shipping && (freeShipping || shipping.cost || shipping.cost_from > 0) && (
           <div className="shipping">
             <div className="row-between num">
               <span className="hint">
                 Доставка{shipping.source === 'novaposhta' ? ' Новою поштою' : ''}
               </span>
               <span>
-                {shipping.cost
+                {freeShipping ? '0 грн' : shipping.cost
                   ? `≈ ${money(shipping.cost)} ${checkoutCurrency}`
                   : `від ${money(shipping.cost_from)} ${checkoutCurrency}`}
               </span>
@@ -1108,14 +1113,14 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
                 Перевізник рахує за фактичною вагою й габаритами, а їх
                 дізнаються лише коли посилку зважать на відділенні. Ми
                 підставляємо припущену вагу — тож це орієнтир. */}
-            <p className="shipping-note">
+            {!freeShipping && <p className="shipping-note">
               {shipping.source === 'novaposhta'
                 ? `Попередній розрахунок Нової пошти за вагою ${shipping.weight} кг.`
                 : 'Приблизна вартість.'}
               {' '}Точну суму доставки визначає перевізник при відправці — уточніть
               її в менеджера. Доставка оплачується окремо й не входить
               у підсумок замовлення.
-            </p>
+            </p>}
           </div>
         )}
       </div>
