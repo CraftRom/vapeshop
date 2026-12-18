@@ -24,6 +24,18 @@ const subscribe = (listener) => { listeners.add(listener); return () => listener
 const readFestive = () => festiveNow
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
+
+// Вимикач снігу в профілі (WCAG 2.2.2: рух довше 5 с можна зупинити). Вибір памʼятаємо;
+// шапки снігу на кнопках лишаються — вони не рухаються.
+const KEY = 'vapora.snow'
+const offListeners = new Set()
+const readOff = () => { try { return localStorage.getItem(KEY) === 'off' } catch { return false } }
+export function setSnowOff(off) {
+  try { off ? localStorage.setItem(KEY, 'off') : localStorage.removeItem(KEY) } catch { /* сховище недоступне */ }
+  offListeners.forEach((fn) => fn())
+}
+const subscribeOff = (fn) => { offListeners.add(fn); return () => offListeners.delete(fn) }
+const useSnowOff = () => useSyncExternalStore(subscribeOff, readOff, () => false)
 function useMedia(query) {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches)
   useEffect(() => {
@@ -39,19 +51,24 @@ function useMedia(query) {
 export function Snow() {
   const festive = useSyncExternalStore(subscribe, readFestive, readFestive)
   const reduced = useMedia(REDUCED)
+  const off = useSnowOff()
   // Mini App — це телефон: сніжинок менше, ніж на широкому сайті.
   const count = 30
   const flakes = useMemo(() => Array.from({ length: count }, (_, i) => {
+    // Глибина 0…1: дальні сніжинки дрібні, повільні й прозорі, ближні — більші й швидші.
     const depth = Math.random() ** 1.6
-    const duration = 17 - depth * 9 + Math.random() * 3
+    // Шлях — 60 % висоти екрана, тож і падіння коротше: 5–12 с.
+    const duration = 10 - depth * 5 + Math.random() * 2
     return {
       '--x': `${(i + Math.random()) * (100 / count)}vw`,
-      '--size': `${(2.5 + depth * 7.5).toFixed(1)}px`,
-      '--drift': `${Math.round(Math.random() * 60 - 20)}px`,
-      '--amp': `${(6 + depth * 18).toFixed(0)}px`,
-      '--sway': `${(2.4 + Math.random() * 2.6).toFixed(1)}s`,
-      '--opacity': (0.55 + depth * 0.45).toFixed(2),
+      // Розмір — у «одиницях сніжинки» (--flake у CSS залежить від розміру екрана).
+      '--k': (1 + depth * 2.6).toFixed(2),
+      '--drift': `${Math.round(Math.random() * 40 - 14)}px`,
+      '--amp': `${(5 + depth * 14).toFixed(0)}px`,
+      '--sway': `${(2.2 + Math.random() * 2.2).toFixed(1)}s`,
+      '--opacity': (0.6 + depth * 0.4).toFixed(2),
       '--duration': `${duration.toFixed(1)}s`,
+      // Відʼємна затримка: сніг уже йде, а не починається з порожнього екрана.
       '--delay': `${(-Math.random() * duration).toFixed(1)}s`,
     }
   }), [])
@@ -67,7 +84,11 @@ export function Snow() {
       for (const name of Object.keys(FESTIVE_ART)) root.style.removeProperty(name)
     }
   }, [festive])
-  if (!festive || reduced) return null
+  useEffect(() => {
+    document.documentElement.classList.toggle('snow-off', festive && off)
+    return () => document.documentElement.classList.remove('snow-off')
+  }, [festive, off])
+  if (!festive || reduced || off) return null
   return <>
     <div className="snow" aria-hidden="true">{flakes.map((style, i) => <i key={i} style={style} />)}</div>
     <ButtonFlurry />
@@ -136,4 +157,15 @@ function ButtonFlurry() {
       {layout.flakes.map((style, i) => <span key={i} style={style}><i /></span>)}
     </div>
   )
+}
+
+/** «Вимкнути сніг / Увімкнути сніг» у профілі — лише в сезон і коли сніг рухається. */
+export function SnowToggle() {
+  const festive = useSyncExternalStore(subscribe, readFestive, readFestive)
+  const reduced = useMedia(REDUCED)
+  const off = useSnowOff()
+  if (!festive || reduced) return null
+  return <button type="button" className="ghost-btn snow-toggle" onClick={() => setSnowOff(!off)}>
+    {off ? 'Увімкнути сніг' : 'Вимкнути сніг'}
+  </button>
 }

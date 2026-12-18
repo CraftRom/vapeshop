@@ -64,3 +64,33 @@ test('hovering a button lets fine snow fall from under its snow cap, each flake 
     await waitFor(() => !app.document.querySelector('.btn-flurry'), 'flurry did not stop')
   } finally { app.close() }
 })
+
+test('falling snow stays in the top of the screen: full to 40 %, melting by 60 %, none below', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const assets = new URL('../dist/assets/', import.meta.url)
+  const css = readdirSync(assets).filter((n) => n.endsWith('.css')).map((n) => readFileSync(new URL(n, assets), 'utf8')).join('')
+  assert.match(css, /\.snow\{[^}]*height:60vh/)
+  assert.match(css, /\.snow\{[^}]*mask-image:linear-gradient\((to bottom,)?#000 66\.6%,(transparent|#0000)( 100%)?\)/)
+  assert.match(css, /translate3d\(var\(--drift\), ?calc\(60vh \+ 24px\), ?0\)/)
+  // Розмір сніжинки — від розміру екрана, а не фіксовані пікселі.
+  assert.match(css, /--flake:clamp\(/)
+})
+
+test('visitors can stop the falling snow from the footer, and the choice is remembered', async () => {
+  const app = mount({ routes: festive(true) })
+  try {
+    await waitFor(() => app.document.querySelector('.snow'), 'snow did not appear')
+    const toggle = () => [...app.document.querySelectorAll('footer button')].find((b) => /сніг/.test(b.textContent))
+    await waitFor(() => toggle(), 'no snow switch in the footer')
+    assert.equal(toggle().textContent, 'Вимкнути сніг')
+    toggle().click()
+    await waitFor(() => !app.document.querySelector('.snow'), 'snow kept falling')
+    assert.ok(app.document.documentElement.classList.contains('snow-off'))
+    assert.ok(app.document.documentElement.classList.contains('festive'), 'static snow caps stay')
+    assert.equal(app.window.localStorage.getItem('vapora.snow'), 'off')
+    assert.equal(toggle().textContent, 'Увімкнути сніг')
+    toggle().click()
+    await waitFor(() => app.document.querySelector('.snow'), 'snow did not come back')
+    assert.equal(app.window.localStorage.getItem('vapora.snow'), null)
+  } finally { app.close() }
+})

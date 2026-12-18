@@ -1,5 +1,6 @@
 import { ResourceStatus } from '../useResource'
 import { money } from '../money'
+import { SnowToggle } from '../Snow.jsx'
 import { useRef, useState } from 'react'
 
 import { api } from '../api'
@@ -107,6 +108,7 @@ export function Profile({ config, profile, profileFailed, orders, ordersState, o
       <div className="head">
         <h1>Профіль</h1>
         <p>Бонуси, запрошення та історія замовлень</p>
+        <SnowToggle />
       </div>
 
       {!profile && !profileFailed && <div className="list"><div className="skeleton" /></div>}

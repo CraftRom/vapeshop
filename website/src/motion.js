@@ -7,9 +7,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { addToCart, drawerStore } from './core.js'
 
-export const DRAWER_MS = 280
-const FLIGHT_MS = 560
-const EASE = 'cubic-bezier(.2,.7,.2,1)'
+// Тривалості — ті самі, що й у CSS (--t-panel, --t-out): панель виїжджає за 300 мс,
+// а зникає швидше, за 200 мс — так інтерфейс здається чуйним (Material 3, Apple HIG).
+export const DRAWER_MS = 300
+export const DRAWER_OUT_MS = 200
+const FLIGHT_MS = 500
+const EASE = 'cubic-bezier(.2,0,0,1)'
 
 export const reducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
@@ -19,7 +22,7 @@ export const reducedMotion = () =>
  * Тримає діалог змонтованим, поки грає анімація закриття.
  * mounted — рендерити; leaving — уже закривається (вмикає CSS-анімацію виходу).
  */
-export function usePresence(open, ms = DRAWER_MS) {
+export function usePresence(open, ms = DRAWER_OUT_MS) {
   const [shown, setShown] = useState(open)
   useEffect(() => {
     if (open) { setShown(true); return }
@@ -31,7 +34,7 @@ export function usePresence(open, ms = DRAWER_MS) {
   return { mounted, leaving: mounted && !open }
 }
 
-/** Клас «bump» на ~0,5 с, коли число зростає: лічильник кошика підстрибує. */
+/** Клас «bump» на ~0,4 с, коли число зростає: лічильник кошика підстрибує. */
 export function useBump(value) {
   const previous = useRef(value)
   const [bump, setBump] = useState(false)
@@ -40,14 +43,14 @@ export function useBump(value) {
     previous.current = value
     if (!grew || reducedMotion()) return
     setBump(true)
-    const timer = setTimeout(() => setBump(false), 500)
+    const timer = setTimeout(() => setBump(false), 400)
     return () => clearTimeout(timer)
   }, [value])
   return bump
 }
 
 /** Рядок, що зникає: спершу анімація, потім справжнє видалення. */
-export function useLeaving(remove, ms = 220) {
+export function useLeaving(remove, ms = DRAWER_OUT_MS) {
   const [leaving, setLeaving] = useState(() => new Set())
   const start = (id) => {
     if (reducedMotion()) { remove(id); return }
