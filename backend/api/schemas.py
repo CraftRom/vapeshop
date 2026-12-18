@@ -890,6 +890,20 @@ class ShopSettingsIn(BaseModel):
     support_hours: str | None = Field(None, max_length=200)
     instagram_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
     telegram_channel_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
+    site_festive_enabled: bool | None = None
+    site_festive_from: str | None = Field(None, max_length=5)
+    site_festive_to: str | None = Field(None, max_length=5)
+
+    @field_validator("site_festive_from", "site_festive_to", mode="after")
+    @classmethod
+    def _festive_day(cls, value):
+        from shop.services.shop_settings import festive_day
+        if value is None:
+            return value
+        parsed = festive_day(value)
+        if parsed is None:
+            raise ValueError("Дата у форматі ДД.ММ, наприклад 06.12")
+        return f"{parsed[1]:02d}.{parsed[0]:02d}"
 
     @field_validator("timezone", mode="after")
     @classmethod
@@ -1023,6 +1037,9 @@ class ShopSettingsOut(BaseModel):
     support_hours: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
+    site_festive_enabled: bool = True
+    site_festive_from: str = "06.12"
+    site_festive_to: str = "06.01"
 
 
 # ------------------------------------------------------------- менеджери

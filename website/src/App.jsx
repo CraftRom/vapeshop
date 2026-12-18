@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { RouterProvider, useRoute } from './router.jsx'
 import { idFrom, session, useConfig } from './core.js'
 import { AgeGate, BottomNav, Footer, Header, MiniCart } from './ui.jsx'
+import { Snow } from './Snow.jsx'
 import { Catalog, Category, Favorites, Home, Product, Search } from './pages/shop.jsx'
 import { Cart, Checkout, OrderStatus } from './pages/cart.jsx'
 import { Login, Profile } from './pages/account.jsx'
@@ -52,6 +53,7 @@ function Layout() {
       <BottomNav />
       <MiniCart />
       <AgeGate />
+      <Snow />
     </>
   )
 }
