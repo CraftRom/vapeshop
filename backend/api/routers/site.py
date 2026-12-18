@@ -50,6 +50,8 @@ def _site_config(shop) -> dict:
         "currency": shop.currency,
         "min_age": shop.min_age,
         "age_gate": bool(shop.site_age_gate),
+        # Новорічний сніг: сезон рахує сервер за часом магазину (налаштування «Сайт»).
+        "festive": shop.festive_now(),
         "hero_title": shop.site_hero_title or "Каталог магазину",
         "hero_text": shop.site_hero_text or "Огляд доступних розділів та інформація про магазин.",
         "contacts": {

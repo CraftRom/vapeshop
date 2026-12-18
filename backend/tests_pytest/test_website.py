@@ -94,6 +94,7 @@ async def test_catalog_shows_only_published_products(env):
     assert (await env.get('/api/public/products/4')).status_code == 404
     config = (await env.get('/api/public/site-config')).json()
     assert config['age_gate'] is True and config['min_age'] >= 18 and config['hero_title']
+    assert isinstance(config['festive'], bool), 'сайт сам не рахує сезон: сервер віддає готове рішення'
 
 
 @pytest.mark.asyncio
