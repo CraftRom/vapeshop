@@ -1,0 +1,84 @@
+/* Новорічне оформлення Mini App (Snow.jsx) — те саме, що на сайті (website/src/Snow.css),
+   під кнопки вітрини (.primary/.secondary) і фото карток. Видно і в світлій, і в темній
+   темі Telegram: сніжинки білі з мʼякою сіро-блакитною тінню, сніг на кнопках має
+   обʼєм і тонкий контур. */
+/* --- сніг, що падає: над сторінкою й нижньою навігацією, під шторками й діалогами, крізь нього клікається --- */
+.snow { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; contain: strict; }
+/* <i> падає вниз, його ::before погойдується вбік — дві незалежні анімації transform,
+   як справжня сніжинка. Розмір, швидкість і прозорість залежать від «глибини». */
+.snow i {
+  position: absolute; top: -16px; left: var(--x); width: var(--size); height: var(--size);
+  opacity: var(--opacity); will-change: transform;
+  animation: snow-fall var(--duration) linear var(--delay) infinite;
+}
+.snow i::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 42% 38%, #FFFFFF 0 40%, rgba(255, 255, 255, .92) 58%, rgba(236, 243, 250, .6) 74%, rgba(236, 243, 250, 0) 76%);
+  box-shadow: 0 0 calc(var(--size) * .5) rgba(86, 118, 158, .32), 0 1px 2px rgba(86, 118, 158, .22);
+  will-change: transform;
+  animation: snow-sway var(--sway) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift), calc(100vh + 32px), 0); }
+}
+@keyframes snow-sway {
+  from { transform: translate3d(calc(var(--amp) * -1), 0, 0); }
+  to { transform: translate3d(var(--amp), 0, 0); }
+}
+
+/* --- сніг на кнопках і фото товарів: лежить по формі елемента ---
+   Верхні кути — еліпс із горизонтальним радіусом кнопки і вертикальним «радіус +
+   товщина снігу»: сніг найтовщий посередині й сходить нанівець на закругленні.
+   Нижній край — хвиляста лінія з бурульками. */
+.festive { --snow-edge: drop-shadow(0 1px 1.5px rgba(60, 90, 130, .18)); }
+.festive :is(.primary, .secondary) { position: relative; }
+.festive :is(.primary, .secondary)::before, .festive .store-card-media::after {
+  --snow-r: var(--radius-sm); --snow-t: 6px;
+  content: ""; position: absolute; pointer-events: none; z-index: 1;
+  left: -1px; right: -1px; top: calc(-1px - var(--snow-t)); height: calc(var(--snow-r) + var(--snow-t) + 12px);
+  border-radius: calc(var(--snow-r) + 1px) calc(var(--snow-r) + 1px) 0 0 / calc(var(--snow-r) + var(--snow-t) + 1px) calc(var(--snow-r) + var(--snow-t) + 1px) 0 0;
+  border-top: 1px solid rgba(159, 184, 210, .85);
+  background: var(--snow-cap) 0 0 / 64px 18px repeat-x;
+  filter: var(--snow-edge);
+}
+/* Фото картки: сніг над фото, але під позначками знижки, «Новинка» і сердечком. */
+.festive .store-card-media::after { --snow-r: 14px; left: 0; right: 0; }
+.festive :is(.store-card-discount, .store-card-new, .store-card-save) { z-index: 2; }
+.festive .secondary + .secondary::before, .festive .secondary + .primary::before { background-position: 27px 0; }
+.festive .store-card:nth-child(even) .store-card-media::after { background-position: 41px 0; }
+.festive .store-card:nth-child(3n) .store-card-media::after { background-position: 17px 0; }
+.festive :is(.primary, .secondary):disabled::before { opacity: .6; }
+
+/* --- кулька на головних кнопках: висить на нитці з-під снігу й ледь погойдується --- */
+.festive .primary::after {
+  content: ""; position: absolute; pointer-events: none; z-index: 0;
+  right: 8px; top: -3px; width: 16px; height: 30px;
+  background: var(--snow-ball) center / contain no-repeat;
+  filter: drop-shadow(0 2px 1.5px rgba(60, 15, 20, .3));
+  transform-origin: 50% 0; animation: ball-swing 3.2s ease-in-out infinite alternate;
+}
+@keyframes ball-swing { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+
+/* --- під мишкою з кнопки сиплеться сніжок (ButtonFlurry у Snow.jsx) ---
+   Кожна сніжинка — у власній «доріжці» на всю висоту кнопки з маскою: зʼявляється з-під
+   шапки (~12px), від своєї --fade (40–60 %) поступово тане й зникає на 90 % висоти. */
+.btn-flurry { position: fixed; z-index: 26; pointer-events: none; overflow: hidden; }
+.btn-flurry span {
+  position: absolute; inset: 0;
+  mask-image: linear-gradient(to bottom, transparent 9px, #000 15px, #000 var(--fade), transparent 90%);
+}
+.btn-flurry i {
+  position: absolute; top: 8px; left: var(--x); width: var(--size); height: var(--size); border-radius: 50%;
+  background: #D5E2F0; box-shadow: 0 0 1.5px rgba(70, 100, 140, .6);
+  opacity: 0; will-change: transform;
+  animation: flurry-fall var(--duration) linear var(--delay) infinite;
+}
+/* На темній головній кнопці сніжок білий, на світлих — блідо-блакитний, щоб його було видно. */
+.btn-flurry.dark i { background: #FFFFFF; box-shadow: 0 0 1.5px rgba(255, 255, 255, .5); }
+@keyframes flurry-fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 1; transform: translate3d(var(--drift), calc(var(--h) * .9 - 8px), 0); }
+}
+
+@media (prefers-reduced-motion: reduce) { .snow, .btn-flurry { display: none; } }
