@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect } from 'react'
 import { useConfig } from './core.js'
+import { FESTIVE_ART } from './festiveArt.js'
 import './Snow.css'
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
@@ -18,7 +19,7 @@ function useMedia(query) {
 
 /**
  * Новорічне оформлення: сніг, шапки снігу на кнопках і картках, кульки на
- * головних кнопках, замет над підвалом. Період і вимикач — у панелі («Сайт»); чи зараз сезон,
+ * головних кнопках, шапки Діда Мороза на білих кнопках і картках, замет над підвалом. Період і вимикач — у панелі («Сайт»); чи зараз сезон,
  * вирішує сервер (site-config.festive) за часом магазину.
  * Сніг — лише transform (композитинг, без перерахунку макета), кліки
  * проходять крізь шар, а відвідувачам з «менше анімації» він не падає.
@@ -48,8 +49,16 @@ export function Snow() {
   const festive = Boolean(config.data?.festive)
   // Шапки снігу й кульки на кнопках (Snow.css) — статичні, тож лишаються і при «менше анімації».
   useEffect(() => {
-    document.documentElement.classList.toggle('festive', festive)
-    return () => document.documentElement.classList.remove('festive')
+    const root = document.documentElement
+    root.classList.toggle('festive', festive)
+    for (const [name, value] of Object.entries(FESTIVE_ART)) {
+      if (festive) root.style.setProperty(name, value)
+      else root.style.removeProperty(name)
+    }
+    return () => {
+      root.classList.remove('festive')
+      for (const name of Object.keys(FESTIVE_ART)) root.style.removeProperty(name)
+    }
   }, [festive])
   if (!festive || reduced) return null
   return <>

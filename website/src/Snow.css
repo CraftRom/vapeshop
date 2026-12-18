@@ -40,7 +40,7 @@
   left: -1px; right: -1px; top: calc(-1px - var(--snow-t)); height: calc(var(--snow-r) + var(--snow-t) + 12px);
   border-radius: calc(var(--snow-r) + 1px) calc(var(--snow-r) + 1px) 0 0 / calc(var(--snow-r) + var(--snow-t) + 1px) calc(var(--snow-r) + var(--snow-t) + 1px) 0 0;
   border-top: 1px solid rgba(159, 184, 210, .85);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='18' viewBox='0 0 64 18'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop offset='.3' stop-color='%23fff'/%3E%3Cstop offset='.7' stop-color='%23f1f6fb'/%3E%3Cstop offset='1' stop-color='%23d3e1ef'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 0L0 9 C6 10.2 9 8.4 13 9.6 S18 13.8 20.5 12.6 23 9 28 9.6 34 11.2 38 10.2 43 8.4 47 9.2 49.5 15.5 52 14.6 54 10 58 9.2 62 9 64 9 L64 0Z' fill='url(%23g)'/%3E%3Cpath d='M0 9 C6 10.2 9 8.4 13 9.6 S18 13.8 20.5 12.6 23 9 28 9.6 34 11.2 38 10.2 43 8.4 47 9.2 49.5 15.5 52 14.6 54 10 58 9.2 62 9 64 9' fill='none' stroke='%23adc3da' stroke-width='.9'/%3E%3C/svg%3E") 0 0 / 64px 18px repeat-x;
+  background: var(--snow-cap) 0 0 / 64px 18px repeat-x;
   filter: var(--snow-edge);
 }
 .festive .btn.small::before { --snow-t: 4px; }
@@ -49,24 +49,34 @@
 .festive .btn + .btn::before { background-position: 27px 0; }
 .festive .product:nth-child(even)::before { background-position: 41px 0; }
 .festive .product:nth-child(3n)::before { background-position: 17px 0; }
-.festive .btn:disabled::before { opacity: .6; }
+.festive .btn:disabled::before, .festive .btn:disabled::after { opacity: .6; }
 
-/* --- новорічна кулька на головних кнопках: червона, з відблиском і золотим вушком --- */
+/* --- кулька на головних кнопках: висить на нитці з-під снігу й ледь погойдується --- */
 .festive .btn.primary::after {
-  content: ""; position: absolute; pointer-events: none; z-index: 2;
-  right: 14px; top: -3px; width: 16px; height: 20px;
-  background:
-    linear-gradient(90deg, #A8771F, #F1D27A 45%, #B8862A) top center / 6px 5px no-repeat,
-    radial-gradient(circle closest-side at 36% 34%, rgba(255, 255, 255, .95), rgba(255, 255, 255, 0)) 3px 7px / 7px 7px no-repeat,
-    radial-gradient(circle closest-side at 42% 38%, #F26A72, #D3303C 45%, #A51C28 80%, #7A121C 96%, #7A121C00) bottom center / 16px 16px no-repeat;
-  filter: drop-shadow(0 2px 2px rgba(70, 20, 25, .35));
+  content: ""; position: absolute; pointer-events: none; z-index: 0;
+  right: 5px; top: -3px; width: 16px; height: 30px;
+  background: var(--snow-ball) center / contain no-repeat;
+  filter: drop-shadow(0 2px 1.5px rgba(60, 15, 20, .3));
+  transform-origin: 50% 0; animation: ball-swing 3.2s ease-in-out infinite alternate;
 }
-.festive .btn.small.primary::after { right: 10px; top: -2px; width: 12px; height: 15px; background-size: 5px 4px, 5px 5px, 12px 12px; background-position: top center, 2px 6px, bottom center; }
+.festive .btn.small.primary::after { right: 4px; top: 1px; width: 12px; height: 23px; }
+@keyframes ball-swing { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+
+/* --- шапка Діда Мороза на правому верхньому куті білих кнопок і карток ---
+   Схема: правий верхній кут, зміщення 13px вбік і 25px угору, нахил 32°, 39×39px.
+   Кнопку «в обране» (.fav) не чіпаємо. */
+.festive .btn:not(.primary):not(.fav)::after, .festive .product::after {
+  content: ""; position: absolute; pointer-events: none; z-index: 2;
+  right: -13px; top: -25px; width: 39px; height: 39px;
+  background: var(--snow-hat) center / contain no-repeat;
+  transform: rotate(32deg); filter: drop-shadow(0 2px 2px rgba(60, 20, 25, .22));
+}
+.festive .btn.small:not(.primary)::after { right: -10px; top: -19px; width: 30px; height: 30px; }
 
 /* --- замет над підвалом сайту --- */
 .festive .site-footer::before {
   content: ""; position: absolute; pointer-events: none; left: 0; right: 0; top: -20px; height: 22px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 22' preserveAspectRatio='none'%3E%3Cpath d='M0 22V15C14 9 26 7 40 10 54 4 76 3 92 9 104 6 118 6 128 11 144 3 170 2 186 9 200 5 222 6 240 15V22Z' fill='%23fff' stroke='%23bccee1' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 100% / 240px 22px repeat-x; filter: var(--snow-edge);
+  background: var(--snow-drift) 0 100% / 240px 22px repeat-x; filter: var(--snow-edge);
 }
 
 /* --- під мишкою з кнопки сиплеться сніжок (ButtonFlurry у Snow.jsx) ---
@@ -91,4 +101,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .snow, .btn-flurry { display: none; } }
-@media print { .snow, .btn-flurry, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .site-footer::before { display: none; } }
+@media print { .snow, .btn-flurry, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .product::after, .festive .site-footer::before { display: none; } }
