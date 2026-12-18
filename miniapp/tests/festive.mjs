@@ -23,7 +23,7 @@ ok(/festive: bool = False/.test(backend) && /festive=shop\.festive_now\(\)/.test
 ok(/setFestive\(config\?\.festive\)/.test(app), 'App передає прапорець сезону')
 ok(/<App \/>\s*<Snow \/>/.test(main), 'сніг поруч з App — на всіх екранах')
 ok(/className="snow" aria-hidden="true"/.test(snow), 'сніг прихований від читачів екрана')
-ok(/if \(!festive \|\| reduced\) return null/.test(snow), 'поза сезоном і при «менше анімації» сніг не падає')
+ok(/if \(!festive \|\| reduced \|\| off\) return null/.test(snow), 'поза сезоном і при «менше анімації» сніг не падає')
 ok(/pointerType !== 'mouse'/.test(snow), 'сніжок під мишкою — лише для миші')
 ok(/'--fade': `\$\{Math\.round\(rnd\(40, 60\)\)\}%`/.test(snow), 'сніжинка тане з 40–60 % висоти кнопки')
 ok(/transparent 90%\)/.test(css), '…і зникає на 90 %')
@@ -32,7 +32,12 @@ ok(/var\(--radius-sm\)/.test(css) && /--snow-r: 14px/.test(css), 'сніг по�
 ok(/\.festive \.primary::after/.test(css) && /--snow-ball/.test(art), 'кулька на головних кнопках')
 ok(!/data:image/.test(css), 'малюнки не в CSS — лише в сезон через змінні')
 ok(/@media \(prefers-reduced-motion: reduce\) \{ \.snow, \.btn-flurry \{ display: none; \} \}/.test(css), 'reduced motion вимикає сніг')
-ok(/\.snow \{ position: fixed; inset: 0; z-index: 25;/.test(css), 'сніг під шторками й діалогами (z-index 30+)')
+ok(/\.snow \{[^}]*z-index: 25;/.test(css), 'сніг під шторками й діалогами (z-index 30+)')
+ok(/\.snow \{[^}]*height: 60vh;[^}]*mask-image: linear-gradient\(to bottom, #000 66\.6%, transparent 100%\)/.test(css), 'сніг лише вгорі: повністю до 40 %, тане до 60 % висоти')
+
+const profile = readFileSync('src/screens/Profile.jsx', 'utf8')
+ok(/<SnowToggle \/>/.test(profile) && /export function SnowToggle/.test(snow) && /localStorage\.setItem\(KEY, 'off'\)/.test(snow), 'сніг можна вимкнути в профілі (WCAG 2.2.2), вибір памʼятається')
+ok(/animation: ball-settle/.test(css) && !/infinite alternate;\s*\}\s*\/\* Місце/.test(css), 'кулька затухаючи гойднеться й завмирає, а не хитається безкінечно')
 
 if (bad) { console.log(`✗ festive: ${bad}`); process.exit(1) }
 console.log('✓ festive')

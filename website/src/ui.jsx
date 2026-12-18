@@ -6,6 +6,7 @@ import {
   productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
 } from './core.js'
 import { addAndShow, flyToLine, takeLastAdd, useBump, useLeaving, usePresence } from './motion.js'
+import { SnowToggle } from './Snow.jsx'
 
 // ------------------------------------------------------------------ іконки
 
@@ -303,6 +304,7 @@ export function Footer() {
           <Link to="/privacy">Конфіденційність</Link>
         </nav>
         <span className="muted">{config.data?.min_age || 18}+ · продаж лише повнолітнім</span>
+        <SnowToggle />
       </div>
     </footer>
   )

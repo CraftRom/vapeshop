@@ -2,12 +2,23 @@
    білому, тож сніжинки мають мʼяку сіро-блакитну тінь, а шапки снігу — обʼєм (білий
    верх, холодна тінь знизу) і тонкий контур. */
 
-/* --- сніг, що падає: над сторінкою, під меню й діалогами, крізь нього клікається --- */
-.snow { position: fixed; inset: 0; z-index: 35; pointer-events: none; overflow: hidden; contain: strict; }
-/* <i> падає вниз, його ::before погойдується вбік — дві незалежні анімації transform,
-   як справжня сніжинка. Розмір, швидкість і прозорість залежать від «глибини». */
+/* --- сніг, що падає: лише у верхній частині екрана ---
+   Шар — верхні 60 % висоти екрана: до 40 % сніг видно повністю, від 40 до 60 % він
+   поступово тане (маска), нижче снігу немає — він не лізе на товари й текст.
+   Розмір сніжинок — від одиниці --flake, що залежить від меншої сторони екрана: на
+   телефоні дрібніші, на великому моніторі більші. */
+.snow {
+  position: fixed; top: 0; left: 0; right: 0; height: 60vh; z-index: 35; pointer-events: none; overflow: hidden; contain: strict;
+  --flake: clamp(1.7px, .3vmin + .6px, 3px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 66.6%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 66.6%, transparent 100%);
+}
+/* <i> падає вниз, його ::before погойдується вбік і ледь «дихає» — незалежні анімації
+   transform, як справжня сніжинка. Розмір, швидкість і прозорість залежать від «глибини»:
+   дальні дрібні й повільні, ближні — більші, швидші й ширше погойдуються. */
 .snow i {
-  position: absolute; top: -16px; left: var(--x); width: var(--size); height: var(--size);
+  --size: calc(var(--flake) * var(--k));
+  position: absolute; top: -12px; left: var(--x); width: var(--size); height: var(--size);
   opacity: var(--opacity); will-change: transform;
   animation: snow-fall var(--duration) linear var(--delay) infinite;
 }
@@ -20,11 +31,12 @@
 }
 @keyframes snow-fall {
   from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(var(--drift), calc(100vh + 32px), 0); }
+  to { transform: translate3d(var(--drift), calc(60vh + 24px), 0); }
 }
 @keyframes snow-sway {
-  from { transform: translate3d(calc(var(--amp) * -1), 0, 0); }
-  to { transform: translate3d(var(--amp), 0, 0); }
+  0% { transform: translate3d(calc(var(--amp) * -1), 0, 0) scale(.94); }
+  50% { transform: translate3d(0, 0, 0) scale(1.04); }
+  100% { transform: translate3d(var(--amp), 0, 0) scale(.94); }
 }
 
 /* --- сніг на кнопках і картках: лежить по формі елемента ---
@@ -59,10 +71,19 @@
   right: 5px; top: -3px; width: 16px; height: 30px;
   background: var(--snow-ball) center / contain no-repeat;
   filter: drop-shadow(0 2px 1.5px rgba(60, 15, 20, .3));
-  transform-origin: 50% 0; animation: ball-swing 3.2s ease-in-out infinite alternate;
+  transform-origin: 50% 0; animation: ball-settle 2.6s cubic-bezier(.2, 0, 0, 1) .3s both;
 }
 .festive .btn.small.primary::after { right: 4px; top: 1px; width: 12px; height: 23px; }
-@keyframes ball-swing { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+/* Місце під кульку: праве поле головної кнопки ширше за кульку з відступом, тож текст до неї
+   не дістає на жодному розмірі (на мобільному поля кнопок вужчі — 8–12px). */
+.festive .btn.primary { padding-right: 26px; }
+.festive .btn.small.primary { padding-right: 20px; }
+/* Кулька не гойдається безкінечно (це відволікає): після появи сторінки вона затухаючи
+   хитається й завмирає, а від наведення мишки — знову легенько гойднеться. */
+@media (hover: hover) { .festive .btn.primary:hover::after { animation: ball-nudge 1.8s cubic-bezier(.2, 0, 0, 1) both; } }
+.snow-off .btn.primary::after { animation: none; }
+@keyframes ball-settle { 0% { transform: rotate(7deg); } 30% { transform: rotate(-4.5deg); } 55% { transform: rotate(2.5deg); } 78% { transform: rotate(-1deg); } 100% { transform: rotate(0); } }
+@keyframes ball-nudge { 0% { transform: rotate(0); } 18% { transform: rotate(6deg); } 42% { transform: rotate(-4deg); } 66% { transform: rotate(2deg); } 86% { transform: rotate(-.6deg); } 100% { transform: rotate(0); } }
 
 /* --- замет над підвалом сайту --- */
 .festive .site-footer::before {

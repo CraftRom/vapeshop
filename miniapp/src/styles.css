@@ -2114,6 +2114,15 @@ input, textarea, select {
 
 .bubble { animation: rise 0.16s ease-out; }
 
+/* Відгук на дотик (Material 3, Apple HIG): зміна фону чи прозорості за 100 мс, а не
+   миттєвий «стрибок» кольору; натиснута кнопка ледь стискається. :where() — нульова
+   специфічність, тож власні transition окремих кнопок мають пріоритет. */
+:where(button, .chip, a[role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 100ms cubic-bezier(.2, 0, 0, 1), color 100ms cubic-bezier(.2, 0, 0, 1), opacity 100ms cubic-bezier(.2, 0, 0, 1), transform 100ms cubic-bezier(.2, 0, 0, 1);
+}
+:where(.primary, .add, .store-card-add, .bar button, .send):active:not(:disabled) { transform: scale(.97); }
+
 /* Стрічка догортується плавно — стрибок на кінець читається як
    перезавантаження екрана. */
 .chat-log { scroll-behavior: smooth; }
@@ -2188,7 +2197,7 @@ input, textarea, select {
 .cart-list .cart-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px}
 .cart-row-actions{grid-column:1/-1;display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:8px}
 .cart-remove{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:124px;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--fill);color:var(--tg-text);font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation;white-space:normal;overflow-wrap:anywhere}
-.cart-remove:hover:not(:disabled){background:var(--fill-strong)}
+@media (hover:hover){.cart-remove:hover:not(:disabled){background:var(--fill-strong)}}
 .cart-remove:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .cart-remove:disabled{opacity:.65;cursor:wait}
 .cart-remove svg{flex-shrink:0}
