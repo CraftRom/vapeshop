@@ -76,8 +76,11 @@ export function ProductCard({ product, qty = 0, currency, onChange, onOpen, save
           <span className="photo-placeholder"><StoreIcon name="box" /></span>
           <Photo key={product.id} product={product} className="store-card-image" />
         </button>
-        {discount > 0 && <span className="store-card-discount">−{discount}%</span>}
-        {hasFreshStatus(product) && <span className={`store-card-new ${discount > 0 ? 'with-discount' : ''}`}>Новинка</span>}
+        {/* Позначки в один рядок, як на сайті: «Новинка» — графітова, знижка — червона. */}
+        {(discount > 0 || hasFreshStatus(product)) && <span className="store-card-badges">
+          {hasFreshStatus(product) && <span className="store-card-new">Новинка</span>}
+          {discount > 0 && <span className="store-card-discount">−{discount}%</span>}
+        </span>}
         {onSave && <button className={`store-card-save store-icon-button ${saved ? 'is-saved' : ''} ${saveLabel ? 'with-label' : ''}`} onClick={() => onSave(product)} aria-label={saveLabel || (saved ? 'У списку бажаного' : 'Відкласти')} title={saveLabel || (saved ? 'У списку бажаного' : 'Відкласти')}>
           {saveLabel || <StoreIcon name="heart" filled={saved} />}
         </button>}
