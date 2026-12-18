@@ -545,6 +545,34 @@ def _rss(posts, ctx: Context) -> str:
     ]) + "\n"
 
 
+LLMS_POSTS = 20
+
+
+def _md_link(title, url: str) -> str:
+    """Пункт списку Markdown; дужки в назві не ламають посилання."""
+    title = " ".join(str(title or "").split()).replace("[", "(").replace("]", ")")
+    return f"[{title}]({url})"
+
+
+def _llms(ctx: Context, categories, posts) -> str:
+    """/llms.txt (https://llmstxt.org): що це за сайт і де його головні сторінки, для ШІ-агентів."""
+    shop = ctx.shop
+    about = _text(shop.site_hero_text or f"Каталог магазину {ctx.site}: наявність і ціни.", DESCRIPTION_LIMIT)
+    age = getattr(shop, "min_age", None) or 18
+    lines = [f"# {ctx.site}", "", f"> {about}", "",
+             f"Інтернет-магазин {ctx.site} (Україна). Ціни в гривнях, доставка Новою поштою. "
+             f"Продаж лише особам від {age} років, вік перевіряється під час отримання.", "",
+             "## Каталог", "", f"- {_md_link('Усі категорії й товари', ctx.url('/catalog'))}"]
+    lines += [f"- {_md_link(category.name, ctx.url(category_path(category)))}: {count} поз." for category, count in categories]
+    lines += ["", "## Покупцям", "", f"- {_md_link('Контакти та підтримка', ctx.url('/contacts'))}"]
+    lines += [f"- {_md_link(title, ctx.url('/' + key))}" for key, title in DOCS.items()]
+    if posts:
+        lines += ["", "## Блог", ""]
+        lines += [f"- {_md_link(post.title, ctx.url(post_path(post)))}" for post in posts[:LLMS_POSTS]]
+    lines += ["", "## Optional", "", f"- {_md_link('Sitemap: усі товари', ctx.url('/sitemap-products.xml'))}"]
+    return "\n".join(lines) + "\n"
+
+
 async def _build(repo, ctx: Context) -> dict:
     from sqlalchemy import func, select
     from shop import models as m
@@ -570,17 +598,19 @@ async def _build(repo, ctx: Context) -> dict:
     by_category: dict[int, list] = {}
     for product in products:
         by_category.setdefault(product.category_id, []).append(product)
+    listed = []
     for category in await repo.list_categories(channel="site"):
         if category.id in by_category:
             stamp = max((_aware(p.updated_at) for p in by_category[category.id] if p.updated_at), default=None)
             page_rows.append(_url_row(ctx.url(category_path(category)), stamp))
+            listed.append((category, len(by_category[category.id])))
 
     blog_rows = []
     for post in posts:
         image = ctx.absolute(post.cover_url)
         blog_rows.append(_url_row(ctx.url(post_path(post)), _modified(post), (image,) if image else ()))
 
-    docs = {"pages": _urlset(page_rows), "products": _urlset(product_rows)}
+    docs = {"pages": _urlset(page_rows), "products": _urlset(product_rows), "llms": _llms(ctx, listed, posts)}
     stamps = {"pages": max([s for s in (product_stamp, post_stamp) if s], default=None), "products": product_stamp}
     if ctx.blog:
         docs["blog"] = _urlset(blog_rows)
@@ -606,7 +636,7 @@ async def _build(repo, ctx: Context) -> dict:
 
 
 async def document(repo, name: str = "index") -> tuple[str, str]:
-    """(xml, etag) індексу, розділу sitemap або RSS. LookupError — такого документа немає."""
+    """(текст, etag) індексу, розділу sitemap, RSS або llms.txt. LookupError — такого документа немає."""
     from shop.services.shop_settings import get_shop_settings
     ctx = Context(await get_shop_settings(repo))
     if not ctx.origin:

@@ -448,6 +448,7 @@ def test_site_nginx_block_inserts_seo_head_and_answers_real_404():
     assert "auth_request /__page_exists;" in block and "error_page 403 =404 /__page_missing;" in block
     assert "ssi on;" in block and 'proxy_set_header X-Site-Path $request_uri;' in block
     assert "/api/public/seo/sitemap.xml" in block and "/api/public/seo/robots.txt" in block
+    assert "location = /llms.txt" in block and "/api/public/seo/llms.txt" in block
     # Збій API не ламає сторінку: 500 auth_request — сторінка без перевірки, помилка head — типові теги.
     assert "error_page 500 = /__page_unchecked;" in block and "= /__seo_empty;" in block
 
@@ -501,6 +502,32 @@ async def test_seo_head_parity_with_accord(env, staff, monkeypatch):
     assert 'noindex, follow' in article and await seo.page_exists(repo, f"/blog/{post['slug']}")
     from urllib.parse import quote
     assert '/blog/' + quote(hidden['slug']) not in await seo.sitemap(repo), 'noindex articles stay out of the sitemap'
+
+
+@pytest.mark.asyncio
+async def test_llms_txt_describes_shop_and_links_catalog_docs_and_blog(env, staff, monkeypatch):
+    """llms.txt (llmstxt.org): Markdown-текст, а не HTML SPA; лише категорії з товарами на сайті."""
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    seo.invalidate()
+    client, repo = await _seo_client(env)
+    async with client:
+        await env.post('/api/blog/posts', headers=staff, json={
+            'title': 'Поради [новачкам]', 'excerpt': 'Коротко', 'body': 'Текст статті ' * 10, 'status': 'published'})
+        seo.invalidate()
+        response = await client.get('/api/public/seo/llms.txt')
+        assert response.status_code == 200 and response.headers['content-type'].startswith('text/plain')
+        text = response.text
+        assert text.startswith('# Vapora\n\n> ')
+        assert '- [Рідини](https://shop.example.com/catalog/1-ridyny): ' in text and '/catalog/2' not in text
+        assert '- [Політика конфіденційності](https://shop.example.com/privacy)' in text
+        assert '- [Контакти та підтримка](https://shop.example.com/contacts)' in text
+        assert '## Блог' in text and '[Поради (новачкам)](https://shop.example.com/blog/' in text
+        assert 'від 18 років' in text and '<html' not in text
+        etag = response.headers['etag']
+        assert (await client.get('/api/public/seo/llms.txt', headers={'If-None-Match': etag})).status_code == 304
 
 
 @pytest.mark.asyncio

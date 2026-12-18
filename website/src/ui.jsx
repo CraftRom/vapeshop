@@ -49,12 +49,15 @@ export function Breadcrumbs({ items }) {
 
 // WebP-копії завантажених фото (бекенд image_variants): браузер бере найменшу,
 // що вміщується, і телефон не тягне багатомегабайтний оригінал для картки.
-const WIDTHS = [320, 640, 960, 1600]
+// sizes повторюють сітку styles.css (колонки, відступи .wrap, поля картки й
+// max-width 1440px): «25vw» без поправок давав 337px на 1350px-екрані, і
+// браузер брав копію 640 для фото шириною 288px.
+const WIDTHS = [320, 480, 640, 960, 1600]
 const SIZES = {
-  big: '(max-width: 900px) 100vw, 60vw',
+  big: '(max-width: 900px) calc(100vw - 24px), min(calc(100vw - 512px), 930px)',
   thumb: '80px',
   wide: '(max-width: 560px) 100vw, (max-width: 900px) 50vw, 33vw',
-  '': '(max-width: 560px) 50vw, (max-width: 1200px) 33vw, 25vw',
+  '': '(max-width: 900px) calc(50vw - 40px), (max-width: 1200px) calc(33vw - 50px), min(calc(25vw - 50px), 310px)',
 }
 export function responsive(src, className = '') {
   const media = String(src || '').match(/^\/media\/([A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
@@ -64,13 +67,14 @@ export function responsive(src, className = '') {
   return { src: base + '?w=960', srcSet: WIDTHS.map((w) => `${base}?w=${w} ${w}w`).join(', '), sizes: SIZES[kind] }
 }
 
-export function Photo({ src, alt, label = 'Фото товару', className = '' }) {
+/** priority — фото першого екрана (LCP): без lazy й з fetchpriority=high. */
+export function Photo({ src, alt, label = 'Фото товару', className = '', priority = false }) {
   const [broken, setBroken] = useState(false)
   if (!src || broken) {
     const name = alt || label
     return <div className={`photo placeholder ${className}`} {...(name ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true })}><Icon name="image" size={26} />{label && <span>{label}</span>}</div>
   }
-  return <div className={`photo ${className}`}><img {...responsive(src, className)} alt={alt || ''} loading={className.includes('big') ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} /></div>
+  return <div className={`photo ${className}`}><img {...responsive(src, className)} alt={alt || ''} {...(priority || className.includes('big') ? { loading: 'eager', fetchpriority: 'high' } : { loading: 'lazy' })} decoding="async" onError={() => setBroken(true)} /></div>
 }
 
 export function Empty({ icon = 'bag', title, text, action }) {
@@ -131,14 +135,14 @@ export const headingId = (inner) => 'h-' + String(Array.isArray(inner) ? inner.j
 
 // ------------------------------------------------------------------ картки
 
-export function ProductCard({ product, onAdd }) {
+export function ProductCard({ product, onAdd, priority = false }) {
   const favorites = useStore(favoritesStore)
   const liked = favorites.includes(product.id)
   const stock = availability(product)
   return (
     <article className="card product">
       <Link to={productPath(product)} className="product-link">
-        <Photo src={product.photo} alt={product.image_alt || product.name} />
+        <Photo src={product.photo} alt={product.image_alt || product.name} priority={priority} />
         <span className="meta">{[product.subcategory_name || product.category_name, product.sku].filter(Boolean).join(' · ')}</span>
         <h3>{product.name}</h3>
       </Link>
@@ -159,8 +163,9 @@ export function ProductCard({ product, onAdd }) {
   )
 }
 
-export function ProductGrid({ products }) {
-  return <div className="grid products">{products.map((p) => <ProductCard key={p.id} product={p} />)}</div>
+/** priority — скільки перших карток вантажити одразу (перший ряд сітки на першому екрані). */
+export function ProductGrid({ products, priority = 0 }) {
+  return <div className="grid products">{products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < priority} />)}</div>
 }
 
 export function CategoryTile({ category }) {

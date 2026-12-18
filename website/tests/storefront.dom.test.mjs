@@ -103,8 +103,12 @@ test('uploaded photos come as WebP copies sized for the slot (srcset), other URL
     await waitFor(() => app.document.querySelectorAll('article.product img').length === 2)
     const [local, remote] = [...app.document.querySelectorAll('article.product img')]
     assert.equal(local.getAttribute('src'), '/api/public/media/abc123.jpg?w=960')
-    assert.match(local.getAttribute('srcset'), /\/api\/public\/media\/abc123\.jpg\?w=320 320w, .*1600w$/)
-    assert.match(local.getAttribute('sizes'), /50vw/)
+    assert.match(local.getAttribute('srcset'), /\/api\/public\/media\/abc123\.jpg\?w=320 320w, \S+\?w=480 480w, .*1600w$/)
+    // Картка 4-колонкової сітки на широкому екрані не ширша за 310px: браузер бере копію 320, а не 640.
+    assert.match(local.getAttribute('sizes'), /calc\(50vw - 40px\).*min\(calc\(25vw - 50px\), 310px\)$/)
+    // Перший ряд головної — перший екран (LCP): без lazy й з високим пріоритетом.
+    assert.equal(local.getAttribute('loading'), 'eager')
+    assert.equal(local.getAttribute('fetchpriority'), 'high')
     assert.equal(remote.getAttribute('src'), 'https://cdn.example/x.png')
     assert.equal(remote.getAttribute('srcset'), null)
   } finally { app.close() }

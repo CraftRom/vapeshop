@@ -114,10 +114,11 @@ server {{
     # SEO (shop/services/seo.py, як у ACCORD NICHE): robots і sitemap будує API.
     location = /robots.txt {{ proxy_pass $api_backend/api/public/seo/robots.txt; proxy_set_header Host $host; }}
     location = /sitemap.xml {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/sitemap.xml; proxy_set_header Host $host; }}
-    # Розділи sitemap, RSS блогу й ключ IndexNow. Регулярні локації — до
+    # Розділи sitemap, llms.txt, RSS блогу й ключ IndexNow. Регулярні локації — до
     # статики нижче, інакше /sitemap-*.xml і /<ключ>.txt пішли б у збірку сайту.
     location ~ "^/sitemap-(pages|products|blog)\\.xml$" {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/sitemap-$1.xml; proxy_set_header Host $host; }}
     location ~ "^/sitemap[^/]*\\.xml$" {{ return 404; }}
+    location = /llms.txt {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/llms.txt; proxy_set_header Host $host; }}
     location = /blog/rss.xml {{ limit_req zone=api burst=10 nodelay; proxy_pass $api_backend/api/public/seo/blog-rss.xml; proxy_set_header Host $host; }}
     location ~ "^/([A-Za-z0-9-]{{8,128}})\\.txt$" {{ limit_req zone=api burst=5 nodelay; proxy_pass $api_backend/api/public/seo/indexnow/$1.txt; proxy_set_header Host $host; }}
 

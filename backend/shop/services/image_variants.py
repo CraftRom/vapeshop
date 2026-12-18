@@ -16,9 +16,10 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-# Widths offered to the browser in srcset: phone card, phone detail / desktop
-# card, desktop detail, retina detail.
-WIDTHS = (320, 640, 960, 1600)
+# Widths offered to the browser in srcset: phone / desktop card, retina phone
+# card, phone detail, desktop detail, retina detail. The website's srcset
+# (website/src/ui.jsx) uses all of them; the Mini App a subset.
+WIDTHS = (320, 480, 640, 960, 1600)
 NAME = re.compile(r"^[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif)$")
 QUALITY = 80
 MAX_PIXELS = 20_000_000
