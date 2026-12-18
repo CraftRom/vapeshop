@@ -9,7 +9,9 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-DOCKER = '''#!/usr/bin/env python3
+# The heartbeat loop launches this stdlib-only stub up to 45 times per case.
+# Skip site initialization so test-runner plugins cannot dominate probe time.
+DOCKER = '''#!/usr/bin/env -S python3 -S
 import json, os, sys
 a=sys.argv[1:]
 with open(os.environ['QA_DOCKER_CALLS'],'a') as f: f.write(json.dumps(a)+'\\n')
