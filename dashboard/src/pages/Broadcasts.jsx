@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import ShippingPromotions from './ShippingPromotions'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ImageField from '../components/ImageField'
@@ -868,6 +869,9 @@ export default function Broadcasts() {
                         <h3>{b.title}</h3>
                         <span className={`chip ${chip.cls}`}>{chip.label}</span>
                       </div>
+                      {b.shipping_promotion_id && <Link to={`/promotions?offer=${b.shipping_promotion_id}`}>
+                        Акція №{b.shipping_promotion_id} · Керувати
+                      </Link>}
                       <p>
                         {plainBroadcastText(
                           b.text,

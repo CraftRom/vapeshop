@@ -436,6 +436,10 @@ class OrderItem(Base):
 class ShippingPromotion(Base):
     __tablename__ = "shipping_promotions"
 
+    origin: Mapped[str | None] = mapped_column(String(16))
+    archived: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    revision: Mapped[int] = mapped_column(Integer, server_default=text("1"), default=1)
+
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(80))
     starts_on: Mapped[date] = mapped_column(Date)
@@ -489,7 +493,7 @@ class BonusTx(Base):
 
 class Broadcast(Base):
     __tablename__ = "broadcasts"
-    shipping_promotion_id: Mapped[int | None] = mapped_column(Integer)
+    shipping_promotion_id: Mapped[int | None] = mapped_column(Integer, index=True)
     __table_args__ = (Index("ix_broadcasts_due", "status", "scheduled_at"),
                       Index("ix_broadcasts_recovery", "status", "lease_until"),
                       Index('uq_broadcasts_client_key', 'client_key', unique=True))

@@ -1,4 +1,4 @@
-import ShippingPromotions from './ShippingPromotions'
+import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api, isAdmin } from '../api'
@@ -716,14 +716,14 @@ export default function Promos() {
       <PageHeader
         help="promos"
         title="Промокоди"
-        description="Керуйте знижками за кодом та автоматичними акціями на доставку"
+        description="Керуйте знижками за кодом та умовами використання"
         actions={<>
+          <Link className="btn ghost" to="/promotions">Акції на доставку</Link>
           <button className="btn" onClick={() => setEditing({})}>
             <PromoIcon kind="plus" /> Створити промокод
           </button>
         </>}
       />
-      <ShippingPromotions />
       <ErrorBar error={error} />
       {error && (
         <button className="btn ghost small" onClick={load}>

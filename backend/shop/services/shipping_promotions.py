@@ -26,7 +26,7 @@ async def message_text(repo, broadcast, moment=None):
     if not offer_id:
         return broadcast.text
     offer = await repo.get_shipping_promotion(offer_id)
-    if not offer or not offer.enabled or offer.ends_on < today(moment):
+    if not offer or offer.archived or not offer.enabled or offer.ends_on < today(moment):
         raise ValueError("Акцію вимкнено або її термін сплив до відправлення")
     terms = describe(offer) + "\nКомісія за післяплату оплачується окремо."
     if broadcast.text_format == "html":

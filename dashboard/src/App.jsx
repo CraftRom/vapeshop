@@ -53,6 +53,7 @@ const Catalog = page(() => import('./pages/Catalog'))
 const CatalogProduct = page(() => import('./pages/CatalogProduct'))
 const Customers = page(() => import('./pages/Customers'))
 const CustomerPage = page(() => import('./pages/CustomerPage'))
+const Promotions = page(() => import('./pages/Promotions'))
 const Promos = page(() => import('./pages/Promos'))
 const LandingPages = page(() => import('./pages/LandingPages'))
 const Blog = page(() => import('./pages/Blog'))
@@ -298,6 +299,7 @@ export default function App() {
         <Route path="/catalog/products/:id" element={<Protected><CatalogProduct /></Protected>} />
         <Route path="/customers" element={<Protected><Customers /></Protected>} />
         <Route path="/customers/:id" element={<Protected><CustomerPage /></Protected>} />
+        <Route path="/promotions" element={<Protected><Promotions /></Protected>} />
         <Route path="/promos" element={<Protected><Promos /></Protected>} />
         <Route path="/landing-pages" element={<Protected><LandingPages /></Protected>} />
         <Route path="/blog" element={<Protected><Blog /></Protected>} />

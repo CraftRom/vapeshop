@@ -108,3 +108,38 @@ async def test_category_scope_and_broadcast(env, staff, monkeypatch):
 def test_kyiv_midnight():
     assert str(shipping.today(datetime(2026, 7, 4, 21, 0, tzinfo=timezone.utc))) == "2026-07-05"
     assert str(shipping.today(datetime(2026, 1, 4, 21, 59, tzinfo=timezone.utc))) == "2026-01-04"
+
+
+@pytest.mark.asyncio
+async def test_manage_broadcast_offer(env, staff):
+    app = env._transport.app
+    app.include_router(promos.router, prefix='/api/promos')
+    app.include_router(broadcasts.router, prefix='/api/broadcasts')
+    url = '/api/promos/shipping'
+    tomorrow = (shipping.today() + timedelta(days=1)).isoformat()
+    created = await env.post(url, headers=staff, json=terms(
+        starts_on=tomorrow, ends_on=tomorrow, origin='broadcast'))
+    row = created.json()
+    route = f"{url}/{row['id']}"
+    assert (await env.get(url, headers=staff)).json() == [row]
+    assert row['origin'] == 'broadcast' and row['broadcasts'] == []
+    draft = await env.post('/api/broadcasts', headers=staff, json={
+        'title': 'Літо', 'text': 'Новини', 'shipping_promotion_id': row['id']})
+    link = (await env.get(url, headers=staff)).json()[0]['broadcasts'][0]
+    assert link['id'] == draft.json()['id'] and link['status'] == 'draft'
+    assert (await env.put(route+'?enabled=true&revision=999999999999', headers=staff)).status_code == 422
+    active = await env.put(route+'?enabled=true&start_now=true&revision=1', headers=staff)
+    assert active.json()['status'] == 'active' and active.json()['starts_on'] == str(shipping.today())
+    assert (await env.put(route+'?enabled=false&revision=1', headers=staff)).status_code == 409
+    update = terms(min_qty=4, category_ids=[1], revision=2, enabled=True)
+    edited = (await env.put(route+'/terms', headers=staff, json=update)).json()
+    assert edited['origin'] == 'broadcast' and edited['categories']['1']
+    repo = SqlRepository(env.session)
+    message = await shipping.message_text(repo, await repo.get_broadcast(link['id']))
+    assert '4 шт.' in message
+    archived = await env.put(route+'/archive?archived=true&revision=3', headers=staff)
+    assert archived.json()['status'] == 'archived'
+    assert not await repo.list_shipping_promotions(shipping.today())
+    assert (await env.put(route+'?enabled=true', headers=staff)).status_code == 409
+    restored = await env.put(route+'/archive?archived=false&revision=4', headers=staff)
+    assert restored.json()['status'] == 'paused' and restored.json()['broadcasts'] == [link]

@@ -18,7 +18,7 @@ try {
    else if(path==='/api/catalog/categories')data=[{id:4,name:'Аксесуари'}]
    else if(path==='/api/promos/shipping' && method==='POST'){
     const offer=request.postDataJSON()
-    check(offer.min_qty===3 && offer.category_ids[0]===4 && offer.ends_on==='2099-12-31', `${width}: saved campaign scope, quantity and dates`)
+    check(offer.origin==="broadcast" && offer.min_qty===3 && offer.category_ids[0]===4 && offer.ends_on==='2099-12-31', `${width}: saved campaign scope, quantity and dates`)
     data={...offer,id:5,enabled:true,status:'active',description:'До 31.12.2099 · Безкоштовна доставка від 3 шт.'}
     offers.push(data)
    } else if(path==='/api/promos/shipping')data=offers

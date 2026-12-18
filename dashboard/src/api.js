@@ -414,7 +414,11 @@ export const api = {
   shipping: {
     list: () => request('/promos/shipping'),
     create: body => request('/promos/shipping', { method: 'POST', body }),
-    toggle: (id, enabled) => request(`/promos/shipping/${id}?enabled=${enabled}`, { method: 'PUT' }),
+    edit: (id, body) => request(`/promos/shipping/${id}/terms`, { method: 'PUT', body }),
+    toggle: ({ id, revision }, enabled, now = false) =>
+      request(`/promos/shipping/${id}?enabled=${enabled}&start_now=${now}&revision=${revision}`, { method: 'PUT' }),
+    archive: ({ id, revision }, archived) =>
+      request(`/promos/shipping/${id}/archive?archived=${archived}&revision=${revision}`, { method: 'PUT' }),
   },
   promos: {
     list: () => request('/promos'),
