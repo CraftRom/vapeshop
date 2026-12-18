@@ -16,6 +16,7 @@ if [[ "${QA_BROWSER_SUITE:-all}" == "external-api" ]]; then
   node qa/browser-external-apis.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "promo-codes" ]]; then
   node qa/browser-promo-codes.mjs
+  node qa/browser-promotions.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "support-history" ]]; then
   node qa/browser-support-history.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "support-mobile" ]]; then
@@ -62,6 +63,7 @@ elif [[ "${QA_BROWSER_SUITE:-all}" == "a11y" ]]; then
 else
   node qa/browser-external-apis.mjs
   node qa/browser-promo-codes.mjs
+  node qa/browser-promotions.mjs
   node qa/browser-support-history.mjs
   node qa/browser-support-mobile.mjs
   node qa/browser-financial-periods.mjs

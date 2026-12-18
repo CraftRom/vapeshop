@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import ShippingPromotions from './ShippingPromotions'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ImageField from '../components/ImageField'
 import { api } from '../api'
@@ -38,7 +40,9 @@ function nextHourLocal() {
 
 function BroadcastForm({ source, segments, onClose, onSaved }) {
   const notify = useToast()
+  const [shipping, setShipping] = useState(null)
   const [form, setForm] = useState({
+    shipping_promotion_id: source?.shipping_promotion_id || null,
     title: source?.title || '',
     text: source?.text || '',
     text_format: source?.text_format || (source?.id ? 'html' : 'plain'),
@@ -106,10 +110,14 @@ function BroadcastForm({ source, segments, onClose, onSaved }) {
     }
   }, [segmentKey, segmentValid, reachRevision])
   const validation = broadcastValidation(form)
+  const extra = shipping ? `\n\n🚚 ${shipping.description}\nКомісія за післяплату оплачується окремо.` : ''
+  const length = broadcastLength(form.text, form.text_format) + [...extra].length
+  const limit = form.photo_url ? 1024 : 4096
+  if (extra && length > limit && !validation.text) validation.text = `Разом з умовами акції перевищено ліміт ${limit} знаків.`
+  if (form.shipping_promotion_id && (!shipping || !shipping.enabled || shipping.status === 'ended'))
+    validation.shipping = 'Оберіть доступну акцію або надішліть без акції.'
   const valid = !Object.keys(validation).length && segmentValid
   const disabled = !!busy || imageBusy
-  const length = broadcastLength(form.text, form.text_format)
-  const limit = form.photo_url ? 1024 : 4096
   const close = () => {
     if (!saving.current && !imageBusy) onClose()
   }
@@ -257,6 +265,11 @@ function BroadcastForm({ source, segments, onClose, onSaved }) {
                   placeholder="Наприклад, новинки листопада"
                 />
               </Field>
+              <ShippingPromotions selected={form.shipping_promotion_id} disabled={disabled}
+                onSelect={row => {
+                  setShipping(row)
+                  setForm(f => ({ ...f, shipping_promotion_id: row?.id || null }))
+                }} />
               <div
                 className="broadcast-format"
                 role="group"
@@ -486,6 +499,7 @@ function BroadcastForm({ source, segments, onClose, onSaved }) {
                 ) : (
                   <span className="muted">Тут з’явиться ваше повідомлення</span>
                 )}
+                {extra && <span style={{ whiteSpace: 'pre-wrap' }}>{extra}</span>}
               </div>
               {form.button_text && (
                 <span className="broadcast-message-button">
@@ -855,6 +869,9 @@ export default function Broadcasts() {
                         <h3>{b.title}</h3>
                         <span className={`chip ${chip.cls}`}>{chip.label}</span>
                       </div>
+                      {b.shipping_promotion_id && <Link to={`/promotions?offer=${b.shipping_promotion_id}`}>
+                        Акція №{b.shipping_promotion_id} · Керувати
+                      </Link>}
                       <p>
                         {plainBroadcastText(
                           b.text,

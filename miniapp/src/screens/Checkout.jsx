@@ -43,6 +43,8 @@ import {
   canRequestContact, haptic, notify, requestContact,
 } from '../telegram'
 
+import ShippingOffers from '../ShippingOffers'
+
 export function Cart({ config, cart, onCartChange, quantityPending = {}, quantityInFlight = new Set(), quantityErrors = {}, onQuantityRefresh, checkoutPending = false, onBrowse }) {
   const [error, setError] = useState('')
   const [rowErrors, setRowErrors] = useState({})
@@ -131,6 +133,7 @@ export function Cart({ config, cart, onCartChange, quantityPending = {}, quantit
         : [2,3,4].includes(totalQty % 10) && ![12,13,14].includes(totalQty % 100) ? 'товари' : 'товарів'}</p>
     </div>
     {feedback}
+    {!changingQuantity && !cart.problems?.length && <ShippingOffers offers={cart.shipping_offers} />}
     {cart.problems?.length > 0 && <div className="banner warn">Змінилася наявність:
       {cart.problems.map(p => <div key={p}>• {p}</div>)}
     </div>}
@@ -178,7 +181,7 @@ export function Cart({ config, cart, onCartChange, quantityPending = {}, quantit
     <div className="summary summary-premium">
       <div className="row-between total num"><span>Разом{changingQuantity ? ' (попередньо)' : ''}</span><span>{money(cart.subtotal)} {config.currency}</span></div>
       {changingQuantity && <p className="cart-saving-note" role="status">Зберігаємо зміни. Підсумкова сума оновиться після підтвердження сервера.</p>}
-      <p className="summary-note">Знижки, промокод і бонуси врахуємо на наступному кроці. Доставка оплачується окремо.</p>
+      <p className="summary-note">Знижки, промокод і бонуси врахуємо на наступному кроці.{!cart.shipping_offers?.[0]?.earned && ' Доставка оплачується окремо.'}</p>
     </div>
     <div className="cart-tools">
       {confirmClear ? <div className="cart-clear-confirm" role="group" aria-label="Підтвердження очищення кошика">
@@ -335,6 +338,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     if (!directory || cityPick || !cityOpen || cityQuery.length < 2) {
       setCityHits([])
       setCityMore(false)
+      setCityBusy(false)
       return undefined
     }
     let alive = true
@@ -375,6 +379,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     if (!directory || !cityPick || !toWarehouse || manualPoint || selectedPoint) {
       setPoints([])
       setPointMore(false)
+      setPointsBusy(false)
       return undefined
     }
     let alive = true
@@ -525,6 +530,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   // цього посилка поїхала б у старе місто з кодом, який там нічого не
   // означає, а помітили б це аж на відправці.
   const changeCity = (value) => {
+    setDirectoryDown(false)
     setCityPick(null)
     setSelectedPoint(null)
     setCityHits([])
@@ -548,12 +554,14 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     setSelectedPoint(null)
     setForm((f) => ({
       ...f, city: item.label || item.name,
-      delivery_city_ref: item.ref || item.settlement_ref,
+      // A SettlementRef is for directory lookup only. Villages get CityRef from the chosen point.
+      delivery_city_ref: item.ref || '',
       address: '', delivery_warehouse_ref: '',
     }))
   }
 
   const changeAddress = (value) => {
+    setDirectoryDown(false)
     setSelectedPoint(null)
     setPointsOpen(true)
     setPointPage(1)
@@ -568,7 +576,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     // У села пошук пункту дає лише SettlementRef, а накладна потребує
     // CityRef. Відділення знає свій CityRef — беремо його.
     setForm((f) => ({
-      ...f, address: point.label, delivery_warehouse_ref: point.ref,
+      ...f, address: point.label, delivery_warehouse_ref: point.city_ref || f.delivery_city_ref ? point.ref : '',
       delivery_city_ref: point.city_ref || f.delivery_city_ref,
     }))
   }
@@ -614,6 +622,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   }
 
   const quote = quoteState.data
+  const freeShipping = quoteReady && quote?.shipping_offers?.[0]?.earned
   const subtotal = quote?.subtotal
   const discount = quote?.discount
   const byVolume = quote?.discount_source === 'volume'
@@ -888,16 +897,27 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           </div>
         )}
         {manualCity && <p className="hint">Населений пункт буде уточнений менеджером. <button className="text-action" onClick={() => { setManualCity(false); setCityOpen(true) }}>Вибрати зі списку</button></p>}
-        {directoryDown && <p className="hint">Довідник зараз недоступний. Введіть населений пункт вручну.</p>}
+        {directoryDown && <p className="hint">
+          {cityPick ? 'Довідник відділень зараз недоступний.' : 'Довідник зараз недоступний. Введіть населений пункт вручну.'}{' '}
+          <button type="button" className="text-action" onClick={() => {
+            setDirectoryDown(false)
+            if (cityPick) setPointsOpen(true)
+            else setCityOpen(true)
+          }}>Повторити пошук</button>
+        </p>}
       </div>
 
       {toWarehouse ? (
-      <div className="field combo">
+      <div className="field combo" onBlur={event => {
+        // An error above the list moves the option between pointer down and click.
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setTouched(t => ({ ...t, address: true }))
+        }
+      }}>
         <label htmlFor="address"><span>Відділення або поштомат</span><Requirement /></label>
         <Field id="address" required aria-required="true" className={cls('address')}
           value={form.address} onChange={(e) => changeAddress(e.target.value)}
           onFocus={() => setPointsOpen(true)}
-          onBlur={() => setTouched((t) => ({ ...t, address: true }))}
           autoComplete="off" placeholder="Номер відділення, поштомату або вулиця" />
         {hint('address')}
         {directory && !cityPick && !manualCity && form.city.trim().length > 0 && (
@@ -1082,18 +1102,19 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           </span>
         </div>
 
+        {quoteReady && <ShippingOffers offers={quote?.shipping_offers} />}
         {/* Доставка стоїть ПІСЛЯ підсумку і поза ним навмисно. Її платять
             перевізникові на відділенні, а не нам — вписати її в «До
             сплати» означало б показати суму, якої покупець нам не
             переказує. */}
-        {shipping && (shipping.cost || shipping.cost_from > 0) && (
+        {shipping && (freeShipping || shipping.cost || shipping.cost_from > 0) && (
           <div className="shipping">
             <div className="row-between num">
               <span className="hint">
                 Доставка{shipping.source === 'novaposhta' ? ' Новою поштою' : ''}
               </span>
               <span>
-                {shipping.cost
+                {freeShipping ? '0 грн' : shipping.cost
                   ? `≈ ${money(shipping.cost)} ${checkoutCurrency}`
                   : `від ${money(shipping.cost_from)} ${checkoutCurrency}`}
               </span>
@@ -1108,14 +1129,14 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
                 Перевізник рахує за фактичною вагою й габаритами, а їх
                 дізнаються лише коли посилку зважать на відділенні. Ми
                 підставляємо припущену вагу — тож це орієнтир. */}
-            <p className="shipping-note">
+            {!freeShipping && <p className="shipping-note">
               {shipping.source === 'novaposhta'
                 ? `Попередній розрахунок Нової пошти за вагою ${shipping.weight} кг.`
                 : 'Приблизна вартість.'}
               {' '}Точну суму доставки визначає перевізник при відправці — уточніть
               її в менеджера. Доставка оплачується окремо й не входить
               у підсумок замовлення.
-            </p>
+            </p>}
           </div>
         )}
       </div>

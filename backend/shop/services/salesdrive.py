@@ -239,6 +239,8 @@ def _comment(order: Order, shop) -> str:
         lines.append(f"Сума товарів {shipment.money(order.subtotal)}; "
                      + ", ".join(money)
                      + f"; до сплати {shipment.money(order.total)} {shop.currency}")
+    if getattr(order, "shipping_promotion", None):
+        lines.append(f"Доставку оплачує магазин · {order.shipping_promotion}")
     if order.promo_code:
         lines.append(f"Промокод: {order.promo_code}")
     lines.append(f"Замовлення Elfar №{order.id}")
@@ -257,7 +259,7 @@ def _novaposhta_block(order: Order) -> dict:
     where = shipment.destination(order)
     block = {
         "ServiceType": "WarehouseDoors" if where.to_door else "Warehouse",
-        "payer": "Recipient",
+        "payer": "Sender" if getattr(order, "shipping_promotion", None) else "Recipient",
     }
     if where.city_ref:
         block["city"] = where.city_ref

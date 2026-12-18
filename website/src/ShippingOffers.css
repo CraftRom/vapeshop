@@ -1,0 +1,11 @@
+.shipping-rewards { margin:14px 0; min-width:0 }
+.shipping-rewards summary { padding:10px 0; cursor:pointer; font-size:14px }
+.shipping-reward { --reward-accent:#7040c0; padding:14px; display:grid; gap:6px; border-radius:14px; background:#f4efff; border:1px solid #d7c5f8; color:#38265a; font-size:14px; text-align:left; line-height:1.4; overflow-wrap:anywhere }
+.shipping-reward.earned { --reward-accent:#116949; background:#e4f8ec; border-color:#9bd9b9; color:#124933 }
+.shipping-reward + .shipping-reward { margin-top:10px }
+.shipping-reward strong { color:var(--reward-accent); font-size:17px; font-weight:750 }
+.shipping-reward .reward-meta { display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:space-between; font-size:12px; font-weight:600 }
+.shipping-reward time { color:inherit; white-space:nowrap }
+.shipping-reward progress { width:100%; height:7px; margin:4px 0; border:none; border-radius:8px; background:#e1d5f6; overflow:hidden; accent-color:var(--reward-accent) }
+.shipping-reward progress::-webkit-progress-bar { background:#e1d5f6 }
+.shipping-reward progress::-webkit-progress-value { background:var(--reward-accent); border-radius:8px }

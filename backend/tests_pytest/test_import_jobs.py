@@ -134,3 +134,23 @@ async def test_same_content_while_queued_returns_the_existing_job(env):
         assert again['status'] == 'queued' and again['id'] == digest
         count = len((await repo.s.scalars(select(m.CatalogImport))).all())
     assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_shutdown_cancels_idle_catalog_poll():
+    import asyncio
+
+    stop = asyncio.Event()
+    closed = asyncio.Event()
+
+    @asynccontextmanager
+    async def slow_session():
+        try:
+            stop.set()
+            await asyncio.Event().wait()
+            yield
+        finally:
+            closed.set()
+
+    assert await asyncio.wait_for(jobs.run_pending(open_repo=slow_session, stop=stop), 2) == 0
+    assert closed.is_set()

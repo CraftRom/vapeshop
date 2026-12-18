@@ -1,0 +1,29 @@
+.offers-page { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; max-width:1120px; margin:auto }
+.offers-page .page-head { margin-bottom:4px; flex-wrap:wrap }
+.offers-page > .btn { justify-self:start }
+.offer-filters { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px }
+.offer-filters .input { min-width:0; width:100% }
+.offer-tabs,.offer-actions,.offer-heading { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.offer-tabs button { color:var(--muted); background:transparent; border:1px solid transparent; border-radius:10px; font:inherit; font-size:14px; padding:8px 10px; cursor:pointer }
+.offer-tabs button:hover { border-color:var(--line) }
+.offer-tabs button[aria-pressed=true] { color:var(--mint); background:var(--panel); border-color:var(--mint) }
+.offer-tabs span { margin-left:5px; font-variant-numeric:tabular-nums }
+.offer-card { padding:20px; border:1px solid var(--line); border-radius:16px; background:var(--panel); overflow-wrap:anywhere }
+.offer-card.is-active { border-left:3px solid var(--mint) }
+.offer-heading { justify-content:space-between; color:var(--muted); font-size:13px }
+.offer-card h2 { margin:12px 0 16px; font-size:20px; line-height:1.3 }
+.offer-terms { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:14px; font-size:15px }
+.offer-terms small { display:block; color:var(--muted); margin-bottom:4px; font-size:13px }
+.offer-card details { margin-top:18px; font-size:14px; color:var(--muted) }
+.offer-card summary { cursor:pointer; width:fit-content }
+.offer-actions { min-width:0; margin:18px 0 0; padding:16px 0 0; border:0; border-top:1px solid var(--line) }
+.modal.offer-modal { max-width:620px }
+.offer-modal .ship-manager { border:0 }
+.offer-modal .ship-manager fieldset { padding:0 }
+@media (max-width:600px) {
+  .offer-filters { grid-template-columns:minmax(0,1fr) }
+  .offer-tabs { gap:4px }
+  .offer-tabs button { padding:7px; font-size:13px }
+  .offer-card { padding:14px }
+  .offer-actions .btn { flex:1 1 120px }
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { byText, mount, response, waitFor } from './helpers.mjs'
+import { byText, config, mount, response, waitFor } from './helpers.mjs'
 
 const post = { id: 3, slug: 'yak-obraty', title: 'Як обрати пристрій', excerpt: 'Короткий вступ', rubric: 'Поради', author_name: 'Редакція Vapora',
   published_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-21T10:00:00Z', reading_minutes: 3, cover_url: '', related: [],
@@ -70,7 +70,6 @@ test('signed-in profile lists own orders', async () => {
 })
 
 test('blog switched off in the panel disappears from the menu and its address', async () => {
-  const { config } = await import('./helpers.mjs')
   const app = mount({ path: '/blog', routes: (url) => url.pathname === '/api/public/site-config' ? response({ ...config, blog_enabled: false }) : null })
   try {
     await waitFor(() => app.document.querySelector('.empty h2')?.textContent === 'Сторінку не знайдено', 'blog route must become 404')
@@ -79,5 +78,23 @@ test('blog switched off in the panel disappears from the menu and its address', 
     await waitFor(() => app.document.querySelector('#mobile-menu'))
     assert.equal([...app.document.querySelectorAll('#mobile-menu a')].some((a) => a.getAttribute('href') === '/blog'), false)
     assert.equal(app.calls.some((c) => c.url.pathname.startsWith('/api/public/blog')), false)
+  } finally { app.close() }
+})
+
+test('Google login replaces the initial guest state without a reload', async () => {
+  const account = { signed_in: true, has_session: true, name: 'Олена', email: 'test@example.com' }
+  let login
+  const app = mount({ path: '/login', setup: window => {
+    window.google = { accounts: { id: { initialize: args => { login = args.callback }, renderButton() {} } } }
+  }, routes: url => {
+    if (url.pathname === '/api/public/site-config') return response({ ...config, google_client_id: 'qa' })
+    if (url.pathname === '/api/web/auth/google') return response({ account })
+    if (url.pathname === '/api/web/profile') return response({ account, recent_orders: [], delivery: {}, orders_count: 0 })
+  } })
+  try {
+    await waitFor(() => login)
+    await login({ credential: 'test-only' })
+    await waitFor(() => byText(app.document, 'h2', 'Вітаємо, Олена'))
+    assert.equal(app.window.location.pathname, '/profile')
   } finally { app.close() }
 })

@@ -32,6 +32,8 @@ test('add to cart: the drawer opens at once and the product photo flies into its
     assert.ok(!app.document.querySelector('.drawer-overlay').classList.contains('leaving'))
     const line = app.document.querySelector('.drawer [data-line="7"]')
     assert.ok(line.classList.contains('added'), 'the added line is highlighted')
+    // The short badge animation can finish before the later flight lands.
+    await waitFor(() => app.document.querySelector('.header-links .count.bump'), 'cart count animates')
     // Політ стартує, коли панель виїхала.
     await waitFor(() => app.document.querySelector('.fly'), 'flying copy appears')
     const flight = flights.find((f) => f.element.classList.contains('fly'))
@@ -40,8 +42,6 @@ test('add to cart: the drawer opens at once and the product photo flies into its
     flight.onfinish()
     assert.equal(app.document.querySelector('.fly'), null, 'the copy is removed after landing')
     assert.ok(line.classList.contains('landed'))
-    // Лічильник у шапці підстрибує, коли кількість зросла.
-    assert.ok(app.document.querySelector('.header-links .count').classList.contains('bump'))
   } finally { app.close() }
 })
 

@@ -8,6 +8,7 @@ over or leaving the catalog half-imported without anyone knowing.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -229,14 +230,34 @@ async def run_job(digest: str, *, open_repo=None, owner: str | None = None, now=
             return await repo.fail_import_job(digest, owner, str(exc) or type(exc).__name__, max_attempts=MAX_ATTEMPTS)
 
 
-async def run_pending(*, open_repo=None, limit: int = 1) -> int:
+async def run_pending(*, open_repo=None, limit: int = 1, stop: asyncio.Event | None = None) -> int:
     """Maintenance recovery: queued jobs and jobs whose lease expired."""
     if open_repo is None:
         from shop.repo.factory import open_repo
+
+    async def lookup():
+        async with open_repo() as repo:
+            return await repo.next_import_job(datetime.now(timezone.utc), max_attempts=MAX_ATTEMPTS)
+
     handled = 0
     for _ in range(limit):
-        async with open_repo() as repo:
-            digest = await repo.next_import_job(datetime.now(timezone.utc), max_attempts=MAX_ATTEMPTS)
+        if stop is None:
+            digest = await lookup()
+        elif stop.is_set():
+            break
+        else:
+            # Cancel only the idle query. Let an already claimed import finish.
+            check = asyncio.create_task(lookup())
+            shutdown = asyncio.create_task(stop.wait())
+            try:
+                await asyncio.wait((check, shutdown), return_when=asyncio.FIRST_COMPLETED)
+                if stop.is_set():
+                    break
+                digest = check.result()
+            finally:
+                check.cancel()
+                shutdown.cancel()
+                await asyncio.gather(check, shutdown, return_exceptions=True)
         if not digest:
             break
         if await run_job(digest, open_repo=open_repo):

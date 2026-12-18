@@ -149,7 +149,7 @@ def document_properties(order: Order, shop, sender: Sender, recipient_ref: str,
     where = shipment.destination(order)
     box = shipment.parcel(order, shop)
     props = {
-        "PayerType": "Recipient",
+        "PayerType": "Sender" if getattr(order, "shipping_promotion", None) else "Recipient",
         "PaymentMethod": "Cash",
         "DateTime": (today or _shop_today(shop)).strftime("%d.%m.%Y"),
         "CargoType": "Parcel",

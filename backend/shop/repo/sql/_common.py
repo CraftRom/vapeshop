@@ -371,7 +371,7 @@ def _order(row, with_user: bool = False) -> Order | None:
         contact_surname=row.contact_surname, contact_patronymic=row.contact_patronymic,
         contact_phone=row.contact_phone, delivery_city=row.delivery_city,
         delivery_address=row.delivery_address,
-        delivery_method=row.delivery_method,
+        delivery_method=row.delivery_method, shipping_promotion=row.shipping_promotion,
         delivery_city_ref=row.delivery_city_ref,
         delivery_warehouse_ref=row.delivery_warehouse_ref,
         comment=row.comment,
@@ -414,6 +414,7 @@ def _broadcast(row) -> Broadcast | None:
     return Broadcast(
         id=row.id, title=row.title, text=row.text, photo_url=row.photo_url,
         text_format=row.text_format, client_key=row.client_key,
+        shipping_promotion_id=row.shipping_promotion_id,
         button_text=row.button_text, button_url=row.button_url,
         segment=row.segment or {}, status=BroadcastStatus(row.status.value),
         sent_count=row.sent_count, failed_count=row.failed_count,

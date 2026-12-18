@@ -246,6 +246,7 @@ export function Profile({ config, profile, profileFailed, orders, ordersState, o
                 {Number.isFinite(Date.parse(o.created_at)) ? new Date(o.created_at).toLocaleDateString('uk-UA') : 'Дата уточнюється'}
               </span>
             </div>
+            {o.shipping_promotion && <div className="hint">Доставка за рахунок магазину</div>}
             <ul className="order-items">
               {(o.items || []).map((i, idx) => (
                 <li key={idx}>

@@ -367,6 +367,7 @@ class Order(Base):
     delivery_address: Mapped[str | None] = mapped_column(String(512))
     # Спосіб доставки: warehouse (відділення чи поштомат) або courier.
     # Порожньо — замовлення, оформлене до появи вибору.
+    shipping_promotion: Mapped[str | None] = mapped_column(String(120))
     delivery_method: Mapped[str | None] = mapped_column(String(16))
     # Коди довідника Нової пошти. Зберігаються ПОРУЧ із текстом, а не
     # замість нього: текст лишає замовлення читабельним і через рік, коли
@@ -432,6 +433,23 @@ class OrderItem(Base):
 
 # ------------------------------------------------------------------ промокоди
 
+class ShippingPromotion(Base):
+    __tablename__ = "shipping_promotions"
+
+    origin: Mapped[str | None] = mapped_column(String(16))
+    archived: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    revision: Mapped[int] = mapped_column(Integer, server_default=text("1"), default=1)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(80))
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    min_qty: Mapped[int] = mapped_column(Integer)
+    min_amount: Mapped[int] = mapped_column(Integer)
+    categories: Mapped[dict] = mapped_column(JsonType)
+
+
 class PromoCode(Base):
     __tablename__ = "promo_codes"
 
@@ -475,6 +493,7 @@ class BonusTx(Base):
 
 class Broadcast(Base):
     __tablename__ = "broadcasts"
+    shipping_promotion_id: Mapped[int | None] = mapped_column(Integer, index=True)
     __table_args__ = (Index("ix_broadcasts_due", "status", "scheduled_at"),
                       Index("ix_broadcasts_recovery", "status", "lease_until"),
                       Index('uq_broadcasts_client_key', 'client_key', unique=True))

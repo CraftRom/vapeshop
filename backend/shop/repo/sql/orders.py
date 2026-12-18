@@ -14,7 +14,7 @@ class OrdersMixin:
             contact_name=order.contact_name, contact_surname=order.contact_surname,
             contact_patronymic=order.contact_patronymic, contact_phone=order.contact_phone,
             delivery_city=order.delivery_city, delivery_address=order.delivery_address,
-            delivery_method=order.delivery_method,
+            delivery_method=order.delivery_method, shipping_promotion=order.shipping_promotion,
             delivery_city_ref=order.delivery_city_ref,
             delivery_warehouse_ref=order.delivery_warehouse_ref,
             comment=order.comment,
@@ -157,6 +157,11 @@ class OrdersMixin:
                 locked_lines.append(CartLine(product_id=product.id, qty=line.qty, product=product))
                 product.stock = int(product.stock or 0) - int(line.qty)
 
+            from shop.services.shipping_promotions import awarded, progress
+            if awarded(await progress(self, locked_lines, locked=True)) != order.shipping_promotion:
+                await self.s.rollback()
+                return None, "shipping"
+
             if promo_id:
                 # Recheck scope against the current, locked products as well as
                 # the locked promo. A category change must not reuse an old quote.
@@ -183,7 +188,7 @@ class OrdersMixin:
                 contact_name=order.contact_name, contact_surname=order.contact_surname,
                 contact_patronymic=order.contact_patronymic, contact_phone=order.contact_phone,
                 delivery_city=order.delivery_city, delivery_address=order.delivery_address,
-                delivery_method=order.delivery_method, delivery_city_ref=order.delivery_city_ref,
+                delivery_method=order.delivery_method, shipping_promotion=order.shipping_promotion, delivery_city_ref=order.delivery_city_ref,
                 delivery_warehouse_ref=order.delivery_warehouse_ref, comment=order.comment,
                 search_key=f"{order.contact_name or ''} {order.contact_phone or ''}".lower(),
             )

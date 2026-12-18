@@ -153,7 +153,7 @@ function Block({ id, block, onZoom }) {
       {block.steps && <ol className="guide-steps">{block.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
       {block.list && <ul className="guide-list">{block.list.map((s) => <li key={s}>{s}</li>)}</ul>}
       {block.table && (
-        <div className="table-wrap guide-table">
+        <div className="table-wrap guide-table" tabIndex={0} role="region" aria-label={block.h || block.table.head.join(", ")}>
           <table>
             <thead><tr>{block.table.head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
             <tbody>

@@ -36,13 +36,17 @@ async def main():
                         logging.INFO if result['status'] == 'succeeded' else logging.ERROR,
                         result['message'], extra={'event': 'backup.job.' + result['status'], 'jobId': result['id']})
             except Exception: log_failure(logging.getLogger(), 'Не вдалося обробити журнал резервних копій')
+            # Wait between polls before opening a catalog session. A shutdown
+            # during the backup check must not initiate a new database connection.
+            with suppress(asyncio.TimeoutError): await asyncio.wait_for(stop.wait(), 2)
+            if stop.is_set():
+                break
             # A02: catalog imports interrupted by an API restart (expired lease)
             # or left queued continue here from their last checkpoint.
             try:
                 from shop.services.catalog_import import run_pending
-                await run_pending()
+                await run_pending(stop=stop)
             except Exception: log_failure(logging.getLogger(), 'Не вдалося продовжити імпорт каталогу')
-            with suppress(asyncio.TimeoutError): await asyncio.wait_for(stop.wait(), 2)
     finally:
         stop.set(); await heartbeat
 

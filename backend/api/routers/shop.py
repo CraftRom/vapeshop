@@ -211,6 +211,7 @@ class CartLineOut(BaseModel):
 
 
 class CartOut(BaseModel):
+    shipping_offers: list[dict] = Field(default_factory=list)
     lines: list[CartLineOut]
     subtotal: Decimal
     problems: list[str] = []
@@ -341,6 +342,7 @@ class CheckoutIn(BaseModel):
 
 
 class CheckoutOut(BaseModel):
+    shipping_promotion: str | None = None
     order_id: int
     total: Decimal
     payment_method: str
@@ -562,6 +564,7 @@ async def product_photo(
 async def _cart_payload(repo: Repository, user_id: int) -> CartOut:
     lines = await repo.get_cart(user_id)
     return CartOut(
+        shipping_offers=await svc.shipping.progress(repo, lines),
         # CartLine несе вкладений Product, а не пласкі поля
         lines=[
             CartLineOut(
@@ -1092,7 +1095,7 @@ def order_summary(o) -> dict:
         "status_source": "crm" if order_business.has_crm_authority(o) else "local",
         "crm_status_id": o.crm_status_id,
         "crm_status_name": crm_name or None, "business_state": order_business.derive_business_state(o),
-        "total": o.total, "created_at": o.created_at,
+        "total": o.total, "created_at": o.created_at, "shipping_promotion": getattr(o, "shipping_promotion", None),
         "operator_name": o.operator_name,
         "tracking_number": o.tracking_number,
         "is_open": o.status in svc_chat.OPEN_STATUSES,
@@ -1460,6 +1463,23 @@ async def preview_checkout(
     return quote.payload()
 
 
+async def validate_destination(data: CheckoutIn, api_key: str) -> None:
+    ref = (data.delivery_warehouse_ref or "").strip()
+    if not ref:
+        return
+    if data.delivery_method == "courier":
+        raise HTTPException(422, "Для курʼєрської доставки не передавайте код відділення")
+    city = (data.delivery_city_ref or "").strip()
+    if not city:
+        raise HTTPException(422, "Для вибраного відділення потрібен населений пункт із довідника")
+    known_city = await np.cached_warehouse_city(api_key, ref)
+    if known_city and known_city != city:
+        raise HTTPException(422, "Відділення належить іншому місту. Виберіть населений пункт і відділення ще раз.")
+    if not known_city:
+        # Keep the typed destination, but never issue a waybill with an unverified pair.
+        data.delivery_warehouse_ref = None
+
+
 @router.post("/checkout", response_model=CheckoutOut)
 async def checkout(
     data: CheckoutIn,
@@ -1480,12 +1500,13 @@ async def checkout(
                 # конфлікту клієнтського запиту.
                 raise HTTPException(409, "Ключ оформлення вже використано")
             return CheckoutOut(
-                order_id=existing.id, total=existing.total,
+                order_id=existing.id, total=existing.total, shipping_promotion=getattr(existing, "shipping_promotion", None),
                 payment_method=existing.payment_method or data.payment_method,
                 card_number=None, card_holder=None,
             )
 
     shop_now = await get_shop_settings(repo)
+    await validate_destination(data, shop_now.novaposhta_api_key)
     if data.delivery_method == "courier" and not shop_now.delivery_courier_enabled:
         # Вітрина такого не покаже, але запит міг лишитись у відкритій
         # вкладці з часів, коли курʼєр був увімкнений. Мовчки підмінити
@@ -1596,6 +1617,7 @@ async def checkout(
                         exc_info=True)
     return CheckoutOut(
         order_id=order.id, total=order.total, payment_method=order.payment_method,
+        shipping_promotion=getattr(order, "shipping_promotion", None),
         # Реквізити вітрині більше не віддаються: їх надсилає менеджер у
         # чат замовлення, під конкретну суму й актуальну картку.
         card_number=None, card_holder=None,

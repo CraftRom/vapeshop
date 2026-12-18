@@ -210,6 +210,7 @@ class Order:
     contact_phone: str | None = None
     delivery_city: str | None = None
     delivery_address: str | None = None
+    shipping_promotion: str | None = None
     delivery_method: str | None = None
     delivery_city_ref: str | None = None
     delivery_warehouse_ref: str | None = None
@@ -298,6 +299,7 @@ class Broadcast:
     finished_at: datetime | None = None
     text_format: str = 'html'
     client_key: str | None = None
+    shipping_promotion_id: int | None = None
 
 
 @dataclass

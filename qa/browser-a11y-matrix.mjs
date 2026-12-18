@@ -54,6 +54,10 @@ function data(path) {
   if (path === '/api/backups') return { items: [], total: 0, totalBytes: 0, freeBytes: 10 ** 9, retentionDays: 14, restoreMode: 'server' }
   if (path === '/api/support') return []
   if (path === '/api/support/stats') return { open: 0, closed: 0, total: 0, clients: 0, unread: 0 }
+  if (path === '/api/promos/shipping') return [{
+    id: 1, revision: 1, title: 'Весняна доставка', origin: 'broadcast', enabled: true, status: 'active',
+    starts_on: '2026-01-01', ends_on: '2099-12-31', min_qty: 3, min_amount: 0, categories: {}, broadcasts: [],
+  }]
   if (path === '/api/promos') return []
   if (path === '/api/broadcasts') return []
   if (path === '/api/landing-pages') return []
@@ -76,10 +80,10 @@ function data(path) {
   return {}
 }
 
-const PAGES = ['/', '/orders', '/orders/41', '/catalog', '/customers', '/customers/5', '/support', '/promos', '/broadcasts', '/landing-pages', '/logs', '/logs?view=alerts', '/settings', '/operators', '/backups', '/instructions']
+const PAGES = ['/', '/orders', '/orders/41', '/catalog', '/customers', '/customers/5', '/support', '/promotions', '/promos', '/broadcasts', '/landing-pages', '/logs', '/logs?view=alerts', '/settings', '/operators', '/backups', '/instructions']
 const WIDTHS = [320, 768, 1280]
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
 const failures = []
 let checks = 0
 const check = (ok, label) => { checks++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`); if (!ok) failures.push(label) }

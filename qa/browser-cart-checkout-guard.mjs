@@ -11,7 +11,7 @@ try {
   const errors=[],diagnostic=[];page.on('pageerror',e=>errors.push(e.message));page.on('requestfailed',r=>diagnostic.push(r.url()+': '+r.failure()?.errorText));page.on('console',m=>{if(m.type()==='error')diagnostic.push(m.text())})
   const good=()=>({product_id:1,name:'Товар для перевірки',price:'19.90',qty:2,stock:50,is_available:true,line_total:'39.80'})
   const state={lines:[good()],problems:[],failPost:false,postHold:null,getHold:null,failGet:false,reads:0,posts:0,quoteCalls:0}
-  const cart=()=>({lines:state.lines.map(x=>({...x,line_total:(+x.price*x.qty).toFixed(2)})),subtotal:state.lines.reduce((s,x)=>s+(+x.price*x.qty),0).toFixed(2),problems:state.problems})
+  const cart=()=>({shipping_offers:[{id:1,title:'До вихідних',categories:['Аксесуари'],min_qty:3,qty:2,missing_qty:1,missing_amount:'0.00',min_amount:0,earned:false,ends_on:'2099-12-31'}],lines:state.lines.map(x=>({...x,line_total:(+x.price*x.qty).toFixed(2)})),subtotal:state.lines.reduce((s,x)=>s+(+x.price*x.qty),0).toFixed(2),problems:state.problems})
   await page.addInitScript(()=>{window.Telegram={WebApp:{initData:'user=%7B%22id%22%3A123%7D&auth_date=1&hash=test',initDataUnsafe:{user:{id:123}},platform:'tdesktop',ready(){},expand(){},onEvent(){},offEvent(){},BackButton:{show(){},hide(){},onClick(){},offClick(){}}}}})
   await page.route('https://telegram.org/**',r=>r.fulfill({body:''}))
   await page.route('**/api/**',async route=>{
@@ -39,7 +39,10 @@ try {
   const checkout=()=>page.getByRole('button',{name:'Оформити',exact:true})
   const form=()=>page.getByRole('heading',{name:'Оформлення',exact:true})
   // Failed quantity write must require review instead of silently opening checkout.
-  await open();state.failPost=true;let releasePost;state.postHold=new Promise(r=>{releasePost=r})
+  await open()
+  await page.getByText('Додайте ще 1 шт.').waitFor()
+  check(await page.locator('.shipping-reward').getByText(/Аксесуари/).isVisible(),width+': campaign progress visible in Mini App')
+  state.failPost=true;let releasePost;state.postHold=new Promise(r=>{releasePost=r})
   await page.getByRole('button',{name:'Додати одну'}).click();await until(()=>state.posts===1)
   await checkout().click();check(await page.getByRole('button',{name:'Перевіряємо…',exact:true}).isDisabled(),width+': checkout has an immediate pending state')
   check(await page.getByRole('button',{name:'Додати одну'}).isDisabled(),width+': quantity controls lock during checkout preparation')

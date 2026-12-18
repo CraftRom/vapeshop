@@ -13,16 +13,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import json
+import sqlite3
+from contextlib import closing
 import math
 import re
 import time
 import hashlib
 from urllib.parse import urljoin, urlsplit
 from weakref import WeakValueDictionary
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import httpx
+
+from shop.paths import DATA_ROOT
 
 log = logging.getLogger(__name__)
 
@@ -123,7 +128,7 @@ class Warehouse:
 
 # ------------------------------------------------------------------- кеш
 
-_cache: dict[str, tuple[float, list]] = {}
+_cache: dict[str, tuple[float, list | dict]] = {}
 _locks = WeakValueDictionary()
 _provider_unavailable_until: dict[str, float] = {}
 
@@ -136,6 +141,7 @@ def reset_cache() -> None:
     не застосувався.
     """
     _cache.clear()
+    _disk_cache("")
     _locks.clear()
     _provider_unavailable_until.clear()
 
@@ -164,14 +170,14 @@ def _key_lock(key: str) -> asyncio.Lock:
     return lock
 
 
-def _store(key: str, value: list) -> None:
+def _store(key: str, value: list | dict, *, age: float = 0) -> None:
     if len(_cache) >= CACHE_MAX_ENTRIES:
         # Викидаємо найстаріший запис, а не весь кеш: скидати все через
         # переповнення означало б віддати перевізнику й ті запити, які
         # щойно приходили і прийдуть знову.
         oldest = min(_cache, key=lambda k: _cache[k][0])
         _cache.pop(oldest, None)
-    _cache[key] = (time.monotonic(), value)
+    _cache[key] = (time.monotonic() - age, value)
 
 
 # --------------------------------------------------------------- виклики
@@ -247,9 +253,16 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         raise NovaPoshtaRejected(f"Нова пошта відмовила: {detail}")
 
     result = data.get('data')
-    if not isinstance(result, list):
-        raise NovaPoshtaError('Нова пошта не повернула список даних')
-    return [row for row in result if isinstance(row, dict)]
+    if not isinstance(result, list) or any(not isinstance(row, dict) for row in result):
+        log.warning("novaposhta.invalid_data method=%s", method)
+        raise NovaPoshtaError("Нова пошта повернула некоректний список даних")
+    if method in ("searchSettlements", "searchSettlementStreets"):
+        for row in result:
+            addresses = row.get("Addresses")
+            if not isinstance(addresses, list) or any(not isinstance(x, dict) for x in addresses):
+                log.warning("novaposhta.invalid_addresses method=%s", method)
+                raise NovaPoshtaError("Нова пошта повернула некоректний список адрес")
+    return result
 
 
 def _rejection(data, api_key: str) -> str | None:
@@ -312,6 +325,115 @@ def _int(value) -> int:
         return 0
 
 
+def _disk_cache(key: str, value: dict | None = None):
+    """Спільний кеш довідника. Помилка диска не блокує оформлення."""
+    try:
+        DATA_ROOT.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(DATA_ROOT / "novaposhta.sqlite3", timeout=0.5)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS addresses "
+                       "(id TEXT PRIMARY KEY, saved REAL NOT NULL, payload TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS warehouse_cities "
+                       "(scope TEXT, ref TEXT, city TEXT NOT NULL, saved REAL NOT NULL, PRIMARY KEY(scope, ref))")
+            if not key:
+                db.execute("DELETE FROM warehouse_cities")
+                db.execute("DELETE FROM addresses")
+                return
+            digest = hashlib.sha256(key.encode()).hexdigest()
+            if value is None:
+                row = db.execute("SELECT saved, payload FROM addresses WHERE id=?", (digest,)).fetchone()
+                if not row:
+                    return
+                age = time.time() - row[0]
+                if not 0 <= age <= STALE_CACHE_SECONDS:
+                    return
+                result = json.loads(row[1])
+                kind = key.split(":", 2)[1]
+                cls = {"settlements": Settlement, "wh": Warehouse}.get(kind)
+                if not isinstance(result["items"], list) or not isinstance(result["has_more"], bool):
+                    raise ValueError
+                if kind == "settlements" and not isinstance(result.get("total"), int):
+                    raise ValueError
+                if not cls and any(not isinstance(item, dict) or not item.get("name")
+                                   for item in result["items"]):
+                    raise ValueError
+                if cls:
+                    result["items"] = [cls(**item) for item in result["items"]]
+                return age, result
+
+            now = time.time()
+            db.execute("INSERT OR REPLACE INTO addresses VALUES (?, ?, ?)",
+                       (digest, now, json.dumps(value, default=asdict, ensure_ascii=False)))
+            scope, kind, _ = key.split(":", 2)
+            if kind == 'wh':
+                db.executemany("INSERT OR REPLACE INTO warehouse_cities VALUES (?, ?, ?, ?)",
+                               [(scope, w.ref, w.city_ref, now) for w in value["items"] if w.city_ref])
+                db.execute("DELETE FROM warehouse_cities WHERE saved < ?", (now - STALE_CACHE_SECONDS,))
+            db.execute("DELETE FROM addresses WHERE saved < ?", (now - STALE_CACHE_SECONDS,))
+            db.execute("DELETE FROM addresses WHERE rowid IN "
+                       "(SELECT rowid FROM addresses ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+                       (4096,))
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
+        log.warning("novaposhta.disk_cache_error %s", type(exc).__name__)
+
+
+def _warehouse_city(scope: str, ref: str) -> str | None:
+    path = DATA_ROOT / "novaposhta.sqlite3"
+    try:
+        if not path.is_file():
+            return None
+        with closing(sqlite3.connect(path, timeout=0.5)) as db:
+            row = db.execute("SELECT city FROM warehouse_cities WHERE scope=? AND ref=? AND saved >= ?",
+                             (scope, ref, time.time() - STALE_CACHE_SECONDS)).fetchone()
+            return row[0] if row else None
+    except (OSError, sqlite3.Error) as exc:
+        log.warning("novaposhta.warehouse_city_cache_error %s", type(exc).__name__)
+        return None
+
+
+async def cached_warehouse_city(api_key: str, ref: str) -> str | None:
+    """Validate known destinations even during an outage, without a live request."""
+    if not api_key or not ref:
+        return None
+    scope = _scope(api_key)
+    city = await asyncio.to_thread(_warehouse_city, scope, ref)
+    if city:
+        return city
+    # A read-only disk or an older cache may still have the directory page in RAM.
+    for key, (stamp, page) in sorted(_cache.items(), key=lambda entry: -entry[1][0]):
+        if not key.startswith(scope + ":wh:") or time.monotonic() - stamp > STALE_CACHE_SECONDS:
+            continue
+        for point in page["items"]:
+            if point.ref == ref and point.city_ref:
+                return point.city_ref
+    return None
+
+
+async def _directory_cache(key: str, *, allow_stale=False):
+    kind = key.split(":", 2)[1]
+    value = _cached(key)
+    source = "memory"
+    if value is None:
+        saved = await asyncio.to_thread(_disk_cache, key)
+        if saved and (allow_stale or saved[0] <= CACHE_TTL_SECONDS):
+            age, value = saved
+            _store(key, value, age=age)
+            source = "disk"
+        elif allow_stale:
+            value = _cached(key, allow_stale=True)
+    if value is not None:
+        log.info("novaposhta.cache_hit kind=%s source=%s fallback=%s count=%d",
+                 kind, source, allow_stale, len(value["items"]))
+    elif allow_stale:
+        log.warning("novaposhta.fallback_miss kind=%s", kind)
+    return value
+
+
+async def _save_directory(key: str, value: dict):
+    _store(key, value)
+    log.info("novaposhta.api_result kind=%s count=%d", key.split(":", 2)[1], len(value["items"]))
+    await asyncio.to_thread(_disk_cache, key, value)
+
+
 async def search_settlements(api_key: str, query: str,
                              limit: int = CITY_LIMIT, page: int = 1,
                              return_meta: bool = False):
@@ -331,14 +453,14 @@ async def search_settlements(api_key: str, query: str,
     cached = _cached(key)
     if cached is None:
         async with _key_lock(key):
-            cached = _cached(key)
+            cached = await _directory_cache(key)
             if cached is None:
                 try:
                     rows = await _call(api_key, "Address", "searchSettlements", {
                         "CityName": query, "Limit": str(limit), "Page": str(page),
                     })
                 except NovaPoshtaError:
-                    cached = _cached(key, allow_stale=True)
+                    cached = await _directory_cache(key, allow_stale=True)
                     if cached is None:
                         raise
                     log.info("novaposhta.stale_cache settlements page=%s", page)
@@ -370,7 +492,7 @@ async def search_settlements(api_key: str, query: str,
                         ))
                     has_more = page * limit < total if total else len(addresses) >= limit
                     cached = {"items": found, "has_more": has_more, "total": total}
-                    _store(key, cached)
+                    await _save_directory(key, cached)
     return cached if return_meta else cached["items"]
 
 
@@ -416,11 +538,11 @@ async def warehouses(api_key: str, city_ref: str, settlement_ref: str = "",
     if not city_ref and not settlement_ref:
         return empty if return_meta else []
 
-    cache_key = f"{_scope(api_key)}:wh:{city_ref}:{settlement_ref}:{query.casefold()}:{page}:{limit}"
+    cache_key = f"{_scope(api_key)}:wh:" + json.dumps([city_ref, settlement_ref, query.casefold(), page, limit])
     result = _cached(cache_key)
     if result is None:
         async with _key_lock(cache_key):
-            result = _cached(cache_key)
+            result = await _directory_cache(cache_key)
             if result is None:
                 base_refs = ([{"CityRef": city_ref}] if city_ref else [])
                 if settlement_ref:
@@ -477,7 +599,7 @@ async def warehouses(api_key: str, city_ref: str, settlement_ref: str = "",
                     # за помилку з іншого варіанта.
                     last_error = None
                 if last_error is not None:
-                    result = _cached(cache_key, allow_stale=True)
+                    result = await _directory_cache(cache_key, allow_stale=True)
                     if result is None:
                         raise last_error
                     log.info("novaposhta.stale_cache warehouses page=%s", page)
@@ -486,7 +608,7 @@ async def warehouses(api_key: str, city_ref: str, settlement_ref: str = "",
                     unique = {w.ref: w for w in found}
                     items = sorted(unique.values(), key=lambda w: (w.number == 0, w.number, w.label))
                     result = {"items": items, "has_more": provider_has_more}
-                    _store(cache_key, result)
+                    await _save_directory(cache_key, result)
     return result if return_meta else result["items"]
 
 
@@ -498,12 +620,12 @@ async def search_streets(api_key: str, settlement_ref: str, query: str,
     page = max(1, min(int(page), 1000))
     if not settlement_ref or len(query) < 2:
         return {"items": [], "has_more": False}
-    key = f"{_scope(api_key)}:streets:{settlement_ref}:{query.casefold()}:{page}:{limit}"
+    key = f"{_scope(api_key)}:streets:" + json.dumps([settlement_ref, query.casefold(), page, limit])
     cached = _cached(key)
     if cached is not None:
         return cached
     async with _key_lock(key):
-        cached = _cached(key)
+        cached = await _directory_cache(key)
         if cached is not None:
             return cached
         try:
@@ -512,7 +634,7 @@ async def search_streets(api_key: str, settlement_ref: str, query: str,
                 "Page": str(page), "Limit": str(limit),
             })
         except NovaPoshtaError:
-            stale = _cached(key, allow_stale=True)
+            stale = await _directory_cache(key, allow_stale=True)
             if stale is not None:
                 return stale
             raise
@@ -526,7 +648,7 @@ async def search_streets(api_key: str, settlement_ref: str, query: str,
              "name": str(x.get("SettlementStreetDescription") or x.get("Description") or x.get("Present") or "").strip()}
             for x in addresses if x.get("SettlementStreetDescription") or x.get("Description") or x.get("Present")
         ], "has_more": page * limit < total if total else len(addresses) >= limit}
-        _store(key, result)
+        await _save_directory(key, result)
         return result
 
 

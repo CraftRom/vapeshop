@@ -1490,6 +1490,7 @@ export default function OrderPage() {
             >
               {order.delivery_city && <div>{order.delivery_city}</div>}
               <div className="info-strong">{order.delivery_address}</div>
+            {order.shipping_promotion && <strong>Доставка за рахунок магазину · {order.shipping_promotion}</strong>}
               {/* Коди довідника показуємо лише там, де вони є: у
                   замовленнях, оформлених до появи вибору відділення,
                   їх немає й не буде. Порожній рядок «Код: —» лише

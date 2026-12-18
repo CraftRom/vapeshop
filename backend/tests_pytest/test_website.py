@@ -138,6 +138,9 @@ async def test_guest_checkout_is_csrf_protected_server_priced_and_idempotent(env
     history = (await env.get('/api/web/orders')).json()
     assert [o['id'] for o in history['items']] == [order_id]
     detail = (await env.get(f'/api/web/orders/{order_id}')).json()
+    assert detail['contact_name'] == 'Шевченко Тарас'
+    defaults = (await env.get('/api/web/checkout/defaults')).json()
+    assert (defaults['contact_surname'], defaults['contact_name']) == ('Шевченко', 'Тарас')
     assert detail['items'] == [{'name': 'Рідина 30 мл', 'qty': 2, 'price': '600.00'}]
     assert (await env.post(f'/api/web/orders/{order_id}/cancel', headers=headers)).json() == {'cancelled': True}
     status = (await env.get('/api/web/checkout/status', params={'checkout_key': 'site-checkout-0001'})).json()
@@ -606,3 +609,31 @@ def test_site_nginx_routes_sitemap_sections_rss_and_indexnow_before_static():
     assert sections < static and key < static, 'regex locations match in order: API routes must come first'
     assert "location = /blog/rss.xml" in block and "/api/public/seo/blog-rss.xml" in block
     assert 'location ~ "^/sitemap[^/]*\\.xml$" { return 404; }' in block
+
+
+@pytest.mark.asyncio
+async def test_cached_destination_checked_before_checkout(env, monkeypatch, tmp_path):
+    from shop.services import novaposhta as np, shop_settings
+    monkeypatch.setattr(shop_settings, '_cache', None)
+    monkeypatch.setattr(settings, 'novaposhta_api_key', 'qa-directory')
+    monkeypatch.setattr(np, 'DATA_ROOT', tmp_path)
+    monkeypatch.setattr(np, '_cache', {})
+
+    async def provider(payload):
+        return {'success': True, 'data': [{'Ref': 'wh1', 'Number': '1', 'CityRef': 'kyiv',
+                                         'Description': 'Відділення №1'}]}
+
+    monkeypatch.setattr(np, '_post', provider)
+    response = await env.get('/api/web/delivery/warehouses?city_ref=kyiv&q=1')
+    assert response.json()['items'][0]['ref'] == 'wh1'
+    np._cache.clear()
+    assert await np.cached_warehouse_city('other-key', 'wh1') is None
+    headers = await csrf(env)
+    quote = await env.post('/api/web/checkout/quote', headers=headers, json={'items': [{'product_id': 1, 'qty': 2}]})
+    data = address(quote_token=quote.json()['quote_token'], delivery_city_ref='lviv', delivery_warehouse_ref='wh1')
+    assert (await env.post('/api/web/checkout', headers=headers, json=data)).status_code == 422
+    assert await env.session.scalar(select(m.Order)) is None
+    data['delivery_city_ref'] = 'kyiv'
+    assert (await env.post('/api/web/checkout', headers=headers, json=data)).status_code == 200
+    saved = await env.session.scalar(select(m.Order))
+    assert saved.delivery_city_ref == 'kyiv' and saved.delivery_warehouse_ref == 'wh1'

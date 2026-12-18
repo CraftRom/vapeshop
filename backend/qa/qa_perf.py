@@ -9,18 +9,33 @@ c = TestClient(app); r = Report("PERFORMANCE")
 A = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"login":"admin","password":"secret"}).json()["access_token"]}
 cat = c.post("/api/catalog/categories", json={"name":"К","sort_order":0,"is_active":True}, headers=A).json()
 print("наповнення: 200 товарів, 60 клієнтів, 200 замовлень…")
+def seed(path, **kwargs):
+    response = c.post(path, **kwargs)
+    assert response.is_success, (path, response.status_code, response.text[:160])
+    return response.json()
+
+
 for i in range(200):
-    c.post("/api/catalog/products", json={"category_id":cat["id"],"name":f"Товар {i}",
+    seed("/api/catalog/products", json={"category_id":cat["id"],"name":f"Товар {i}",
         "description":"опис "*20,"price":str(100+i),"stock":50,"is_active":True}, headers=A)
 heads=[]
 for i in range(60):
-    h = init_data(20000+i); c.post("/api/shop/age-confirm", headers=h); heads.append(h)
-    c.post("/api/shop/cart", json={"product_id":1,"delta":2}, headers=h)
+    h = init_data(20000+i)
+    seed("/api/shop/age-confirm", headers=h)
+    heads.append(h)
+    # Spread initial carts across the catalog. Using SKU 1 for all 60
+    # customers consumes its 50 units before the fixture is fully populated.
+    seed("/api/shop/cart", json={"product_id": i + 1, "delta": 2}, headers=h)
+order_ids = set()
 for i in range(200):
     h = heads[i % 60]
-    c.post("/api/shop/cart", json={"product_id":(i % 50)+1,"delta":1}, headers=h)
-    c.post("/api/shop/checkout", json={"contact_surname":"Ш","contact_name":"К",
+    seed("/api/shop/cart", json={"product_id":(i % 50)+1,"delta":1}, headers=h)
+    order = seed("/api/shop/checkout", json={"contact_surname":"Ш","contact_name":"К",
         "contact_phone":"+380671112233","city":"К","address":"1","payment_method":"cod"}, headers=h)
+
+    order_ids.add(order["order_id"])
+assert len(order_ids) == 200, len(order_ids)
+
 
 def bench(label, fn, n=20, budget_ms=900):
     times=[]

@@ -7,6 +7,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, Message
 
 from bot import keyboards as kb
+from bot.callback_numbers import number
 from shop import bots
 from shop.telegram_text import split_html, units, answer_html, CAPTION_LIMIT
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -45,17 +46,25 @@ async def catalog_callback(callback: CallbackQuery, repo: Repository) -> None:
 
 async def _render_products(callback, repo, cat_id=None, page=0, scope=None):
     scope = scope or f"cat:{cat_id}"
-    kind, value = scope.split(":")
+    try:
+        kind, value = scope.split(":")
+        if kind in {"cat", "sub", "root"}:
+            value = number(value)
+        elif kind != "shelf" or value not in {"all", "new", "sale"}:
+            raise ValueError
+    except ValueError:
+        await callback.answer("Кнопка застаріла", show_alert=True)
+        return
     filters = {}; children = []; category = None
     if kind in {"cat", "sub", "root"}:
         if kind == "root":
-            category = await repo.get_category(int(value))
-            filters['category_id'] = int(value)
-            children = await repo.list_subcategories(category_id=int(value), channel="miniapp")
+            category = await repo.get_category(value)
+            filters['category_id'] = value
+            children = await repo.list_subcategories(category_id=value, channel="miniapp")
         else:
             # Old cat buttons refer to categories migrated into subcategories.
-            category = await repo.get_subcategory(int(value))
-            filters['subcategory_id'] = int(value)
+            category = await repo.get_subcategory(value)
+            filters['subcategory_id'] = value
         if not category or not category.is_active:
             await callback.answer("Розділ недоступний", show_alert=True)
             return
@@ -88,14 +97,24 @@ async def open_category(callback: CallbackQuery, repo: Repository):
 
 @router.callback_query(F.data.startswith("catpage:") | F.data.startswith("browse:"))
 async def page_category(callback: CallbackQuery, repo: Repository):
-    parts=callback.data.split(":")
-    scope=f"cat:{parts[1]}" if parts[0]=='catpage' else ':'.join(parts[1:-1])
-    await _render_products(callback, repo, page=int(parts[-1]), scope=scope)
+    try:
+        scope, raw_page = callback.data.split(":", 1)[1].rsplit(":", 1)
+        if callback.data.startswith("catpage:"):
+            scope = "cat:" + scope
+        page = number(raw_page, allow_zero=True)
+    except (ValueError, IndexError):
+        await callback.answer("Кнопка застаріла", show_alert=True)
+        return
+    await _render_products(callback, repo, page=page, scope=scope)
 
 
 @router.callback_query(F.data.startswith("prod:"))
 async def open_product(callback: CallbackQuery, repo: Repository, user: User) -> None:
-    product_id = int(callback.data.split(":")[1])
+    try:
+        product_id = number(callback.data.partition(":")[2])
+    except ValueError:
+        await callback.answer("Кнопка застаріла", show_alert=True)
+        return
     product = await repo.get_product(product_id)
     if not product or not product.published_in("miniapp"):
         await callback.answer("Товар більше недоступний", show_alert=True)
@@ -153,7 +172,7 @@ def product_text(product):
 async def product_details(callback: CallbackQuery, repo: Repository):
     try:
         _, raw_id, raw_page = callback.data.split(":")
-        product_id, page = int(raw_id), max(0, int(raw_page))
+        product_id, page = number(raw_id), number(raw_page, allow_zero=True)
     except (ValueError, IndexError):
         await callback.answer("Кнопка застаріла", show_alert=True)
         return

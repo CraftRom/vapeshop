@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from shop.config import settings
+from shop.services import shipping_promotions as shipping
 from shop.formatting import money as format_money
 from shop.services.shop_settings import get_shop_settings
 from shop.services.identity import safe_telegram_first_name
@@ -188,6 +189,7 @@ class CheckoutQuote:
     total: Decimal
     currency: str
     token: str
+    shipping_offers: list[dict]
 
     def payload(self) -> dict:
         # Decimal strings keep cents intact all the way to the browser.
@@ -196,6 +198,7 @@ class CheckoutQuote:
             "discount_source": self.discount_source,
             "bonus_available": f"{self.bonus_available:.2f}",
             "bonus_used": f"{self.bonus_used:.2f}", "total": f"{self.total:.2f}",
+            "shipping_offers": self.shipping_offers,
             "currency": self.currency, "quote_token": self.token,
         }
 
@@ -242,10 +245,13 @@ async def checkout_quote(repo: Repository, user: User, *, promo_code=None,
         "source": source, "promo": promo_id, "bonus": f"{bonus:.2f}",
         "total": f"{total:.2f}",
     }
+    offers = await shipping.progress(repo, lines)
+    if benefit := shipping.awarded(offers):
+        snapshot["shipping_promotion"] = benefit
     token = hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False)
                            .encode()).hexdigest()
     return CheckoutQuote(lines, subtotal, discount, source, promo_id,
-                         available, bonus, total, shop.currency, token)
+                         available, bonus, total, shop.currency, token, offers)
 
 
 async def _checkout_replay(repo, user_id, checkout_key):
@@ -305,6 +311,7 @@ async def create_order(
     draft = Order(
         id=0, user_id=user.id, subtotal=subtotal, discount=discount,
         bonus_used=bonus_used, total=total, promo_code_id=promo_id,
+        shipping_promotion=shipping.awarded(quote.shipping_offers),
         attribution=attribution or {"source": "telegram_bot", "medium": "bot", "channel":"telegram_bot"},
         payment_method=payment_method, checkout_key=(checkout_key or "").strip() or None,
         # Бот, через якого оформлено (contextvar ставить middleware бота або
@@ -342,6 +349,8 @@ async def create_order(
 
     if atomic_result is not None:
         order, atomic_status = atomic_result
+        if atomic_status == "shipping":
+            return None, CHECKOUT_CHANGED
         if atomic_status == "stock":
             return None, "Змінилася наявність: товар уже забрав інший покупець"
         if atomic_status == "cart":

@@ -86,6 +86,18 @@ async def send_chunk(repo: Repository, broadcast: Broadcast, size: int) -> tuple
                 pending_at.append(next_at)
 
     try:
+        if getattr(current, "shipping_promotion_id", None):
+            from dataclasses import replace
+            from shop.services.shipping_promotions import message_text
+            try:
+                from shop.services.broadcast_content import validate_content
+                current = replace(current, text=await message_text(repo, current))
+                # Terms can change after scheduling, including the length of a photo caption.
+                validate_content(current.text, current.photo_url, current.text_format,
+                                 current.button_text, current.button_url)
+            except ValueError as exc:
+                stopped = await repo.release_broadcast(current.id, owner, error=str(exc), failed=True)
+                return 0, stopped
         client = httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=False,
                                   limits=httpx.Limits(max_connections=CONCURRENCY, max_keepalive_connections=CONCURRENCY))
         from shop.services.shop_settings import get_shop_settings
