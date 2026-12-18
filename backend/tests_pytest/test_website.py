@@ -422,7 +422,10 @@ async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
     assert not await seo.page_exists(repo, '/no-such-page')
     sitemap = await seo.sitemap(repo)
     assert '/product/1-' in sitemap and '/product/2-' in sitemap and '/product/5-' not in sitemap
-    assert 'Sitemap: https://shop.example.com/sitemap.xml' in await seo.robots(repo)
+    robots = await seo.robots(repo)
+    assert 'Sitemap: https://shop.example.com/sitemap.xml' in robots
+    # Рендерер Google мусить отримати дані SPA: site-config, каталог, документи, блог.
+    assert 'Allow: /api/public/\n' in robots and 'Disallow: /api/\n' in robots
     assert seo.slugify("Рідина Ґудзик з'їсти 30 мл") == 'ridyna-gudzyk-zisty-30-ml'
 
 
