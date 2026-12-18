@@ -40,6 +40,7 @@
 .guide-list { margin-bottom: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.55; }
 .guide-list li::marker { color: var(--action-primary-bg); }
 .guide-table { overflow-x: auto; }
+.guide-table:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 .guide-table table { width: 100%; font-size: 14px; }
 .guide-table th, .guide-table td { vertical-align: top; line-height: 1.5; }
 .guide-table tbody th { padding: 12px; border-top: 1px solid var(--line-soft); white-space: nowrap; font-size: 14px; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--text-primary); background: none; position: static; }

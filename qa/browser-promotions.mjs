@@ -9,7 +9,7 @@ try {
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     const offers = [{
-      id: 8, title: 'Три товари з безкоштовною доставкою', categories: { 1: 'Аксесуари' },
+      id: 8, title: 'Безкоштовна доставка аксесуарів', categories: { 1: 'Аксесуари' },
       origin: 'broadcast', status: 'scheduled', revision: 1, enabled: true, min_qty: 3, min_amount: 0,
       starts_on: '2099-01-01', ends_on: '2099-12-31', broadcasts: [{ id: 5, title: 'Для постійних клієнтів', status: 'draft' }],
     }]

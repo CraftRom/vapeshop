@@ -27,9 +27,13 @@ async function render(role,entry='/instructions'){
   while(!dom.window.document.querySelector('#guide-title')&&Date.now()<until)await new Promise(r=>setTimeout(r,10))
   return dom
 }
-const tick=()=>new Promise(r=>setTimeout(r,30))
+async function waitFor(condition) {
+  const until=Date.now()+4000
+  while(!condition() && Date.now()<until) await new Promise(r=>setTimeout(r,15))
+  assert.ok(condition(), 'navigation or search did not finish')
+}
 const topics=(dom)=>[...dom.window.document.querySelectorAll('.guide-nav-item')].map(n=>n.dataset.topic)
-const title=(dom)=>dom.window.document.querySelector('#guide-title').textContent
+const title=(dom)=>dom.window.document.querySelector('#guide-title')?.textContent
 function type(dom,input,value){
   const setter=Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set
   setter.call(input,value);input.dispatchEvent(new dom.window.Event('input',{bubbles:true}))
@@ -80,13 +84,16 @@ test('navigation updates the address, search finds word forms and jumps to the b
   const dom=await render('shop_admin')
   const doc=dom.window.document
   try{
-    doc.querySelector('[data-topic="promos"]').click();await tick()
+    doc.querySelector('[data-topic="promos"]').click()
+    await waitFor(()=>title(dom)==='Промокоди' && doc.querySelector('[data-where]').textContent==='/instructions?topic=promos')
     assert.equal(title(dom),'Промокоди')
     assert.equal(doc.querySelector('[data-where]').textContent,'/instructions?topic=promos')
-    type(dom,doc.querySelector('input[aria-label="Пошук в інструкції"]'),'накладна');await tick()
+    type(dom,doc.querySelector('input[aria-label="Пошук в інструкції"]'),'накладна')
+    await waitFor(()=>[...doc.querySelectorAll('.guide-hit')].some(h=>h.textContent.includes('Накладна (ТТН)')))
     const hits=[...doc.querySelectorAll('.guide-hit')]
     assert.ok(hits.some(h=>h.textContent.includes('Накладна (ТТН)')),'«накладна» finds «Накладна (ТТН)»')
-    hits.find(h=>h.textContent.includes('Накладна (ТТН)')).click();await tick()
+    hits.find(h=>h.textContent.includes('Накладна (ТТН)')).click()
+    await waitFor(()=>title(dom)==='Замовлення' && doc.querySelector('[data-where]').textContent==='/instructions?topic=orders')
     assert.equal(title(dom),'Замовлення')
     assert.equal(doc.querySelector('[data-where]').textContent,'/instructions?topic=orders')
   }finally{dom.window.close()}
@@ -103,9 +110,11 @@ test('SKU decoder matches the server check digit and explains a typo',async()=>{
   try{
     const input=doc.querySelector('input[aria-label="Артикул для перевірки"]')
     assert.match(doc.querySelector('.sku-verdict').textContent,/коректний/)
-    type(dom,input,'ELF-0012-004571-7');await tick()
+    type(dom,input,'ELF-0012-004571-7')
+    await waitFor(()=>doc.querySelector('.sku-verdict')?.textContent.includes('має бути 4'))
     assert.match(doc.querySelector('.sku-verdict').textContent,/має бути 4/)
-    type(dom,input,'ELF-ELFB-G452A25H');await tick()
+    type(dom,input,'ELF-ELFB-G452A25H')
+    await waitFor(()=>doc.querySelector('.sku-verdict')?.textContent.includes('не стандарт'))
     assert.match(doc.querySelector('.sku-verdict').textContent,/не стандарт/)
   }finally{dom.window.close()}
 })
