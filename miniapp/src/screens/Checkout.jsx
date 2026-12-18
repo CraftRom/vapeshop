@@ -908,12 +908,16 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       </div>
 
       {toWarehouse ? (
-      <div className="field combo">
+      <div className="field combo" onBlur={event => {
+        // An error above the list moves the option between pointer down and click.
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setTouched(t => ({ ...t, address: true }))
+        }
+      }}>
         <label htmlFor="address"><span>Відділення або поштомат</span><Requirement /></label>
         <Field id="address" required aria-required="true" className={cls('address')}
           value={form.address} onChange={(e) => changeAddress(e.target.value)}
           onFocus={() => setPointsOpen(true)}
-          onBlur={() => setTouched((t) => ({ ...t, address: true }))}
           autoComplete="off" placeholder="Номер відділення, поштомату або вулиця" />
         {hint('address')}
         {directory && !cityPick && !manualCity && form.city.trim().length > 0 && (

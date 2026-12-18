@@ -7,8 +7,8 @@ let checks = 0
 const check = (condition, label) => { assert.ok(condition, label); checks++; console.log(`PASS ${label}`) }
 const tokens = ['a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64)]
 
-async function setup(width = 390, directory = false) {
-  const context = await browser.newContext({ viewport: { width, height: 820 } })
+async function setup(width = 390, directory = false, hasTouch = false) {
+  const context = await browser.newContext({ hasTouch, viewport: { width, height: 820 } })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -148,8 +148,8 @@ try {
     check(JSON.stringify(state.checkoutCalls[0]) === JSON.stringify(state.checkoutCalls[1]), 'невідомий результат перевіряється повтором незмінного payload і ключа')
     await context.close()
   }
-  for (const manual of [true, false]) {
-    const { page, context, state } = await setup(390, true)
+  for (const [manual, touch] of [[true, false], [false, false], [false, true]]) {
+    const { page, context, state } = await setup(390, true, touch)
     await page.locator('#city').fill('Зелене')
     await page.getByRole('option', { name: /Зелене/ }).click()
     await page.locator('#address').focus()
@@ -157,6 +157,7 @@ try {
     await point.waitFor()
     check(state.directoryQuery.get('settlement_ref') === 's1', 'відділення села шукаються за SettlementRef')
     if (manual) await page.locator('#address').fill('Відділення 2')
+    else if (touch) await point.tap()
     else await point.click()
     await page.getByRole('button', { name: 'Підтвердити замовлення', exact: true }).click()
     await page.locator('.order-success').waitFor()
