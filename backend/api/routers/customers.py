@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_, select
 
 from api.auth import Principal, require_staff
+from shop import models as m
 from shop import security_log as security
 from api.schemas import CustomerOut, CustomerPatch, CustomerPage
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 from shop.services import order_business
+from shop.services.website_identity import _owned_user_ids
 
 router = APIRouter(dependencies=[Depends(require_staff)])
 
@@ -21,7 +24,8 @@ async def list_customers(
     paginated: bool = False,
     repo: Repository = Depends(get_repo),
 ):
-    items = await repo.list_users(search=search, blocked=blocked, limit=limit, offset=offset)
+    from shop.services.customer_profile import enrich
+    items = await enrich(repo, await repo.list_users(search=search, blocked=blocked, limit=limit, offset=offset))
     if not paginated:
         return items
     total = await repo.count_filtered_users(search=search, blocked=blocked)
@@ -34,12 +38,13 @@ async def get_customer(customer_id: int, repo: Repository = Depends(get_repo)):
     user = await repo.get_user(customer_id)
     if not user:
         raise HTTPException(404, "Клієнта не знайдено")
-    return user
+    from shop.services.customer_profile import enrich
+    return (await enrich(repo, [user]))[0]
 
 
 @router.get("/{customer_id}/summary")
 async def customer_summary(customer_id: int, repo: Repository = Depends(get_repo)):
-    """Картка клієнта: статистика покупок, категорії, чати."""
+    """Картка клієнта: ім'я з Google, статистика покупок, категорії, чати."""
     from shop.services.customer_profile import summary
     user = await repo.get_user(customer_id)
     if not user:
@@ -75,7 +80,8 @@ async def patch_customer(
         # з'явились бонуси чи чому його заблоковано.
         security.record("security.customer.changed", actor=who.login,
                         role=who.role.value, customer=customer_id, reason=", ".join(changes))
-    return await repo.get_user(customer_id)
+    from shop.services.customer_profile import enrich
+    return (await enrich(repo, [await repo.get_user(customer_id)]))[0]
 
 
 @router.get("/{customer_id}/wishlists")
@@ -114,11 +120,50 @@ async def customer_wishlists(
     ]
 
 
+async def _website_identity(repo: Repository, user_id: int):
+    # Лише для персоналу. Записи обʼєднуються тільки тоді, коли покупець
+    # довів, що це він: вхід через Google, гостьова сесія чи привʼязка Telegram.
+    # Ніколи не вгадуємо власника за телефоном одержувача із замовлення.
+    alias_account_ids = select(m.WebsiteAccountUser.account_id).where(
+        m.WebsiteAccountUser.user_id == user_id
+    )
+    return await repo.s.scalar(select(m.WebsiteAccount).where(or_(
+        m.WebsiteAccount.user_id == user_id,
+        m.WebsiteAccount.linked_telegram_user_id == user_id,
+        m.WebsiteAccount.id.in_(alias_account_ids),
+    )).limit(1))
+
+
+@router.get("/{customer_id}/identity")
+async def customer_identity(customer_id: int, repo: Repository = Depends(get_repo)):
+    """Повʼязані записи покупця (сайт, Google, Telegram) для картки в панелі."""
+    if not await repo.get_user(customer_id):
+        raise HTTPException(404, 'Клієнта не знайдено')
+    account = await _website_identity(repo, customer_id)
+    if account is None:
+        return {'linked': False, 'user_ids': [customer_id]}
+    ids = await _owned_user_ids(repo, account)
+    return {
+        'linked': True,
+        'user_ids': ids,
+        'google_connected': bool(account.google_sub),
+        'email': account.email if account.google_sub else None,
+        'telegram_connected': bool(account.linked_telegram_user_id),
+        'note': 'Історія покупок обʼєднана для перегляду. Бонусні рахунки різних user_id не переносяться автоматично.',
+    }
+
+
 @router.get("/{customer_id}/orders")
 async def customer_orders(customer_id: int, limit: int = Query(200, ge=1, le=500),
                           offset: int = Query(0, ge=0), paginated: bool = False,
                           repo: Repository = Depends(get_repo)):
-    orders = await repo.list_orders(user_id=customer_id, limit=limit, offset=offset)
+    if not await repo.get_user(customer_id):
+        raise HTTPException(404, 'Клієнта не знайдено')
+    account = await _website_identity(repo, customer_id)
+    ids = await _owned_user_ids(repo, account) if account else [customer_id]
+    # Одна стрічка за всіма доведеними особами покупця. Власник замовлення
+    # (user_id) не змінюється: бонуси й лічильники лишаються за своїм записом.
+    orders = await repo.list_orders(user_id=ids, limit=limit, offset=offset)
     items = [
         {
             "id": o.id, "status": o.status.value, "total": o.total,
@@ -134,6 +179,6 @@ async def customer_orders(customer_id: int, limit: int = Query(200, ge=1, le=500
 
     if not paginated:
         return items
-    total = await repo.count_filtered_orders(user_id=customer_id)
+    total = await repo.count_filtered_orders(user_id=ids)
     return dict(items=items, total=total, limit=limit, offset=offset,
                 has_more=offset + len(items) < total)

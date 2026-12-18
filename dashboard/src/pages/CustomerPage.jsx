@@ -12,7 +12,7 @@ import { usePagedResource } from '../components/usePagedResource'
 import { EVENTS } from '../storageKeys'
 import { BonusForm } from './Customers'
 
-// Customer card: who the buyer is (Telegram profile),
+// Customer card: who the buyer is (name and email from the Google sign-in, Telegram profile),
 // purchase statistics across all proven identities, order history and every
 // conversation with them — order chats and support threads — in one place.
 
@@ -55,7 +55,7 @@ function Orders({ customerId }) {
     window.addEventListener(EVENTS.ordersChanged, onChanged)
     return () => window.removeEventListener(EVENTS.ordersChanged, onChanged)
   }, [customerId, load])
-  return <SectionCard title="Замовлення" description="Усі замовлення клієнта з Mini App і бота">
+  return <SectionCard title="Замовлення" description="Усі замовлення клієнта з сайту, Mini App і бота">
     <ErrorBar error={error} />
     {error && <button className="btn ghost small" disabled={loading} onClick={load}>Оновити замовлення</button>}
     {orders && <Pagination page={page} total={total} count={orders.length} loading={loading} onPage={setPage} />}
@@ -165,13 +165,17 @@ export default function CustomerPage() {
     <ErrorBar error={error} />
 
     <div className="customer-identity u-mb-4" aria-label="Як звʼязатися">
+      {summary.google_connected && <StateBadge tone="success">Google</StateBadge>}
       {summary.telegram_connected && <StateBadge tone="success">Telegram</StateBadge>}
       {customer.is_blocked && <StateBadge tone="danger">заблокований</StateBadge>}
+      {summary.email && <a href={`mailto:${summary.email}`}>{summary.email}</a>}
       {phone && <a href={phoneHref(phone)}>{phone}</a>}
       {customer.tg_id > 0 && customer.username && <a href={`https://t.me/${customer.username}`} target="_blank" rel="noopener noreferrer">@{customer.username}</a>}
       <span className="faint">клієнт з {date(customer.created_at)}</span>
       {customer.referral_code && <span className="faint">реф. код <span className="mono">{customer.referral_code}</span></span>}
     </div>
+
+    {summary.user_ids.length > 1 && <p className="faint">Обʼєднано записи покупця: {summary.user_ids.join(', ')} (сайт, Telegram). Статистика й замовлення — по всіх.</p>}
 
     <section className="grid k4 u-mb-4" aria-label="Статистика покупок">
       <Metric label="Сума покупок" value={money(stats.revenue)} sub={`завершених продажів: ${stats.sales}`} tone="accent" />

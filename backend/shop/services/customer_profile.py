@@ -1,5 +1,11 @@
 """Customer card for the dashboard: who the buyer is, what they buy, how to
-reach them. Statistics cover the customer's own Telegram profile.
+reach them (ported from ACCORD NICHE).
+
+Website buyers have no Telegram name: their name and email come from the
+Google account they signed in with (WebsiteAccount.display_name / email).
+Statistics cover every proven identity of the customer (Google account,
+guest profiles moved to it, linked Telegram profile) — the same set the order
+history uses — and never guess ownership from a phone typed into a form.
 """
 from __future__ import annotations
 
@@ -11,8 +17,46 @@ from shop import models as m
 from shop.entities import OrderStatus
 from shop.services import order_business
 from shop.services.commerce_workspace import channel_expression
+from shop.services.website_identity import _owned_user_ids
 
-CHANNELS = {"miniapp": "Mini App", "bot": "Бот", "unknown": "Невідомо"}
+CHANNELS = {"website": "Сайт", "miniapp": "Mini App", "bot": "Бот", "unknown": "Невідомо"}
+
+
+async def accounts_for(repo, user_ids) -> dict[int, m.WebsiteAccount]:
+    """Website account of each customer id (own, linked Telegram or alias)."""
+    ids = list({int(i) for i in user_ids})
+    if not ids:
+        return {}
+    aliases = dict((await repo.s.execute(select(m.WebsiteAccountUser.user_id, m.WebsiteAccountUser.account_id)
+                                          .where(m.WebsiteAccountUser.user_id.in_(ids)))).all())
+    rows = (await repo.s.scalars(select(m.WebsiteAccount).where(or_(
+        m.WebsiteAccount.user_id.in_(ids), m.WebsiteAccount.linked_telegram_user_id.in_(ids),
+        m.WebsiteAccount.id.in_(list(aliases.values()) or [-1]))))).all()
+    by_id = {row.id: row for row in rows}
+    out = {}
+    for row in rows:
+        for uid in (row.user_id, row.linked_telegram_user_id):
+            if uid in ids:
+                out.setdefault(uid, row)
+    for uid, account_id in aliases.items():
+        if account_id in by_id:
+            out.setdefault(uid, by_id[account_id])
+    return out
+
+
+def identity_fields(account) -> dict:
+    """Name and email from the social sign-in (Google), never a guess."""
+    if account is None:
+        return {"display_name": None, "email": None, "google_connected": False}
+    google = bool(account.google_sub)
+    return {"display_name": (account.display_name or "").strip() or None,
+            "email": account.email if google else None, "google_connected": google}
+
+
+async def enrich(repo, customers) -> list[dict]:
+    """Customer rows with display_name, email and google_connected for the list and the card."""
+    accounts = await accounts_for(repo, [c.id for c in customers])
+    return [{**vars(c), **identity_fields(accounts.get(c.id))} for c in customers]
 
 
 def _money(value) -> str:
@@ -21,7 +65,8 @@ def _money(value) -> str:
 
 
 async def summary(repo, user) -> dict:
-    ids = [user.id]
+    account = (await accounts_for(repo, [user.id])).get(user.id)
+    ids = await _owned_user_ids(repo, account) if account else [user.id]
     orders = m.Order.user_id.in_(ids)
     sale = m.Order.business_state == order_business.BUSINESS_SALE
     lost = or_(m.Order.business_state == order_business.BUSINESS_REFUSAL, m.Order.status == OrderStatus.CANCELLED)
@@ -67,7 +112,9 @@ async def summary(repo, user) -> dict:
     sales = int(sales)
     return {
         "user_ids": ids,
-        "telegram_connected": bool(user.tg_id and user.tg_id > 0),
+        "user_ids": ids,
+        **identity_fields(account),
+        "telegram_connected": bool((user.tg_id and user.tg_id > 0) or (account and account.linked_telegram_user_id)),
         "stats": {
             "orders": int(total), "sales": sales, "lost": int(lost_count),
             "revenue": _money(revenue),

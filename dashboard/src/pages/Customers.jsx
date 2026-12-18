@@ -73,6 +73,15 @@ export function BonusForm({ customer, onClose, onSaved }) {
 
 function CustomerOrders({ customer, onClose }) {
   const [page, setPage] = useState(1)
+  const [identity, setIdentity] = useState(null)
+  const [identityError, setIdentityError] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    api.customers.identity(customer.id)
+      .then(data => { if (!cancelled) setIdentity(data) })
+      .catch(err => { if (!cancelled) setIdentityError(err.message) })
+    return () => { cancelled = true }
+  }, [customer.id])
   const fetchOrders = useCallback(() => api.customers.orders(customer.id, {
     paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE,
   }), [customer.id, page])
@@ -109,7 +118,18 @@ function CustomerOrders({ customer, onClose }) {
         <div><dt>Бонуси</dt><dd className="num">{customer.bonus_balance != null ? money(customer.bonus_balance) : '—'}</dd></div>
         {customer.is_blocked && <div><dt>Доступ</dt><dd><StateBadge tone="danger">заблокований</StateBadge></dd></div>}
       </dl>
+      <ErrorBar error={identityError} />
       <p className="u-mt-0"><Link to={`/customers/${customer.id}`}>Відкрити повну картку клієнта →</Link></p>
+      {identity?.linked && <div className="notice u-mb-3" role="status">
+        <strong>Повʼязаний профіль покупця</strong>
+        <p className="u-my-2">
+          {identity.google_connected ? 'Google підтверджено' : 'Google не підключено'}
+          {identity.telegram_connected ? ' · Telegram привʼязано' : ''}
+          {identity.email ? ` · ${identity.email}` : ''}
+        </p>
+        <p className="u-my-2">Повʼязані записи покупця: {identity.user_ids.join(', ')}.</p>
+        <small>Показано обʼєднану історію. Бонусні баланси кожного запису ведуться окремо.</small>
+      </div>}
       <ErrorBar error={ordersError} />
       {ordersError && <div className="row"><span className="faint">{orders ? 'Попередні замовлення можуть бути застарілими.' : 'Замовлення не завантажено.'}</span><button className="btn ghost small" disabled={ordersLoading} onClick={loadOrders}>Оновити замовлення</button></div>}
       {orders && <Pagination page={page} total={total} count={orders.length} loading={ordersLoading} onPage={setPage} />}
@@ -280,6 +300,7 @@ export default function Customers() {
                   <tr key={c.id} className={c.is_blocked ? 'customer-blocked' : undefined}>
                     <td>
                       <Link className="customer-name-link" to={`/customers/${c.id}`}>{customerName(c)}</Link>
+                      {c.google_connected && <StateBadge tone="neutral" className="inline-badge">Google</StateBadge>}
                       {c.is_blocked && <StateBadge tone="danger" className="inline-badge">заблокований</StateBadge>}
                       <div className="faint">{customerSubtitle(c)}</div>
                     </td>

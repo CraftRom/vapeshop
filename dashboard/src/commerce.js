@@ -19,14 +19,14 @@ export function recipientName(order) {
   if(patronymic && !name.endsWith(' '+patronymic) && name!==patronymic)name=words(name+' '+patronymic)
   return name || 'Ім’я не вказано'
 }
-/** Name to show: the Telegram name, never a placeholder id. */
+/** Name to show: Telegram name, else the name from the Google sign-in. */
 export function customerName(user={}) {
-  return (user?.first_name || '').trim() || 'Без імені'
+  return (user?.first_name || '').trim() || (user?.display_name || '').trim() || (Number(user?.tg_id)<0 ? 'Покупець сайту' : 'Без імені')
 }
-/** Second line: @username or Telegram id, phone. */
+/** Second line: email from Google, @username or Telegram id, phone. */
 export function customerSubtitle(user={}) {
   // Покупці сайту мають від'ємний технічний tg_id: це не Telegram-профіль.
-  const contact=user?.username ? '@'+user.username : user?.tg_id>0 ? `Telegram ${user.tg_id}` : user?.tg_id<0 ? 'Покупець сайту' : ''
+  const contact=user?.email || (user?.username ? '@'+user.username : user?.tg_id>0 ? `Telegram ${user.tg_id}` : user?.tg_id<0 ? `Покупець сайту #${user.id}` : '')
   return [contact, user?.phone].filter(Boolean).join(' · ')
 }
 export function customerContact(user={}) {

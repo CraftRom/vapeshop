@@ -408,6 +408,7 @@ export const api = {
     orders: (id, params) => request(`/customers/${id}/orders`, { params }),
     get: (id) => request(`/customers/${id}`),
     summary: (id) => request(`/customers/${id}/summary`),
+    identity: (id) => request(`/customers/${id}/identity`),
     wishlists: (id) => request(`/customers/${id}/wishlists`),
   },
 
