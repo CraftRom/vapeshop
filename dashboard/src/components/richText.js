@@ -152,3 +152,104 @@ export function markdownBlocks(body) {
   return blocks
 }
 
+
+// ------------------------------------------------ вставка з Word, Google Docs і сайтів
+
+const BLOCK_TAGS = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'ASIDE', 'TABLE', 'TR', 'FIGURE'])
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'HEAD', 'TITLE', 'META', 'LINK', 'NOSCRIPT', 'TEMPLATE', 'IMG', 'SVG', 'IFRAME', 'OBJECT', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'])
+
+function styleFlags(el) {
+  const style = (el.getAttribute?.('style') || '').toLowerCase()
+  const weight = style.match(/font-weight\s*:\s*(\w+)/)?.[1]
+  return {
+    // Google Docs обгортає весь документ у <b style="font-weight:normal">.
+    bold: weight ? weight === 'bold' || Number(weight) >= 600 : null,
+    italic: /font-style\s*:\s*italic/.test(style) ? true : null,
+  }
+}
+
+function wrapInline(text, mark) {
+  const lead = text.match(/^\s*/)[0], trail = text.match(/\s*$/)[0], core = text.trim()
+  if (!core) return text
+  // Уже розмічене не обгортаємо вдруге: «****» Markdown не розпізнає.
+  if (core.startsWith(mark) && core.endsWith(mark)) return text
+  return lead + mark + core + mark + trail
+}
+
+function inlineMarkdown(node) {
+  if (node.nodeType === 3) return node.nodeValue.replace(/[\s\u00a0]+/g, ' ')
+  if (node.nodeType !== 1 || SKIP_TAGS.has(node.nodeName)) return ''
+  const tag = node.nodeName
+  if (tag === 'BR') return '\n'
+  let inner = Array.from(node.childNodes).map(inlineMarkdown).join('')
+  const flags = styleFlags(node)
+  const bold = flags.bold ?? (tag === 'B' || tag === 'STRONG')
+  const italic = flags.italic ?? (tag === 'I' || tag === 'EM')
+  if (tag === 'A') {
+    const href = (node.getAttribute('href') || '').trim()
+    const label = inner.trim()
+    if (label && /^(https?:\/\/|\/(?!\/)|mailto:|tel:)/i.test(href) && href !== label) return `[${label}](${href})`
+    return inner
+  }
+  if (bold) inner = wrapInline(inner, '**')
+  if (italic) inner = wrapInline(inner, '*')
+  return inner
+}
+
+function listMarkdown(list, depth) {
+  const ordered = list.nodeName === 'OL'
+  let n = 0
+  return Array.from(list.children).filter((li) => li.nodeName === 'LI').map((li) => {
+    const nested = Array.from(li.children).filter((c) => c.nodeName === 'UL' || c.nodeName === 'OL')
+    const text = Array.from(li.childNodes).filter((c) => !nested.includes(c)).map(inlineMarkdown).join('').replace(/\s+/g, ' ').trim()
+    n += 1
+    const line = '  '.repeat(depth) + (ordered ? `${n}. ` : '- ') + text
+    return [line, ...nested.map((sub) => listMarkdown(sub, depth + 1))].filter((l) => l.trim()).join('\n')
+  }).join('\n')
+}
+
+function blocksOf(node, out) {
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === 3) { if (child.nodeValue.trim()) out.push({ inline: inlineMarkdown(child) }); continue }
+    if (child.nodeType !== 1 || SKIP_TAGS.has(child.nodeName)) continue
+    const tag = child.nodeName
+    const heading = tag.match(/^H([1-6])$/)
+    if (heading) { const text = inlineMarkdown(child).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim(); if (text) out.push({ block: (Number(heading[1]) <= 2 ? '## ' : '### ') + text }); continue }
+    if (tag === 'UL' || tag === 'OL') { const text = listMarkdown(child, 0); if (text) out.push({ block: text }); continue }
+    if (tag === 'BLOCKQUOTE') { const text = htmlToMarkdown(child); if (text) out.push({ block: text.split('\n').map((l) => (l.trim() ? '> ' + l : '>')).join('\n') }); continue }
+    if (tag === 'HR') { out.push({ block: '---' }); continue }
+    if (tag === 'TD' || tag === 'TH') { const text = inlineMarkdown(child).trim(); if (text) out.push({ inline: text + ' ' }); continue }
+    if (BLOCK_TAGS.has(tag) || tag === 'LI' || tag === 'TBODY' || tag === 'THEAD' || tag === 'BODY' || tag === 'HTML') {
+      const hasBlocks = Array.from(child.children).some((c) => BLOCK_TAGS.has(c.nodeName) || /^(H[1-6]|UL|OL|BLOCKQUOTE|HR|TBODY|THEAD)$/.test(c.nodeName))
+      if (hasBlocks) { out.push({ break: true }); blocksOf(child, out); out.push({ break: true }); continue }
+      const text = inlineMarkdown(child).replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').trim()
+      if (text) out.push({ block: text })
+      continue
+    }
+    out.push({ inline: inlineMarkdown(child) })
+  }
+  return out
+}
+
+/**
+ * HTML з буфера обміну → Markdown редактора: заголовки, абзаци, списки,
+ * жирний, курсив, посилання, цитати. Стилі, кольори, шрифти й зображення
+ * відкидаються — на сайті й у Mini App текст має однаковий вигляд.
+ */
+export function htmlToMarkdown(root) {
+  const parts = []
+  let line = ''
+  const flushLine = () => { if (line.trim()) parts.push(line.trim()); line = '' }
+  for (const item of blocksOf(root, [])) {
+    if (item.inline !== undefined) { line += item.inline; continue }
+    flushLine()
+    if (item.block) parts.push(item.block)
+  }
+  flushLine()
+  return parts.join('\n\n').replace(/\*\*\s*\*\*/g, '').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** Чи варто розбирати HTML: звичайний текст із браузера теж приходить як HTML, але без розмітки. */
+export function htmlHasStructure(html) {
+  return /<(h[1-6]|ul|ol|li|b|strong|i|em|a\s|blockquote|p[\s>]|br)/i.test(String(html || ''))
+}

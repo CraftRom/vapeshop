@@ -34,3 +34,16 @@ test('"Структурувати" turns pasted plain text into headings, paragr
 test('preview splits headings and lists even without blank lines', () => {
   assert.deepEqual(markdownBlocks('## H\nтекст\n- a\n- b').map((b) => b.type), ['h2', 'p', 'ul'])
 })
+
+test('paste from Word or a site keeps structure and drops styles', async () => {
+  const { JSDOM } = await import('jsdom')
+  const { htmlToMarkdown, htmlHasStructure } = await import('../src/components/richText.js')
+  const md = (html) => htmlToMarkdown(new JSDOM(html).window.document.body)
+  const html = '<h1>Одноразки</h1><p style="color:red">Рідина <b>вже</b> всередині, <i>без</i> заправки. <a href="https://vapora.pp.ua/catalog">Каталог</a></p><ul><li>Elf Bar</li><li>Lost Mary<ul><li>MO5000</li></ul></li></ul><ol><li>Відкрити</li><li>Затягнутись</li></ol><script>alert(1)</script>'
+  assert.equal(md(html), '## Одноразки\n\nРідина **вже** всередині, *без* заправки. [Каталог](https://vapora.pp.ua/catalog)\n\n- Elf Bar\n- Lost Mary\n  - MO5000\n\n1. Відкрити\n2. Затягнутись')
+  // Google Docs обгортає все в <b style="font-weight:normal"> — це не жирний.
+  assert.equal(md('<b style="font-weight:normal"><p><span style="font-weight:700">Важливо</span>: текст</p></b>'), '**Важливо**: текст')
+  assert.equal(md('<p><a href="javascript:alert(1)">клік</a></p>'), 'клік', 'unsafe links become plain text')
+  assert.ok(htmlHasStructure('<p>a</p>'))
+  assert.ok(!htmlHasStructure('<span>plain</span>'))
+})
