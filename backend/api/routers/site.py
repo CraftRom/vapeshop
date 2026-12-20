@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import OrderedDict
+from dataclasses import replace
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -101,13 +102,53 @@ def _sellable(p) -> bool:
     return bool(p.published_in("site") and p.price and p.price > 0 and (p.name or "").strip())
 
 
+async def _group_parents(repo: Repository) -> tuple[dict[int, int], dict[int, str]]:
+    """Субкатегорія → її категорія, і назви категорій."""
+    parents = {s.id: s.category_id for s in await repo.list_subcategories() if s.category_id}
+    names = {c.id: c.name for c in await repo.list_categories()}
+    return parents, names
+
+
+def _with_category(p, parents: dict[int, int], names: dict[int, str]):
+    """Товар лише з субкатегорією належить і її категорії.
+
+    Панель дозволяє не вказувати категорію, якщо обрано субкатегорію: репозиторій
+    і бот рахують такі товари в категорії (CatalogMixin._category_scope). Сайт
+    раніше дивився тільки на product.category_id — і показував у категорії
+    «0 позицій», хоча чипи субкатегорій мали лічильники.
+    """
+    if p.category_id or not p.subcategory_id:
+        return p
+    parent = parents.get(p.subcategory_id)
+    if not parent:
+        return p
+    return replace(p, category_id=parent, category_name=p.category_name or names.get(parent))
+
+
+async def site_products(repo: Repository) -> list:
+    """Усі товари, які показує сайт, з категорією, узятою й через субкатегорію."""
+    parents, names = await _group_parents(repo)
+    return [_with_category(p, parents, names)
+            for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
+
+
+async def site_product(repo: Repository, product_id: int):
+    found = await repo.get_product(product_id)
+    if not found or not _sellable(found):
+        return None
+    if found.category_id or not found.subcategory_id:
+        return found
+    parents, names = await _group_parents(repo)
+    return _with_category(found, parents, names)
+
+
 @public.get("/catalog")
 async def catalog(response: Response, repo: Repository = Depends(get_repo)):
     """Категорії, підкатегорії й усі опубліковані товари одним запитом."""
     from shop.services.seo import slugify
     categories = await repo.list_categories(channel="site")
     subcategories = await repo.list_subcategories(channel="site")
-    products = [p for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
+    products = await site_products(repo)
     counts: dict[int, int] = {}
     sub_counts: dict[int, int] = {}
     for p in products:
@@ -120,6 +161,7 @@ async def catalog(response: Response, repo: Repository = Depends(get_repo)):
         "categories": [{"id": c.id, "name": c.name, "description": c.description or "",
                         "slug": slugify(c.name), "count": counts.get(c.id, 0)} for c in categories],
         "subcategories": [{"id": s.id, "name": s.name, "category_id": s.category_id,
+                           "description": s.description or "",
                            "slug": slugify(s.name), "count": sub_counts.get(s.id, 0)} for s in subcategories],
         "products": [_product_card(p) for p in products],
         "truncated": len(products) >= CATALOG_LIMIT,
@@ -128,8 +170,8 @@ async def catalog(response: Response, repo: Repository = Depends(get_repo)):
 
 @public.get("/products/{product_id}")
 async def product(product_id: int, response: Response, repo: Repository = Depends(get_repo)):
-    found = await repo.get_product(product_id)
-    if not found or not _sellable(found):
+    found = await site_product(repo, product_id)
+    if not found:
         raise HTTPException(404, "Товар не знайдено")
     response.headers["Cache-Control"] = "public, max-age=60"
     return _product_card(found, full=True)

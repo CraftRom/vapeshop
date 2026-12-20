@@ -117,3 +117,60 @@ async def send_html(bot, chat_id, text: str, *, reply_markup=None, **kwargs):
             **kwargs,
         )
     return result
+
+
+# ------------------------------------------------------------ Markdown з панелі
+
+_MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_MD_BOLD = re.compile(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1")
+_MD_ITALIC = re.compile(r"(?<![\w*])([*_])(?=\S)(.+?)(?<=\S)\1(?![\w*])")
+
+
+def _md_inline(line: str) -> str:
+    from html import escape
+    out, last = [], 0
+    for match in _MD_LINK.finditer(line):
+        out.append(_md_marks(escape(line[last:match.start()], quote=False)))
+        label, href = match.group(1), match.group(2)
+        if href.startswith(("https://", "http://", "tg://")):
+            out.append(f'<a href="{escape(href)}">{_md_marks(escape(label, quote=False))}</a>')
+        else:
+            out.append(_md_marks(escape(label, quote=False)))
+        last = match.end()
+    out.append(_md_marks(escape(line[last:], quote=False)))
+    return "".join(out)
+
+
+def _md_marks(text: str) -> str:
+    text = _MD_BOLD.sub(r"<b>\2</b>", text)
+    return _MD_ITALIC.sub(r"<i>\2</i>", text)
+
+
+def markdown_html(text: str | None, *, lead_only: bool = False) -> str:
+    """Опис із панелі (Markdown) → HTML Telegram: заголовки й **жирний** — <b>,
+    *курсив* — <i>, списки — «•». ``lead_only`` — лише перший абзац (довгий
+    SEO-текст категорії сайту в шапці бота не потрібен)."""
+    lines = (text or "").replace("\r", "").split("\n")
+    result: list[str] = []
+    for raw in lines:
+        line = raw.rstrip()
+        if not line.strip():
+            if lead_only and any(r.strip() and not r.startswith("<b>") for r in result):
+                break
+            if result and result[-1] != "":
+                result.append("")
+            continue
+        heading = re.match(r"^#{1,6}\s+(.*)$", line)
+        if heading:
+            if lead_only:
+                continue
+            result.append(f"<b>{_md_inline(heading.group(1))}</b>")
+        elif re.match(r"^\s*([-*_])(\s*\1){2,}\s*$", line):
+            result.append("—")
+        elif bullet := re.match(r"^\s*[-*+]\s+(.*)$", line):
+            result.append("• " + _md_inline(bullet.group(1)))
+        elif quote := re.match(r"^>\s?(.*)$", line):
+            result.append("<i>" + _md_inline(quote.group(1)) + "</i>")
+        else:
+            result.append(_md_inline(line))
+    return "\n".join(result).strip()

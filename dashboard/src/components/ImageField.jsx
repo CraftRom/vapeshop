@@ -2,9 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Empty, ErrorBar, Loading, Modal } from './ui'
 import { api } from '../api'
+import { compressImage } from './imageCompress'
 import './imageField.css'
 
 const MAX_BYTES = 8 * 1024 * 1024
+// Оригінал до стискання: фото з камери телефона буває 10–25 МБ.
+const MAX_SOURCE_BYTES = 40 * 1024 * 1024
 const TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 const humanSize = (bytes) =>
   bytes < 1024 * 1024
@@ -23,6 +26,7 @@ export default function ImageField({
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   const [broken, setBroken] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
@@ -47,6 +51,7 @@ export default function ImageField({
   const upload = async (file) => {
     if (!file || locked.current || disabled) return
     setError('')
+    setNote('')
     if (
       !TYPES.includes(file.type) &&
       !(file.type === '' && /\.(jpe?g|png|gif|webp)$/i.test(file.name))
@@ -56,14 +61,19 @@ export default function ImageField({
       )
       return
     }
-    if (file.size > MAX_BYTES) {
-      setError('Файл більший за 8 МБ. Зменште його або виберіть інший.')
+    if (file.size > MAX_SOURCE_BYTES) {
+      setError('Файл більший за 40 МБ. Виберіть інше фото.')
       return
     }
     locked.current = true
     setBusy(true)
     try {
-      const result = await api.media.upload(file)
+      const packed = await compressImage(file)
+      if (packed.file.size > MAX_BYTES) {
+        throw new Error('Навіть після стискання файл більший за 8 МБ. Виберіть інше фото.')
+      }
+      if (packed.changed && alive.current) setNote(`Стиснено: ${humanSize(packed.before)} → ${humanSize(packed.after)}`)
+      const result = await api.media.upload(packed.file)
       if (alive.current) {
         latestChange.current(result.url)
         setLinkOpen(false)
@@ -109,6 +119,7 @@ export default function ImageField({
         {value && <span className="chip info">Додано</span>}
       </div>
       <ErrorBar error={error} />
+      {note && <p className="image-field-hint" role="status">{note}</p>}
       {value ? (
         <div className="image-field-preview">
           <img
@@ -224,7 +235,7 @@ export default function ImageField({
         </label>
       )}
       <p className="image-field-hint">
-        {hint || 'JPG, PNG, WebP або GIF, до 8 МБ.'}
+        {hint || 'JPG, PNG, WebP або GIF. Великі фото стискаються автоматично.'}
       </p>
       {open && (
         <ImageLibrary

@@ -306,3 +306,12 @@ async def announce_scheduled_posts(state: dict) -> int:
     if paths:
         await indexnow.send(ctx.origin, indexnow.urls(ctx.origin, *paths, "/blog"))
     return len(paths)
+
+
+# ------------------------------------------------ повідомлення про надходження
+
+async def notify_back_in_stock() -> dict:
+    """Покупцям, що чекали товар, — повідомлення; менеджерам — список телефонів."""
+    from shop.services import stock_alerts
+    async with open_repo() as repo:
+        return await stock_alerts.notify_restocked(repo)

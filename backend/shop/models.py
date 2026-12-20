@@ -829,6 +829,30 @@ class Wishlist(Base):
     product_ids: Mapped[list] = mapped_column(JsonType, default=list, server_default=_SQL_EMPTY_JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+class StockAlert(Base):
+    """«Повідомити, коли зʼявиться»: покупець чекає товар, якого немає.
+
+    Коли залишок знову більший за нуль, планувальник пише покупцю в Telegram
+    (якщо сайт привʼязаний до Telegram) і створює подію в панелі зі списком
+    телефонів тих, кому треба передзвонити. notified_at закриває запит:
+    повторна відсутність потребує нової підписки, як у Rozetka/Prom.
+    """
+    __tablename__ = "stock_alerts"
+    __table_args__ = (
+        Index("ix_stock_alerts_pending", "notified_at", "product_id"),
+        Index("ix_stock_alerts_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    contact_phone: Mapped[str | None] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(16), default="site", server_default="site")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered: Mapped[bool] = mapped_column(Boolean, default=False, server_default=_SQL_FALSE)
+
+
 # --------------------------------------------------------- промо-сторінки
 
 class PromoLandingPage(Base):

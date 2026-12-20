@@ -43,7 +43,7 @@ class MaintenanceMixin:
         specs = (
             (("order.created", "order.message"), m.Order),
             (("support.message",), m.SupportThread),
-            (("product.created",), m.Product),
+            (("product.created", "stock.back"), m.Product),
         )
         for kinds, model in specs:
             ids = list(await self.s.scalars(
@@ -82,7 +82,7 @@ class MaintenanceMixin:
         await self.s.execute(delete(m.CartItem).where(m.CartItem.product_id == product_id))
         # Колишні артикули стертого товару не мають знаходити нічого.
         await self.s.execute(delete(m.ProductSkuAlias).where(m.ProductSkuAlias.product_id == product_id))
-        await self._delete_panel_notifications_for_entity(("product.created",), product_id)
+        await self._delete_panel_notifications_for_entity(("product.created", "stock.back"), product_id)
         # products_count у SQL — обчислюване поле (COUNT), окремо його не рухаємо
         await self.s.delete(row)
         await self._commit()

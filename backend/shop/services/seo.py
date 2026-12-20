@@ -210,9 +210,8 @@ def _photo(product) -> str:
 
 async def site_product(repo, product_id: int):
     """Товар, який сайт справді показує (той самий фільтр, що й /api/public/catalog)."""
-    from api.routers.site import _sellable
-    found = await repo.get_product(product_id)
-    return found if found and _sellable(found) else None
+    from api.routers.site import site_product as visible
+    return await visible(repo, product_id)
 
 
 async def site_category(repo, category_id: int):
@@ -441,8 +440,8 @@ def _search_query(raw: str) -> bool:
 
 
 async def _site_products(repo) -> list:
-    from api.routers.site import CATALOG_LIMIT, _sellable
-    return [p for p in await repo.list_products(channel="site", limit=CATALOG_LIMIT) if _sellable(p)]
+    from api.routers.site import site_products
+    return await site_products(repo)
 
 
 async def head_for(repo, raw_path: str) -> str:

@@ -69,7 +69,11 @@ async def _render_products(callback, repo, cat_id=None, page=0, scope=None):
             await callback.answer("Розділ недоступний", show_alert=True)
             return
         header = f"<b>{escape(category.name)}</b>"
-        if category.description: header += f"\n{escape(category.description)}"
+        if category.description:
+            from shop.telegram_text import markdown_html
+            lead = markdown_html(category.description, lead_only=True)
+            if lead:
+                header += f"\n{lead[:600]}" if len(lead) <= 600 else f"\n{markdown_html(category.description[:600].rsplit(' ', 1)[0], lead_only=True)}…"
     else:
         header = {'all':'<b>Усі товари</b>','new':'<b>Новинки</b>','sale':'<b>Акції</b>'}.get(value, '<b>Каталог</b>')
         if value == 'new': filters['is_new'] = True
@@ -164,7 +168,8 @@ def product_text(product):
         lines.append(f"<b>{product.price:.2f} грн</b>")
     lines.append("В наявності" if product.stock > 0 else "Немає в наявності")
     header = "\n".join(lines)
-    text = header + ("\n\n" + escape(product.description) if product.description else "")
+    from shop.telegram_text import markdown_html
+    text = header + ("\n\n" + markdown_html(product.description) if product.description else "")
     return header, text
 
 
