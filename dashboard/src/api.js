@@ -489,6 +489,10 @@ export const api = {
     },
   },
 
+  seo: {
+    audit: () => request('/seo/audit'),
+  },
+
   blog: {
     posts: (params) => request('/blog/posts', { params }),
     post: (id) => request(`/blog/posts/${id}`),

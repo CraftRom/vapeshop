@@ -759,3 +759,90 @@ def test_markdown_from_panel_becomes_telegram_html():
     assert markdown_html(text) == ('<b>Як це працює</b>\n\nОдноразка – <b>це</b> &lt;просто&gt;.\n\n'
                                    '• Vozol\n• <a href="https://x.ua">Elf</a>')
     assert markdown_html(text, lead_only=True) == 'Одноразка – <b>це</b> &lt;просто&gt;.'
+
+
+@pytest.mark.asyncio
+async def test_seo_subcategory_pages_and_canonical_redirects(env, monkeypatch):
+    """Субкатегорія — окрема сторінка для пошуку; дублікати адрес — 301 на канонічну."""
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    seo.invalidate()
+    repo = SqlRepository(env.session)
+    # Сторінка субкатегорії: власні title, canonical, хлібні крихти з 4 рівнів і список товарів.
+    head = await seo.head_for(repo, '/catalog/1-ridyny/1-solovi')
+    assert '<title>Сольові — Рідини | Vapora</title>' in head
+    assert '<link rel="canonical" href="https://shop.example.com/catalog/1-ridyny/1-solovi" />' in head
+    assert '"@type":"CollectionPage"' in head and '/product/1-ridyna-30-ml' in head and '/product/2-' not in head
+    assert head.count('"@type":"ListItem"') >= 5  # 4 крихти + товар
+    # Без власного тексту — автоопис з кількістю й ціною, а не порожнє місце.
+    assert '1 позиція' in head and 'від 600 грн' in head
+    assert await seo.page_exists(repo, '/catalog/1-ridyny/1-solovi')
+    assert not await seo.page_exists(repo, '/catalog/1-ridyny/2')  # немає такої субкатегорії
+    assert not await seo.page_exists(repo, '/catalog/2/1')  # категорія прихована
+    await seo.document(repo, 'pages')
+    pages, _ = await seo.document(repo, 'pages')
+    assert 'https://shop.example.com/catalog/1-ridyny/1-solovi' in pages
+    # Канонічні адреси — без переадресації.
+    for path in ('/', '/catalog', '/product/1-ridyna-30-ml', '/catalog/1-ridyny', '/catalog/1-ridyny/1-solovi', '/delivery'):
+        assert await seo.resolve(repo, path) == (True, None), path
+    # Дублікати — 301 на канонічну, параметри (utm, фільтри) переносяться.
+    assert await seo.resolve(repo, '/product/1-old-name?utm_source=x') == (True, 'https://shop.example.com/product/1-ridyna-30-ml?utm_source=x')
+    assert await seo.resolve(repo, '/product/1') == (True, 'https://shop.example.com/product/1-ridyna-30-ml')
+    assert await seo.resolve(repo, '/catalog/') == (True, 'https://shop.example.com/catalog')
+    assert await seo.resolve(repo, '/catalog/1-ridyny?sub=1&sort=name') == (True, 'https://shop.example.com/catalog/1-ridyny/1-solovi?sort=name')
+    assert await seo.resolve(repo, '/catalog/1/1-x') == (True, 'https://shop.example.com/catalog/1-ridyny/1-solovi')
+    # Прихований товар — 404, а не переадресація: він може повернутися.
+    assert await seo.resolve(repo, '/product/5-staryi-tovar') == (False, None)
+
+
+@pytest.mark.asyncio
+async def test_seo_exists_endpoint_answers_redirect_for_nginx(env, monkeypatch):
+    from api.routers import seo as seo_router
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    repo = SqlRepository(env.session)
+    app = FastAPI()
+    app.include_router(seo_router.router, prefix='/api/public/seo')
+    app.dependency_overrides[get_repo] = lambda: repo
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as http:
+        moved = await http.get('/api/public/seo/exists', headers={'X-Site-Path': '/product/1-old?utm=1'})
+        assert moved.status_code == 401 and moved.headers['x-seo-redirect'] == 'https://shop.example.com/product/1-ridyna-30-ml?utm=1'
+        ok = await http.get('/api/public/seo/exists', headers={'X-Site-Path': '/product/1-ridyna-30-ml'})
+        assert ok.status_code == 204
+        assert (await http.get('/api/public/seo/exists', headers={'X-Site-Path': '/product/99'})).status_code == 403
+
+
+def test_site_nginx_block_turns_redirect_answer_into_301():
+    config, _ = _deploy_module("domain_config")
+    block = config.render("__SITE_SERVERS__", "elfar.pp.ua", [], "shop.example.com", edge_conf="/nonexistent")
+    assert "auth_request_set $seo_redirect $upstream_http_x_seo_redirect;" in block
+    assert "error_page 401 =301 $seo_redirect;" in block
+
+
+@pytest.mark.asyncio
+async def test_seo_audit_finds_real_problems(env, monkeypatch):
+    from shop.services import seo, seo_audit
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    repo = SqlRepository(env.session)
+    await repo.update_product(2, {'name': 'Рідина 30 мл', 'price': Decimal('600'),
+                                   'description': 'Див. [каталог](/catalog/1) і [старе](/product/77). ' * 8})
+    seo.invalidate()
+    report = await seo_audit.audit(repo)
+    checks = {c['key']: c for c in report['checks']}
+    # Два товари з однаковими назвою й ціною — однаковий title.
+    assert checks['duplicate_titles']['count'] == 2
+    # Посилання: /catalog/1 — стара адреса (301), /product/77 — 404.
+    details = ' '.join(i['detail'] for i in checks['links']['items'])
+    assert '/product/77: сторінки немає' in details and '/catalog/1: стара адреса, правильна /catalog/1-ridyny' in details
+    # Старий товар без фото й опису активний, але не на сайті.
+    assert any(i['href'] == '/catalog/products/5' for i in checks['not_on_site']['items'])
+    # Категорія й субкатегорія без тексту.
+    labels = [i['label'] for i in checks['thin_groups']['items']]
+    assert 'Рідини' in labels and 'Рідини › Сольові' in labels
+    assert checks['setup']['count'] >= 2 and 0 <= report['score'] < 100
+    assert report['sitemap'] == {'products': 2, 'categories': 1, 'subcategories': 1}

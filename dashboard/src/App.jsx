@@ -57,6 +57,7 @@ const Promotions = page(() => import('./pages/Promotions'))
 const Promos = page(() => import('./pages/Promos'))
 const LandingPages = page(() => import('./pages/LandingPages'))
 const Blog = page(() => import('./pages/Blog'))
+const Seo = page(() => import('./pages/Seo'))
 const Documents = page(() => import('./pages/Documents'))
 const Broadcasts = page(() => import('./pages/Broadcasts'))
 const Settings = page(() => import('./pages/Settings'))
@@ -303,6 +304,7 @@ export default function App() {
         <Route path="/promos" element={<Protected><Promos /></Protected>} />
         <Route path="/landing-pages" element={<Protected><LandingPages /></Protected>} />
         <Route path="/blog" element={<Protected><Blog /></Protected>} />
+        <Route path="/seo" element={<Protected><Seo /></Protected>} />
         <Route path="/documents" element={<Protected><Documents /></Protected>} />
         <Route path="/broadcasts" element={<Protected><Broadcasts /></Protected>} />
         <Route path="/settings" element={<Protected><Settings /></Protected>} />

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { RouterProvider, useRoute } from './router.jsx'
+import { RouterProvider, useHeadSync, useRoute } from './router.jsx'
 import { idFrom, session, useConfig } from './core.js'
 import { AgeGate, BottomNav, Footer, Header, MiniCart } from './ui.jsx'
 import { Snow } from './Snow.jsx'
@@ -17,7 +17,7 @@ export function page(path) {
   if (!head) return <Home />
   if (parts.length > 3) return <NotFound />
   switch (head) {
-    case 'catalog': return second ? (third ? <NotFound /> : <Category key={second} part={second} />) : <Catalog />
+    case 'catalog': return second ? <Category key={second + '/' + (third || '')} part={second} subPart={third} /> : <Catalog />
     case 'product': return second && idFrom(second) && !third ? <Product key={second} part={second} /> : <NotFound />
     case 'search': return <Search />
     case 'favorites': return <Favorites />
@@ -43,6 +43,7 @@ function BlogRoute({ second, third }) {
 
 function Layout() {
   const { path } = useRoute()
+  useHeadSync()
   useEffect(() => { session().catch(() => {}) }, [])
   return (
     <>

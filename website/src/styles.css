@@ -122,7 +122,7 @@ main:focus { outline: none; }
 .chip:active { transform: scale(.97); }
 @media (hover: hover) { .chip:not([aria-pressed="true"]):not([aria-current="page"]):hover { border-color: var(--accent); } }
 .chip[aria-pressed="true"], .chip[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.chip[aria-pressed="true"] .muted { color: #E2E8F0; }
+.chip[aria-pressed="true"] .muted, .chip[aria-current="page"] .muted { color: #E2E8F0; }
 
 /* ---------- головна */
 .hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--s6); align-items: center; padding: var(--s6) var(--s7); }
