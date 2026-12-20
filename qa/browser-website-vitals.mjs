@@ -20,12 +20,14 @@ const ORIGIN = 'https://shop.test'
 const photo = (hue) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="hsl(${hue} 40% 70%)"/></svg>`)
 const products = Array.from({ length: 60 }, (_, i) => ({
   id: i + 1, name: `Позиція ${i + 1} з довгою назвою для перевірки перенесення`, sku: `QA-${i + 1}`,
-  category_id: 1 + (i % 2), category_name: i % 2 ? 'Пристрої' : 'Рідини', subcategory_id: null, subcategory_name: null,
+  category_id: i < 30 ? 1 : 2 + (i % 3), category_name: '', subcategory_id: null, subcategory_name: null,
   price: String(200 + i * 10), old_price: i % 7 === 0 ? String(300 + i * 10) : null, stock: i % 9 === 0 ? 0 : 5,
   is_new: i % 5 === 0, is_sale: i % 7 === 0, photo: photo(i * 6), description: 'Короткий опис позиції.',
 }))
 const catalog = {
-  categories: [{ id: 1, name: 'Рідини', description: '', slug: 'ridyny', count: 30 }, { id: 2, name: 'Пристрої', description: '', slug: 'prystroi', count: 30 }],
+  // Як на живому сайті: 4 категорії з товарами (+1 порожня, яку головна не показує).
+  categories: [['Рідини', 'ridyny'], ['Пристрої', 'prystroi'], ['Одноразки', 'odnorazky'], ['Картриджі', 'kartrydzhi'], ['Аксесуари', 'aksesuary']]
+    .map(([name, slug], i) => ({ id: i + 1, name, slug, description: '', count: products.filter((p) => p.category_id === i + 1).length })),
   subcategories: [], products, truncated: false,
 }
 const config = {

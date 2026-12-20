@@ -9,6 +9,15 @@ import { addAndShow } from '../motion.js'
 
 // ------------------------------------------------------------------ головна
 
+// Скільки плиток категорій малювати заглушкою: стільки, скільки було минулого разу
+// (за замовчуванням 4, як на сайті зараз). Інакше 6 сірих плиток змінювались на 4 справжні,
+// сітка ставала на ряд нижчою, і все нижче підскакувало (CLS).
+const homeCategories = {
+  key: 'vapora.home-categories',
+  read() { try { return Math.min(12, Math.max(1, Number(localStorage.getItem(this.key)) || 4)) } catch { return 4 } },
+  write(count) { try { if (count > 0) localStorage.setItem(this.key, String(count)) } catch { /* приватний режим */ } },
+}
+
 export function Home() {
   const catalog = useCatalog()
   const config = useConfig()
@@ -18,6 +27,8 @@ export function Home() {
   usePageMeta(null, config.data?.hero_text)
   const products = catalog.data?.products || []
   // Асортимент: спершу новинки й акції, потім решта — як у вітрині Mini App.
+  const shownCategories = catalog.data ? catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).length : 0
+  useEffect(() => { if (catalog.data) homeCategories.write(shownCategories) }, [catalog.data, shownCategories])
   const featured = useMemo(() => [...products].sort((a, b) => (b.is_new + b.is_sale) - (a.is_new + a.is_sale)).filter((p) => p.stock > 0).slice(0, 8), [products])
   return (
     <>
@@ -32,7 +43,7 @@ export function Home() {
       </section>
       <section aria-labelledby="home-categories">
         <div className="section-head"><h2 id="home-categories">Категорії</h2><Link to="/catalog">Усі <Icon name="chevron" size={16} /></Link></div>
-        {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <div className="grid categories">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card category skeleton"><div className="sk line" /></div>)}</div>
+        {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <div className="grid categories">{Array.from({ length: homeCategories.read() }, (_, i) => <div key={i} className="card category skeleton"><div className="sk line" /></div>)}</div>
           : <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).map((c) => <CategoryTile key={c.id} category={c} />)}</div>}
       </section>
       <section aria-labelledby="home-products">

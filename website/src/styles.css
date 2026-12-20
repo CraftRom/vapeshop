@@ -134,6 +134,9 @@ main:focus { outline: none; }
 
 /* ---------- головна */
 .hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--s6); align-items: center; padding: var(--s6) var(--s7); }
+/* Текст hero приходить із налаштувань і буває іншої довжини, ніж заглушка: місце під два рядки
+   опису зарезервоване, тож кнопки під ним не підстрибують, коли налаштування завантажились. */
+.hero > div:first-child > .muted { min-height: 3em; }
 .hero h1 { font-size: clamp(28px, 4vw, 44px); }
 .hero-art { aspect-ratio: 16 / 9; max-height: 300px; border-radius: var(--r); background: linear-gradient(135deg, #E2E8F0, #F8FAFC); display: grid; place-items: center; }
 .hero-art span { font-size: clamp(32px, 6vw, 72px); font-weight: 800; letter-spacing: .2em; color: #94A3B8; }
