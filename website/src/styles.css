@@ -35,6 +35,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Не нижче за екран: поки сторінка вантажиться, підвал не стоїть посеред екрана,
    щоб потім не «стрибнути» вниз (зсув макета, CLS). */
 main.wrap { padding-top: var(--s5); padding-bottom: var(--s7); min-height: 100vh; display: flex; flex-direction: column; gap: var(--s5); }
+/* Поки вантажиться шматок сторінки (кошик, кабінет, довідка) — місце під неї, щоб футер не підскакував. */
+.page-loading { min-height: 60vh; }
 main:focus { outline: none; }
 .muted { color: var(--muted); }
 .fine { font-size: 13px; color: var(--muted); margin-top: var(--s3); }
@@ -207,6 +209,8 @@ legend { font-weight: 600; font-size: 14px; margin-bottom: var(--s2); }
 .check.invalid { color: var(--error); }
 .results-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s4); }
 .results-bar p { margin: 0; color: var(--muted); }
+.load-more { display: flex; flex-direction: column; align-items: center; gap: var(--s2); margin-top: var(--s5); }
+.load-more p { margin: 0; font-size: 14px; }
 .sort { display: flex; align-items: center; gap: var(--s2); font-size: 14px; color: var(--muted); }
 .search-page { display: flex; gap: var(--s2); max-width: 640px; }
 .search-page input { flex: 1; min-width: 0; }

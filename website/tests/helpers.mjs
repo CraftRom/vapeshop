@@ -1,9 +1,9 @@
-// Спільний стенд DOM-тестів: зібраний бандл dist/ у jsdom з підміною fetch.
+// Спільний стенд DOM-тестів: зібраний одним файлом бандл dist-test/ (див. vite.config.js) у jsdom з підміною fetch.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 
-const assets = new URL('../dist/assets/', import.meta.url)
+const assets = new URL('../dist-test/assets/', import.meta.url)
 export const bundle = readFileSync(new URL(readdirSync(assets).find((n) => /^index-.*\.js$/.test(n)), assets), 'utf8')
 
 export const CSRF = 'c'.repeat(48)

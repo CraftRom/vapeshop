@@ -82,6 +82,21 @@ def address(key='site-checkout-0001', **extra):
 
 
 @pytest.mark.asyncio
+async def test_catalog_is_cacheable_with_etag_but_private_api_stays_no_store(env):
+    first = await env.get('/api/public/catalog')
+    assert first.status_code == 200
+    assert first.headers['cache-control'] == 'public, max-age=30, stale-while-revalidate=60'
+    etag = first.headers['etag']
+    again = await env.get('/api/public/catalog', headers={'If-None-Match': etag})
+    assert again.status_code == 304 and again.content == b'' and again.headers['etag'] == etag
+    assert (await env.get('/api/public/catalog', headers={'If-None-Match': 'W/' + etag})).status_code == 304
+    assert (await env.get('/api/public/catalog', headers={'If-None-Match': '"other"'})).status_code == 200
+    # Дані покупця не кешуються ніде, навіть якщо шлях схожий.
+    assert (await env.get('/api/web/session')).headers['cache-control'] == 'no-store'
+    assert (await env.post('/api/public/catalog')).headers.get('cache-control', 'no-store') == 'no-store'
+
+
+@pytest.mark.asyncio
 async def test_catalog_shows_only_published_products(env):
     data = (await env.get('/api/public/catalog')).json()
     assert sorted(p['id'] for p in data['products']) == [1, 2]
@@ -870,3 +885,33 @@ async def test_home_head_names_site_categories_and_has_preview_image(env, monkey
     assert 'Каталог магазину' not in title and 'рідини' in title.lower() and 'Україні' in title
     assert '18+' in home.split('name="description" content="', 1)[1].split('"', 1)[0]
     assert '<meta property="og:image"' in home and 'summary_large_image' in home
+
+
+def test_product_photo_preload_matches_the_website_img_exactly():
+    """preload і <img> з однаковими URL/srcset/sizes, інакше браузер качає фото двічі."""
+    import re
+    from pathlib import Path
+    from shop.services import seo
+    ui = (Path(__file__).resolve().parents[2] / 'website/src/ui.jsx').read_text(encoding='utf-8')
+    assert 'const WIDTHS = [' + ', '.join(map(str, seo.PHOTO_WIDTHS)) + ']' in ui
+    assert f"big: '{seo.BIG_PHOTO_SIZES}'" in ui
+    assert seo._MEDIA.pattern.removeprefix('^').removesuffix('$') in ui.replace('\\/', '/')  # у JS-регулярці «/» екрановано
+    link = seo.preload_photo('/media/products/abc_1.jpg')
+    assert 'href="/api/public/media/products/abc_1.jpg?w=960"' in link and 'fetchpriority="high"' in link
+    assert '/api/public/media/products/abc_1.jpg?w=1600 1600w' in link and 'imagesizes=' in link
+    assert seo.preload_photo('/api/public/products/3/photo') == '<link rel="preload" as="image" href="/api/public/products/3/photo" fetchpriority="high" />'
+    assert seo.preload_photo('https://cdn.example.com/a.jpg') == '' and seo.preload_photo('') == ''
+
+
+@pytest.mark.asyncio
+async def test_product_head_preloads_its_main_photo(env, monkeypatch):
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    repo = SqlRepository(env.session)
+    product = await seo.head_for(repo, '/product/1')
+    photo = await seo.site_product(repo, 1)
+    expected = seo.preload_photo(seo._photo(photo))
+    assert (expected in product) if expected else 'rel="preload"' not in product
+    assert 'rel="preload"' not in await seo.head_for(repo, '/catalog')

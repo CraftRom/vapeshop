@@ -1,12 +1,54 @@
-import { useEffect } from 'react'
+import { Component, Suspense, lazy, useEffect } from 'react'
 import { RouterProvider, useHeadSync, useRoute } from './router.jsx'
 import { idFrom, session, useConfig } from './core.js'
-import { AgeGate, BottomNav, Footer, Header, MiniCart } from './ui.jsx'
+import { AgeGate, BottomNav, ErrorState, Footer, Header, MiniCart, Maintenance, NotFound, loadMarkdown } from './ui.jsx'
 import { Snow } from './Snow.jsx'
 import { Catalog, Category, Favorites, Home, Product, Search } from './pages/shop.jsx'
-import { Cart, Checkout, OrderStatus } from './pages/cart.jsx'
-import { Login, Profile } from './pages/account.jsx'
-import { Article, Blog, Contacts, DocPage, Maintenance, NotFound } from './pages/content.jsx'
+
+// Каталог і товар — у стартовому шматку (з них заходять із пошуку); кошик з оформленням,
+// кабінет і блог/довідка — окремими шматками, які вантажаться при першому переході.
+const loadCart = () => import('./pages/cart.jsx')
+const loadAccount = () => import('./pages/account.jsx')
+const loadContent = () => import('./pages/content.jsx')
+// Після деплою старі шматки зникають: вкладка, відкрита до нього, отримає 404 на import().
+// Тоді один раз перезавантажуємо сторінку (нова index.html знає нові імена); вдруге — показуємо помилку.
+const RELOADED = 'vapora.chunk-reload'
+function fresh(load) {
+  return () => load().then((module) => { sessionStorage.removeItem(RELOADED); return module }, (error) => {
+    if (sessionStorage.getItem(RELOADED)) throw error
+    sessionStorage.setItem(RELOADED, '1')
+    location.reload()
+    return new Promise(() => {})
+  })
+}
+const part = (load, name) => lazy(() => fresh(load)().then((module) => ({ default: module[name] })))
+const Cart = part(loadCart, 'Cart'), Checkout = part(loadCart, 'Checkout'), OrderStatus = part(loadCart, 'OrderStatus')
+const Login = part(loadAccount, 'Login'), Profile = part(loadAccount, 'Profile')
+const Article = part(loadContent, 'Article'), Blog = part(loadContent, 'Blog')
+const Contacts = part(loadContent, 'Contacts'), DocPage = part(loadContent, 'DocPage')
+
+/** Сторінка-шматок так і не завантажилась: повідомлення з повтором замість порожнього екрана. */
+class ChunkError extends Component {
+  state = { error: null }
+  static getDerivedStateFromError(error) { return { error } }
+  render() {
+    if (!this.state.error) return this.props.children
+    return <ErrorState error={{ message: 'Перевірте зʼєднання й повторіть спробу.' }} onRetry={() => location.reload()} />
+  }
+}
+
+/** Після завантаження сторінки і паузи, коли браузер вільний, підтягуємо шматки наперед:
+    перехід у кошик чи довідку — без очікування, а перший екран не ділить з ними мережу й процесор. */
+function usePrefetch() {
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1))
+    let timer = 0
+    const start = () => { timer = setTimeout(() => idle(() => { for (const load of [loadCart, loadMarkdown, loadContent, loadAccount]) load().catch(() => {}) }, { timeout: 5000 }), 3000) }
+    if (document.readyState === 'complete') start()
+    else window.addEventListener('load', start, { once: true })
+    return () => { clearTimeout(timer); window.removeEventListener('load', start) }
+  }, [])
+}
 
 const DOCS = ['about', 'delivery', 'payment', 'returns', 'privacy', 'terms', 'offer']
 
@@ -45,11 +87,14 @@ function Layout() {
   const { path } = useRoute()
   useHeadSync()
   useEffect(() => { session().catch(() => {}) }, [])
+  usePrefetch()
   return (
     <>
       <Header />
       {/* key: нова сторінка — новий <main>, і з ним анімація появи (styles.css: .page-in). */}
-      <main key={path} id="main" className="wrap page-in" tabIndex={-1}>{page(path)}</main>
+      <main key={path} id="main" className="wrap page-in" tabIndex={-1}>
+        <ChunkError><Suspense fallback={<div className="page-loading" aria-busy="true" />}>{page(path)}</Suspense></ChunkError>
+      </main>
       <Footer />
       <BottomNav />
       <MiniCart />
