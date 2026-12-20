@@ -642,6 +642,16 @@ def test_site_nginx_routes_sitemap_sections_rss_and_indexnow_before_static():
     assert 'location ~ "^/sitemap[^/]*\\.xml$" { return 404; }' in block
 
 
+def test_site_nginx_sends_one_copy_of_security_headers_on_api_answers():
+    """robots.txt, sitemap і /api/public/ мали по два nosniff і два різні Referrer-Policy:
+    їх ставив і бекенд, і nginx. Копії бекенду приховано на рівні сервера сайту."""
+    config, _ = _deploy_module("domain_config")
+    block = config.render("__SITE_SERVERS__", "elfar.pp.ua", [], "shop.example.com", edge_conf="/nonexistent")
+    site = block[block.index("server_name shop.example.com;"):]
+    assert "proxy_hide_header X-Content-Type-Options;" in site and "proxy_hide_header Referrer-Policy;" in site
+    assert 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;' in site
+
+
 @pytest.mark.asyncio
 async def test_cached_destination_checked_before_checkout(env, monkeypatch, tmp_path):
     from shop.services import novaposhta as np, shop_settings
@@ -846,3 +856,17 @@ async def test_seo_audit_finds_real_problems(env, monkeypatch):
     assert 'Рідини' in labels and 'Рідини › Сольові' in labels
     assert checks['setup']['count'] >= 2 and 0 <= report['score'] < 100
     assert report['sitemap'] == {'products': 2, 'categories': 1, 'subcategories': 1}
+
+
+@pytest.mark.asyncio
+async def test_home_head_names_site_categories_and_has_preview_image(env, monkeypatch):
+    """Без власного hero головна каже пошуку, що продається, і має фото для прев'ю в месенджерах."""
+    from shop.services import seo
+    from shop.services.shop_settings import invalidate_cache
+    monkeypatch.setenv('SITE_DOMAIN', 'shop.example.com')
+    invalidate_cache()
+    home = await seo.head_for(SqlRepository(env.session), '/')
+    title = home.split('<title>', 1)[1].split('</title>', 1)[0]
+    assert 'Каталог магазину' not in title and 'рідини' in title.lower() and 'Україні' in title
+    assert '18+' in home.split('name="description" content="', 1)[1].split('"', 1)[0]
+    assert '<meta property="og:image"' in home and 'summary_large_image' in home

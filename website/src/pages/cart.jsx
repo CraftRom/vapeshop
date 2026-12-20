@@ -57,7 +57,7 @@ export function Cart() {
   if (!cart.length) return (
     <>
       <Breadcrumbs items={[{ label: 'Кошик' }]} />
-      <Empty icon="bag" title="Кошик порожній" text="У кошику ще немає позицій." action={<Link className="btn" to="/catalog">До каталогу</Link>} />
+      <Empty page icon="bag" title="Кошик порожній" text="У кошику ще немає позицій." action={<Link className="btn" to="/catalog">До каталогу</Link>} />
     </>
   )
   return (
@@ -283,7 +283,7 @@ export function Checkout() {
   if (!cart.length) return (
     <>
       <Breadcrumbs items={[{ label: 'Кошик', to: '/cart' }, { label: 'Оформлення' }]} />
-      <Empty icon="bag" title="Кошик порожній" text="Додайте товари, щоб оформити замовлення." action={<Link className="btn" to="/catalog">До каталогу</Link>} />
+      <Empty page icon="bag" title="Кошик порожній" text="Додайте товари, щоб оформити замовлення." action={<Link className="btn" to="/catalog">До каталогу</Link>} />
     </>
   )
   const err = (name) => errors[name] ? { 'aria-invalid': true, 'aria-describedby': name + '-error' } : {}
@@ -405,7 +405,7 @@ export function OrderStatus({ id }) {
   if (order.error?.status === 401 || order.error?.status === 404) return (
     <>
       <Breadcrumbs items={[{ label: 'Статус замовлення' }]} />
-      <Empty icon="bag" title="Замовлення не знайдено" text="Статус видно в браузері, з якого оформлено замовлення, або після входу в кабінет." action={<Link className="btn" to="/login">Увійти</Link>} />
+      <Empty page icon="bag" title="Замовлення не знайдено" text="Статус видно в браузері, з якого оформлено замовлення, або після входу в кабінет." action={<Link className="btn" to="/login">Увійти</Link>} />
     </>
   )
   if (order.error) return <ErrorState error={order.error} onRetry={order.reload} />

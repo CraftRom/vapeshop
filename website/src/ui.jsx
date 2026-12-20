@@ -80,11 +80,14 @@ export function Photo({ src, alt, label = 'Фото товару', className = '
   return <div className={`photo ${className}`}><img {...responsive(src, className)} alt={alt || ''} {...(priority || className.includes('big') ? { loading: 'eager', fetchpriority: 'high' } : { loading: 'lazy' })} decoding="async" onError={() => setBroken(true)} /></div>
 }
 
-export function Empty({ icon = 'bag', title, text, action }) {
+// page — порожній стан замість усієї сторінки (порожній кошик): заголовок стає <h1>,
+// бо інакше на сторінці немає головного заголовка.
+export function Empty({ icon = 'bag', title, text, action, page = false }) {
+  const Heading = page ? 'h1' : 'h2'
   return (
-    <section className="card empty" aria-live="polite">
+    <section className={`card empty${page ? ' page-empty' : ''}`} aria-live="polite">
       <div className="empty-icon" aria-hidden="true"><Icon name={icon} size={26} /></div>
-      <h2>{title}</h2>
+      <Heading>{title}</Heading>
       {text && <p className="muted">{text}</p>}
       {action}
     </section>
@@ -411,7 +414,9 @@ export function Header() {
         <button type="button" className="icon-btn menu-btn" aria-expanded={menu} aria-controls="mobile-menu" aria-label={menu ? 'Закрити меню' : 'Відкрити меню'} onClick={() => setMenu(!menu)}>
           <Icon name={menu ? 'close' : 'menu'} size={24} />
         </button>
-        <Link to="/" className="logo" aria-label={`${siteName} — на головну`}>{siteName}<sup>18+</sup></Link>
+        {/* Назва посилання — це видимий текст плюс прихована підказка, без aria-label (WCAG 2.5.3
+            «Мітка в назві»): голосова команда «натисни Vapora» має знаходити посилання. */}
+        <Link to="/" className="logo">{siteName}<span className="sr-only"> </span><sup>18+</sup><span className="sr-only"> — на головну</span></Link>
         <div className="header-search"><SearchBox /></div>
         <nav className="header-links" aria-label="Особисте">
           <Link to="/favorites">Обране{favorites.length > 0 && <span className="count" aria-label={`${favorites.length} в обраному`}>{favorites.length}</span>}</Link>

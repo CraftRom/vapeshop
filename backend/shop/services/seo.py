@@ -572,6 +572,27 @@ async def _site_products(repo) -> list:
     return await site_products(repo)
 
 
+async def _home_keywords(repo, ctx: Context, meta: dict) -> None:
+    """Головна без власного hero: назви категорій сайту в title/description і фото товару для прев'ю.
+
+    «Vapora — Каталог магазину» нічого не каже пошуку; «Vapora — одноразки, рідини…»
+    збігається з тим, що люди шукають. Текст, заданий у налаштуваннях, не чіпаємо.
+    """
+    products = await _site_products(repo)
+    with_goods = {p.category_id for p in products}
+    names = [c.name.strip() for c in await repo.list_categories(channel="site")
+             if c.id in with_goods and (c.name or "").strip()][:4]
+    shop = ctx.shop
+    if names:
+        listed = ", ".join(n[:1].lower() + n[1:] if n[1:] == n[1:].lower() else n for n in names)
+        if not shop.site_hero_title:
+            meta["title"] = _text(f"{ctx.site} — {listed} з доставкою по Україні", TITLE_LIMIT)
+        if not shop.site_hero_text:
+            meta["description"] = _text(f"{ctx.site}: {listed}. Наявність, ціни та доставка Новою поштою "
+                                        "по Україні. Лише для повнолітніх 18+.", DESCRIPTION_LIMIT)
+    meta.setdefault("image", next((_photo(p) for p in products if _photo(p)), ""))
+
+
 async def head_for(repo, raw_path: str) -> str:
     from shop.services.shop_settings import get_shop_settings
     ctx = Context(await get_shop_settings(repo))
@@ -581,6 +602,8 @@ async def head_for(repo, raw_path: str) -> str:
         meta = {"title": ctx.title("Кабінет і замовлення"), "noindex": True,
                 "description": f"{ctx.site}: сторінка покупця."}
     elif (meta := _static_meta(path, ctx)) is not None:
+        if path == "/":
+            await _home_keywords(repo, ctx, meta)
         if path in _SEARCHABLE and _search_query(raw_path):
             meta.update(noindex=True, canonical=None, title=ctx.title("Пошук"))
     else:
