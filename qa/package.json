@@ -22,7 +22,9 @@
     "test:support-history": "QA_BROWSER_SUITE=support-history bash run-browser.sh",
     "test:support-mobile": "QA_BROWSER_SUITE=support-mobile bash run-browser.sh",
     "test:a11y": "QA_BROWSER_SUITE=a11y bash run-browser.sh",
-    "test:vitals": "QA_BROWSER_SUITE=vitals bash run-browser.sh"
+    "test:vitals": "QA_BROWSER_SUITE=vitals bash run-browser.sh",
+    "test:visual": "QA_BROWSER_SUITE=visual bash run-browser.sh",
+    "test:visual:update": "QA_VISUAL_UPDATE=1 QA_BROWSER_SUITE=visual bash run-browser.sh"
   },
   "devDependencies": {
     "axe-core": "4.14.1",

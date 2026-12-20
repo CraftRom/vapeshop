@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import { accountStore, api, date, favoritesStore, session, uah, useConfig, useLoad, useStore } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon } from '../ui.jsx'
+const RatePurchases = lazy(() => import('../growth.jsx').then((m) => ({ default: m.RatePurchases }), () => ({ default: () => null })))
 
 const STATUS = { new: 'Отримано', accepted: 'Підтверджено', paid: 'Оплачено', shipped: 'Відправлено', done: 'Виконано', cancelled: 'Скасовано' }
 
@@ -90,7 +91,7 @@ export function Profile({ tab = 'overview' }) {
         <div className="profile-main">
           {data.loading ? <div className="card"><div className="sk line" /><div className="sk line short" /></div>
             : guest ? <GuestPanel />
-            : tab === 'orders' ? <OrdersTab />
+            : tab === 'orders' ? <><Suspense fallback={null}><RatePurchases /></Suspense><OrdersTab /></>
             : tab === 'settings' ? <SettingsTab profile={data.data} onChange={data.reload} />
             : <Overview profile={data.data} />}
         </div>
@@ -121,6 +122,7 @@ function Overview({ profile }) {
         <p className="muted">{a.signed_in ? [a.email, a.telegram_linked && 'Telegram привʼязано'].filter(Boolean).join(' · ') : 'Гостьовий профіль цього браузера. Увійдіть через Google, щоб зберегти історію.'}</p>
         {!a.signed_in && <Link className="btn primary" to="/login">Увійти через Google</Link>}
       </section>
+      <Suspense fallback={null}><RatePurchases /></Suspense>
       <section className="card rows">
         <Link to={last ? `/order/${last.id}` : '/profile/orders'} className="row-link"><span>Останнє замовлення{last && <span className="muted"> · №{last.id} · {STATUS[last.status] || last.status_label} · {uah(last.total)}</span>}</span><Icon name="chevron" size={16} /></Link>
         <Link to="/profile/orders" className="row-link"><span>Усі замовлення <span className="muted">· {profile.orders_count}</span></span><Icon name="chevron" size={16} /></Link>

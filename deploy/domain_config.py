@@ -90,8 +90,30 @@ server {{
         add_header Content-Security-Policy "default-src 'none'; sandbox" always;
     }}
 
+    # Кроки воронки продажів (анонімно, без cookies): крихітне тіло й власний ліміт.
+    location = /api/public/funnel {{
+        client_max_body_size 1k;
+        limit_req zone=storefront_log burst=20 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }}
+
     location ~ ^/api/web/auth/ {{
         limit_req zone=login burst=5 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }}
+
+    # Помилки JS із браузерів покупців: ті самі межі, що й журнал Mini App.
+    location = /api/public/client-log {{
+        client_max_body_size 16k;
+        limit_req zone=storefront_log burst=10 nodelay;
         proxy_pass $api_backend;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -175,6 +197,16 @@ server {{
         proxy_pass $api_backend/api/public/seo/head;
         proxy_set_header Host $host;
         # У SSI-підзапиті $request_uri — адреса, яку відкрив відвідувач.
+        proxy_set_header X-Site-Path $request_uri;
+        proxy_read_timeout 3s;
+        proxy_intercept_errors on;
+        error_page 400 403 404 422 429 500 502 503 504 = /__seo_empty;
+    }}
+    # Тіло сторінки до JavaScript (посилання на товари, h1, ціна) — у #root; React його замінює.
+    location = /__seo_body {{
+        internal;
+        proxy_pass $api_backend/api/public/seo/body;
+        proxy_set_header Host $host;
         proxy_set_header X-Site-Path $request_uri;
         proxy_read_timeout 3s;
         proxy_intercept_errors on;

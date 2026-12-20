@@ -2,6 +2,7 @@
 // Кошик і обране живуть у localStorage: сайт працює без входу, а ціни й
 // наявність щоразу перевіряє сервер (/api/web/cart/check, /checkout/quote).
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { track } from './funnel.js'
 
 // ------------------------------------------------------------------ API
 
@@ -97,6 +98,7 @@ export const useStore = (s) => useSyncExternalStore(s.subscribe, s.get, s.get)
 export const MAX_QTY = 99
 
 export function addToCart(product, qty = 1) {
+  track('add_to_cart')
   cartStore.set((lines) => {
     const found = lines.find((l) => l.product_id === product.id)
     const limit = Math.min(MAX_QTY, product.stock || MAX_QTY)

@@ -260,10 +260,16 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     site_age_gate: bool = True
     site_name: str = "Vapora"
+    # Новорічне оформлення сайту й Mini App: період день.місяць, межі включно.
+    site_festive_enabled: bool = True
+    site_festive_from: str = "06.12"
+    site_festive_to: str = "06.01"
     blog_enabled: bool = True
     google_site_verification: str = ""
     # Ключ IndexNow (Bing, Yandex…): порожньо — вимкнено. Див. shop/services/indexnow.py.
     indexnow_key: str = ""
+    # Staging-копія (docs/STAGING.md): robots.txt забороняє індексацію всього сайту.
+    staging: bool = False
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""

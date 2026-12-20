@@ -128,6 +128,12 @@ async def client_log(data: ClientLogIn, request: Request):
     Raw initData не приймається схемою взагалі. IP і User-Agent додає сервер,
     тож клієнт не може підробити найважливіший контекст розслідування.
     """
+    write_client_log(data, request, channel="miniapp")
+    return Response(status_code=204)
+
+
+def write_client_log(data: ClientLogIn, request: Request, *, channel: str) -> None:
+    """Спільний запис журналу клієнта для Mini App і сайту (канал додає сервер)."""
     from api.request_log import client_country, client_ip, current_request_id
     from shop.client_logging import get_logger
 
@@ -154,7 +160,8 @@ async def client_log(data: ClientLogIn, request: Request):
         "country": client_country(request),
         "requestId": current_request_id.get(),
         "userAgent": request.headers.get("user-agent", "")[:300],
-        **_launch_bot(request.headers.get("x-telegram-init-data", "")[:16384]),
+        "channel": channel,
+        **(_launch_bot(request.headers.get("x-telegram-init-data", "")[:16384]) if channel == "miniapp" else {}),
     }
     if data.status is not None:
         extra["status"] = data.status
@@ -166,7 +173,6 @@ async def client_log(data: ClientLogIn, request: Request):
     logger = get_logger()
     method = {"info": logger.info, "warning": logger.warning, "error": logger.error}[data.level]
     method(data.message or data.event, extra=extra)
-    return Response(status_code=204)
 
 
 # ------------------------------------------------------------------ схеми

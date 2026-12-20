@@ -24,6 +24,7 @@ const SOUND_VOLUME_DEFAULT = 100
 const KIND = {
   'product.created': { icon: '🛍️', label: 'Новий товар', tone: 'product' },
   'stock.back': { icon: '🔔', label: 'Знову в наявності', tone: 'product' },
+  'review.created': { icon: '⭐', label: 'Новий відгук', tone: 'product' },
   'order.created': { icon: '🧾', label: 'Нове замовлення', tone: 'order' },
   'order.message': { icon: '💬', label: 'Чат замовлення', tone: 'orderMessage' },
   'support.message': { icon: '🆘', label: 'Підтримка', tone: 'support' },

@@ -44,6 +44,7 @@ class MaintenanceMixin:
             (("order.created", "order.message"), m.Order),
             (("support.message",), m.SupportThread),
             (("product.created", "stock.back"), m.Product),
+            (("review.created",), m.ProductReview),
         )
         for kinds, model in specs:
             ids = list(await self.s.scalars(
@@ -80,6 +81,7 @@ class MaintenanceMixin:
             .values(product_id=None)
         )
         await self.s.execute(delete(m.CartItem).where(m.CartItem.product_id == product_id))
+        await self.s.execute(delete(m.ProductReview).where(m.ProductReview.product_id == product_id))
         # Колишні артикули стертого товару не мають знаходити нічого.
         await self.s.execute(delete(m.ProductSkuAlias).where(m.ProductSkuAlias.product_id == product_id))
         await self._delete_panel_notifications_for_entity(("product.created", "stock.back"), product_id)
@@ -306,6 +308,15 @@ class MaintenanceMixin:
                 if (result.rowcount or 0) < batch:
                     break
             removed[name] = total
+        return removed
+
+    async def prune_site_funnel(self, older_than_days: int = 400) -> int:
+        """Анонімна воронка сайту потрібна для порівняння рік до року, не довше."""
+        edge = (datetime.now(timezone.utc) - timedelta(days=max(30, int(older_than_days or 400)))).date()
+        result = await self.s.execute(delete(m.SiteFunnelEvent).where(m.SiteFunnelEvent.day < edge))
+        removed = int(result.rowcount or 0)
+        if removed:
+            await self.s.commit()
         return removed
 
     async def prune_panel_notifications(self, older_than_days: int = 90) -> int:

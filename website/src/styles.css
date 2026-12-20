@@ -37,6 +37,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 main.wrap { padding-top: var(--s5); padding-bottom: var(--s7); min-height: 100vh; display: flex; flex-direction: column; gap: var(--s5); }
 /* Поки вантажиться шматок сторінки (кошик, кабінет, довідка) — місце під неї, щоб футер не підскакував. */
 .page-loading { min-height: 60vh; }
+/* Екран після збою рендеру (main.jsx): текст і кнопка зліва, як звичайна сторінка. */
+.crash { align-items: flex-start; }
 main:focus { outline: none; }
 .muted { color: var(--muted); }
 .fine { font-size: 13px; color: var(--muted); margin-top: var(--s3); }
@@ -522,3 +524,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .stock-alert.is-on { padding: var(--s3); border-radius: var(--r-sm); background: var(--soft); justify-items: start; }
 .stock-alert p { margin: 0; }
 .notify-btn { gap: 6px; text-decoration: none; }
+
+/* Оцінки (rating.jsx; списки й форми відгуків — growth.css). Зірки заповнюються градієнтом до --fill; значення — в aria-label. */
+.stars { --star: #B45309; --star-off: #CBD5E1; display: inline-block; font-size: var(--size, 16px); line-height: 1; letter-spacing: 1px; vertical-align: -2px; }
+.stars > span { background: linear-gradient(90deg, var(--star) var(--fill), var(--star-off) var(--fill)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rating-line { display: inline-flex; align-items: center; gap: 6px; margin: calc(-1 * var(--s2)) 0 var(--s3); color: var(--text); text-decoration: none; font-size: 14px; min-height: 24px; }
+.rating-line:hover strong { text-decoration: underline; }
+
+/* HTML сторінки до JavaScript (SSI /__seo_body): React замінює його під час запуску. */
+.prerender .crumbs { font-size: 14px; color: var(--muted); }
+.prerender-list { margin: 0; padding-left: var(--s5); columns: 2 280px; column-gap: var(--s6); }
+.prerender-list li { break-inside: avoid; padding: 2px 0; }

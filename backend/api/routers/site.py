@@ -186,6 +186,28 @@ async def _catalog_payload(repo: Repository) -> dict:
     }
 
 
+@public.post("/client-log", status_code=204)
+async def site_client_log(request: Request):
+    """Помилки JS з браузерів покупців сайту — у той самий журнал вітрини, що й Mini App.
+
+    Без авторизації (помилка може статися до будь-якого входу); ті самі жорсткі
+    межі схеми, ліміт частоти й розміру — у nginx (zone storefront_log).
+    """
+    from pydantic import ValidationError
+    from api.routers.shop import ClientLogIn, write_client_log
+    raw = await request.body()
+    if len(raw) > 16384:
+        return Response(status_code=413)
+    try:
+        data = ClientLogIn.model_validate_json(raw)
+    except ValidationError:
+        return Response(status_code=422)
+    if not data.event.startswith("site."):
+        return Response(status_code=422)
+    write_client_log(data, request, channel="site")
+    return Response(status_code=204)
+
+
 @public.get("/products/{product_id}")
 async def product(product_id: int, response: Response, repo: Repository = Depends(get_repo)):
     found = await site_product(repo, product_id)

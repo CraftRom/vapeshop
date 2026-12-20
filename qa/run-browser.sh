@@ -59,6 +59,8 @@ elif [[ "${QA_BROWSER_SUITE:-all}" == "storefront" ]]; then
   node qa/browser-storefront.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "vitals" ]]; then
   node qa/browser-website-vitals.mjs
+elif [[ "${QA_BROWSER_SUITE:-all}" == "visual" ]]; then
+  node qa/browser-website-visual.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "a11y" ]]; then
   node qa/browser-a11y-matrix.mjs
   node qa/browser-miniapp-a11y.mjs
@@ -90,4 +92,5 @@ else
   node qa/browser-a11y-matrix.mjs
   node qa/browser-miniapp-a11y.mjs
   node qa/browser-website-vitals.mjs
+  node qa/browser-website-visual.mjs
 fi

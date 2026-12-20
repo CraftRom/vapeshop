@@ -22,12 +22,16 @@ fail=0
 # One private directory per run; never delete another process's SQLite files.
 QA_RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/elfar-qa-run.XXXXXX")
 export QA_DATA_DIR="$QA_RUN_DIR/db"
+# Медіа, журнали, heartbeat і .env-сховище — у тимчасовому каталозі, а не в
+# /data сервера: на CI туди немає прав, а локально прогін не має смітити.
+export ELFAR_DATA_ROOT="$QA_RUN_DIR/data"
+mkdir -p "$ELFAR_DATA_ROOT"
 mkdir -p "$QA_DATA_DIR"
 # Never inherit live credentials or service URLs from a VPS shell/.env.
 export DATABASE_URL="sqlite+aiosqlite:///$QA_DATA_DIR/default.db"
 export BOT_TOKEN="777001:TESTTOKEN" JWT_SECRET="$(printf 't%.0s' {1..32})"
 export REDIS_URL="" SALESDRIVE_API_KEY="" NOVAPOSHTA_API_KEY=""
-trap 'rm -rf -- "$QA_DATA_DIR"' EXIT
+trap 'rm -rf -- "$QA_DATA_DIR" "$ELFAR_DATA_ROOT"' EXIT
 QA_LOG_DIR="${QA_LOG_DIR:-$QA_RUN_DIR/logs}"
 mkdir -p "$QA_LOG_DIR"
 
@@ -189,7 +193,9 @@ echo "Сайт ELFAR"
 printf '  %-13s ' "website-build"
 if [[ ! -d ../website/node_modules ]]; then
   echo "ПРОВАЛ — немає website/node_modules (npm ci --prefix website)"; fail=1
-elif out=$(cd ../website && npx --no-install vite build 2>&1); then
+# DOM-тести вантажать dist-test (одним файлом), бюджети — dist; збираємо обидва,
+# як npm test, інакше на чистій машині (CI) DOM-набори падають на відсутньому бандлі.
+elif out=$(cd ../website && npx --no-install vite build 2>&1 && VAPORA_SINGLE_BUNDLE=1 npx --no-install vite build 2>&1); then
   echo "ok"
   for suite in storefront.dom checkout.dom content.dom catalog-text.dom motion.dom budget; do
     run_node "site-${suite%%.*}" "--test tests/${suite}.test.mjs" website

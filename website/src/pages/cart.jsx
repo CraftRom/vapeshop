@@ -1,11 +1,13 @@
 import ShippingOffers from '../ShippingOffers'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
   ApiError, accountStore, api, cartStore, clearCart, productPath, removeLine, session, setQty, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
 } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
 import { useLeaving } from '../motion.js'
+import { track } from '../funnel.js'
+const AlsoBought = lazy(() => import('../growth.jsx').then((m) => ({ default: m.AlsoBought }), () => ({ default: () => null })))
 
 // ------------------------------------------------------------------ кошик
 
@@ -106,6 +108,7 @@ export function Cart() {
           {blocked && <p className="fine error">Спершу виправте позиції з попередженням.</p>}
         </aside>
       </div>
+      <Suspense fallback={null}><AlsoBought ids={cart.map((l) => l.product_id)} title="Додайте до замовлення" exclude={cart.map((l) => l.product_id)} /></Suspense>
     </>
   )
 }
@@ -190,6 +193,7 @@ export function Checkout() {
   const edited = useRef(new Set())
   const request = useRef(0)
   usePageMeta('Оформлення замовлення')
+  useEffect(() => { if (cart.length) track('begin_checkout') }, [cart.length > 0])
   const items = useMemo(() => cart.map(({ product_id, qty }) => ({ product_id, qty })), [cart])
   const set = (name, value) => { edited.current.add(name); setForm((f) => ({ ...f, [name]: value })); setErrors((e) => ({ ...e, [name]: undefined })) }
 
@@ -256,6 +260,7 @@ export function Checkout() {
       attribution: { source: 'elfar_website', medium: 'website' } }
     try {
       const order = await api('/api/web/checkout', { method: 'POST', body })
+      track('purchase')
       clearCart()
       sessionStorage.removeItem('vapora.checkout-key')
       go(`/order/${order.order_id}?new=1`)
@@ -269,6 +274,7 @@ export function Checkout() {
         try {
           const status = await api(`/api/web/checkout/status?checkout_key=${keyRef.current}`)
           if (status.found) {
+            track('purchase')
             sessionStorage.removeItem('vapora.checkout-key')
             clearCart()
             go(`/order/${status.order_id}?new=1`)

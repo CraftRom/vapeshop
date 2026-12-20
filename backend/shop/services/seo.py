@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -38,6 +39,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from weakref import WeakKeyDictionary
 from xml.sax.saxutils import escape as xml_escape
 
+log = logging.getLogger(__name__)
 TITLE_LIMIT = 70
 LOGO_PATH = "/icon-512.png"
 DESCRIPTION_LIMIT = 160
@@ -309,7 +311,24 @@ def product_title(product) -> str:
     return product.seo_title or f"{product.name} — купити за {_price(product.price)}"
 
 
-def _product_meta(product, ctx: Context) -> dict:
+REVIEWS_IN_LD = 5
+
+
+async def _reviews(repo, product) -> tuple[dict, list]:
+    """Оцінка й останні схвалені відгуки — для AggregateRating/Review у JSON-LD."""
+    if product is None or not hasattr(repo, "s"):
+        return {"count": 0}, []
+    from shop.services import storefront_growth as growth
+    try:
+        summary = await growth.rating_summary(repo.s, product.id)
+        items = await growth.approved_reviews(repo.s, product.id, limit=REVIEWS_IN_LD) if summary["count"] else []
+    except Exception:  # відгуки — прикраса сніпета, не причина віддати порожній <head>
+        log.warning("SEO: не вдалося прочитати відгуки товару %s", product.id, exc_info=True)
+        return {"count": 0}, []
+    return summary, items
+
+
+def _product_meta(product, ctx: Context, reviews: tuple[dict, list] | None = None) -> dict:
     path = product_path(product)
     in_stock = int(product.stock or 0) > 0
     photo = _photo(product)
@@ -329,6 +348,18 @@ def _product_meta(product, ctx: Context) -> dict:
         data["category"] = group
     if photo and ctx.absolute(photo):
         data["image"] = [ctx.absolute(photo)]
+    summary, items = reviews or ({"count": 0}, [])
+    if summary.get("count"):
+        # Лише схвалені відгуки покупців, які видно на сторінці товару (вимога Google).
+        data["aggregateRating"] = {"@type": "AggregateRating", "ratingValue": summary["average"],
+                                   "reviewCount": summary["count"], "bestRating": 5, "worstRating": 1}
+        data["review"] = [{"@type": "Review", "author": {"@type": "Person", "name": r.author or "Покупець"},
+                           "datePublished": _aware(r.created_at).date().isoformat() if r.created_at else None,
+                           "reviewRating": {"@type": "Rating", "ratingValue": r.rating, "bestRating": 5},
+                           **({"reviewBody": _text(r.text, 1000)} if r.text else {})} for r in items]
+        for review in data["review"]:
+            if review["datePublished"] is None:
+                review.pop("datePublished")
     crumbs = [("Головна", "/"), ("Каталог", "/catalog")]
     if product.category_id and product.category_name:
         base = f"/catalog/{product.category_id}-{slugify(product.category_name)}"
@@ -633,7 +664,7 @@ async def head_for(repo, raw_path: str) -> str:
     else:
         if match := _PRODUCT.match(path):
             product = await site_product(repo, int(match.group(1)))
-            meta = _product_meta(product, ctx) if product else None
+            meta = _product_meta(product, ctx, await _reviews(repo, product)) if product else None
         elif match := _SUBCATEGORY.match(path):
             found = await site_subcategory(repo, int(match.group(1)), int(match.group(2)))
             meta = _subcategory_meta(found[0], found[1], ctx, found[2]) if found else None
@@ -649,6 +680,84 @@ async def head_for(repo, raw_path: str) -> str:
         meta = {"title": ctx.title("Сторінку не знайдено"), "noindex": True,
                 "description": "Перевірте адресу або поверніться на головну."}
     return render(meta, ctx)
+
+
+# ------------------------------------------------------------------ HTML до JavaScript
+
+BODY_PRODUCTS = 120
+BODY_TEXT = 600
+
+
+def _crumbs_html(items: list[tuple[str, str]]) -> str:
+    e = lambda value: html.escape(str(value), quote=True)
+    links = [f'<a href="{e(path)}">{e(name)}</a>' for name, path in items[:-1]]
+    return f'<nav class="crumbs" aria-label="Навігація">{" / ".join(links + [e(items[-1][0])])}</nav>'
+
+
+def _product_links(products) -> str:
+    e = lambda value: html.escape(str(value), quote=True)
+    rows = [f'<li><a href="{e(product_path(p))}">{e(p.name)}</a> — {e(_price(p.price))}'
+            f'{"" if int(p.stock or 0) > 0 else " (немає в наявності)"}</li>'
+            for p in list(products)[:BODY_PRODUCTS]]
+    return f'<ul class="prerender-list">{"".join(rows)}</ul>' if rows else ""
+
+
+def _section(title: str, crumbs: list, intro: str, inner: str) -> str:
+    e = lambda value: html.escape(str(value), quote=True)
+    text = f"<p>{e(_text(intro, BODY_TEXT, markdown=True))}</p>" if (intro or "").strip() else ""
+    return (f'<main class="wrap prerender" data-prerender="">{_crumbs_html(crumbs)}'
+            f"<h1>{e(title)}</h1>{text}{inner}</main>")
+
+
+async def body_for(repo, raw_path: str) -> str:
+    """Короткий HTML сторінки товару чи каталогу для пошуковиків і прев'ю.
+
+    nginx вставляє його в #root через SSI; React під час запуску замінює
+    вміст #root, тож покупець бачить це лише до завантаження скриптів або
+    якщо JavaScript вимкнено. Для інших адрес — порожньо.
+    """
+    e = lambda value: html.escape(str(value), quote=True)
+    path = _clean(raw_path)
+    if _private(path):
+        return ""
+    home, catalog = ("Головна", "/"), ("Каталог", "/catalog")
+    if path == "/catalog":
+        categories = await repo.list_categories(channel="site")
+        products = await _site_products(repo)
+        cats = "".join(f'<li><a href="{e(category_path(c))}">{e(c.name)}</a></li>' for c in categories)
+        return _section("Каталог", [home, catalog], "",
+                        (f'<ul class="prerender-list">{cats}</ul>' if cats else "") + _product_links(products))
+    if match := _PRODUCT.match(path):
+        p = await site_product(repo, int(match.group(1)))
+        if not p:
+            return ""
+        crumbs = [home, catalog]
+        if p.category_id and p.category_name:
+            crumbs.append((p.category_name, f"/catalog/{p.category_id}-{slugify(p.category_name)}"))
+        crumbs.append((p.name, product_path(p)))
+        stock = "Є в наявності" if int(p.stock or 0) > 0 else "Немає в наявності"
+        facts = (f'<p><strong>{e(_price(p.price))}</strong> · {stock} · Артикул {e(p.sku)}</p>')
+        return _section(p.name, crumbs, p.description or "", facts)
+    if match := _SUBCATEGORY.match(path):
+        found = await site_subcategory(repo, int(match.group(1)), int(match.group(2)))
+        if not found:
+            return ""
+        category, sub, products = found
+        crumbs = [home, catalog, (category.name, category_path(category)), (sub.name, subcategory_path(category, sub))]
+        return _section(sub.name, crumbs, sub.description or "", _product_links(products))
+    if match := _CATEGORY.match(path):
+        category = await site_category(repo, int(match.group(1)))
+        if not category:
+            return ""
+        products = [p for p in await _site_products(repo) if p.category_id == category.id]
+        subs = {p.subcategory_id for p in products if p.subcategory_id}
+        chips = "".join(f'<li><a href="{e(subcategory_path(category, s))}">{e(s.name)}</a></li>'
+                        for s in await repo.list_subcategories(channel="site")
+                        if s.category_id == category.id and s.id in subs)
+        return _section(category.name, [home, catalog, (category.name, category_path(category))],
+                        category.description or "",
+                        (f'<ul class="prerender-list">{chips}</ul>' if chips else "") + _product_links(products))
+    return ""
 
 
 # ------------------------------------------------------------------ sitemap, RSS і robots
@@ -868,6 +977,9 @@ async def announce(repo, *paths: str) -> None:
 
 async def robots(repo) -> str:
     from shop.services.shop_settings import get_shop_settings
+    from shop.config import settings
+    if settings.staging:
+        return "User-agent: *\nDisallow: /\n"
     ctx = Context(await get_shop_settings(repo))
     # Сайт — SPA: Google бачить вміст лише після рендерингу, а рендерер
     # дотримується robots.txt. Тому весь публічний API (налаштування сайту,
