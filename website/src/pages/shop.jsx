@@ -4,7 +4,7 @@ import {
   availability, categoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
   searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
-import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, SkeletonGrid, Text } from '../ui.jsx'
+import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
 import { NotFound } from './content.jsx'
 import { addAndShow } from '../motion.js'
 
@@ -80,22 +80,35 @@ export function Catalog() {
   )
 }
 
+/** Товари категорії: прямо в ній або через її субкатегорію (категорію в товарі можна не вказувати). */
+export function inCategory(products, subcategories, id) {
+  const children = new Set(subcategories.filter((s) => s.category_id === id).map((s) => s.id))
+  return products.filter((p) => p.category_id === id || (p.subcategory_id && children.has(p.subcategory_id)))
+}
+
+/** Перший абзац як опис сторінки: без розмітки Markdown. */
+const plainLead = (text) => String(text || '').replace(/[#*_>`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
+
 export function Category({ part }) {
   const catalog = useCatalog()
+  const { params } = useRoute()
   const id = idFrom(part)
   const category = catalog.data?.categories.find((c) => c.id === id)
-  usePageMeta(category?.name || 'Категорія', category?.description)
+  usePageMeta(category?.name || 'Категорія', plainLead(category?.description))
   if (catalog.error) return <ErrorState error={catalog.error} onRetry={catalog.reload} />
   if (!catalog.data) return <SkeletonGrid />
   if (!category) return <NotFound />
-  const products = catalog.data.products.filter((p) => p.category_id === id)
+  const products = inCategory(catalog.data.products, catalog.data.subcategories, id)
   const subs = catalog.data.subcategories.filter((s) => s.category_id === id && s.count > 0)
+  // Обрана субкатегорія з власним текстом показує його; інакше — текст категорії.
+  const picked = subs.find((s) => s.id === Number(params.get('sub')))
+  const about = picked?.description?.trim() ? picked : category
   return (
     <>
       <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, { label: category.name }]} />
       <h1>{category.name}</h1>
-      {category.description && <p className="muted lead">{category.description}</p>}
       <Listing products={products} subcategories={subs} />
+      <ReadMore key={about === category ? 'c' : 's' + about.id} title={about.name} text={about.description} />
     </>
   )
 }
@@ -223,6 +236,7 @@ export function Search() {
 // ------------------------------------------------------------------ товар
 
 export function Product({ part }) {
+  const { params } = useRoute()
   const id = idFrom(part)
   const item = useLoad(() => api(`/api/public/products/${id}`), [id])
   const catalog = useCatalog()
@@ -258,7 +272,7 @@ export function Product({ part }) {
               </div>
               <button className="btn primary grow" onClick={(event) => addAndShow(p, qty, event.currentTarget)}>Додати в кошик</button>
             </div>
-          ) : <p className="notice">Позиції зараз немає. Додайте її в обране, щоб швидко знайти пізніше.</p>}
+          ) : <StockAlert product={p} autoOpen={params.get('notify') === '1'} />}
           <button className={`btn block ${liked ? 'on' : ''}`} aria-pressed={liked} onClick={() => toggleFavorite(p.id)}><Icon name="heart" filled={liked} size={18} /> {liked ? 'В обраному' : 'Додати в обране'}</button>
           <p className="fine">Продаж лише особам від {config.data?.min_age || 18} років. Вік перевіряється під час отримання.</p>
         </section>
@@ -273,7 +287,7 @@ export function Product({ part }) {
       </section>
       <section aria-labelledby="docs"><h2 id="docs">Опис та умови</h2>
         <div className="card accordion">
-          <details open><summary>Опис</summary>{p.description ? <Text>{p.description}</Text> : <p className="muted">Опис готується.</p>}</details>
+          <details open><summary>Опис</summary>{p.description ? <Text breaks>{p.description}</Text> : <p className="muted">Опис готується.</p>}</details>
           <details><summary>Доставка</summary><p>Нова пошта: {delivery ? `${delivery.days}, від ${delivery.cost_from} грн за тарифами перевізника.` : 'за тарифами перевізника.'} <Link to="/delivery">Докладніше</Link></p></details>
           <details><summary>Оплата</summary><p>Накладений платіж або переказ на картку після підтвердження. <Link to="/payment">Докладніше</Link></p></details>
           <details><summary>Гарантія та повернення</summary><p>Згідно із Законом «Про захист прав споживачів». <Link to="/returns">Умови повернення</Link></p></details>

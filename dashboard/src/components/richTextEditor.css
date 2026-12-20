@@ -1,0 +1,21 @@
+.rich-editor { display: grid; gap: var(--space-2); min-width: 0; }
+.rich-editor-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.rich-editor-label { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.rich-editor-modes { display: inline-flex; gap: var(--space-1); }
+.rich-editor-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1);
+  padding: var(--space-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+.rich-tool {
+  min-width: 34px; height: 32px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer;
+}
+.rich-tool:hover:not(:disabled) { background: var(--surface-1); border-color: var(--border-strong); }
+.rich-tool:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.rich-tool:disabled { opacity: .45; cursor: default; }
+.rich-tool-wide { color: var(--action-primary-bg); font-weight: 600; }
+.rich-editor-spacer { flex: 1; }
+.rich-editor-source { min-height: 220px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; }
+.rich-editor-preview { max-height: 420px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-4); }
+.rich-editor-foot { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }

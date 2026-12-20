@@ -344,12 +344,13 @@ function BroadcastForm({ source, segments, onClose, onSaved }) {
                 </div>
               </div>
               <ImageField
+                folder="broadcasts"
                 label="Зображення розсилки"
                 value={form.photo_url}
                 onChange={(url) => setForm((f) => ({ ...f, photo_url: url }))}
                 onBusyChange={setImageBusy}
                 disabled={!!busy}
-                hint="JPG, PNG, WebP або GIF, до 8 МБ. Надсилається як фото; для GIF використовується перший кадр."
+                hint="JPG, PNG, WebP або GIF; великі фото стискаються автоматично. Надсилається як фото; для GIF використовується перший кадр."
               />
               {validation.photo_url && (
                 <p className="broadcast-validation" role="alert">

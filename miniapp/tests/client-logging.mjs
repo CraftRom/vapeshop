@@ -29,6 +29,12 @@ check(logger.includes('safePath('), 'битий filename у window.error не в
 check(photo.includes('!product.has_photo'), 'товари без фото не роблять зайвий GET → 404')
 check(photo.includes('storefront.photo.failed'), 'реальні збої фото потрапляють у журнал')
 check(/LIMITS = \{ 'detail-image': 1600/.test(photo) && photo.includes('LIMITS[className] || 960'), 'картки не просять 1600 px копій (iOS відкидав фото пачками)')
+{
+  const MEDIA = new RegExp(photo.match(/const MEDIA = \/(.+)\/i/)[1], 'i')
+  check(MEDIA.test('/media/products/elf-bar-0123456789ab.jpg') && MEDIA.test('/media/old-0123456789ab.jpg'),
+    'фото з папок сховища (/media/products/…) і старі з кореня отримують WebP-копії')
+  check(!MEDIA.test('/media/../x.jpg') && !MEDIA.test('/media/unknown/x.jpg'), 'чужі шляхи /media/ не переписуються')
+}
 check(photo.includes('setAttempt(1)') && photo.includes('retrySource(src)'), 'перша помилка фото — повторна спроба меншою копією, а не порожня картка')
 check(/render_failed[\s\S]{0,400}src: logSource/.test(photo), 'render_failed пише адресу фото, яке не відкрилося')
 

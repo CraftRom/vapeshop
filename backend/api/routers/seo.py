@@ -18,6 +18,9 @@ log = logging.getLogger("api.seo")
 
 router = APIRouter()
 
+# Файли для пошукових роботів відповідають і на HEAD: Google Search Console та інші
+# перевірки іноді спершу питають HEAD, а GET-маршрут FastAPI давав би на нього 405.
+
 
 @router.get("/head", include_in_schema=False)
 async def head(path: str = Query("/", max_length=600), x_site_path: str | None = Header(None, max_length=600),
@@ -51,14 +54,14 @@ async def _document(repo, name: str, media_type: str, if_none_match: str | None)
     return Response(body, media_type=media_type, headers=headers)
 
 
-@router.get("/sitemap.xml", include_in_schema=False)
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_index(if_none_match: str | None = Header(None, max_length=200),
                         repo: Repository = Depends(get_repo)):
     """Індекс: /sitemap-pages.xml, /sitemap-products.xml, /sitemap-blog.xml."""
     return await _document(repo, "index", "application/xml; charset=utf-8", if_none_match)
 
 
-@router.get("/sitemap-{section}.xml", include_in_schema=False)
+@router.api_route("/sitemap-{section}.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_section(section: str, if_none_match: str | None = Header(None, max_length=200),
                           repo: Repository = Depends(get_repo)):
     if section not in seo.SECTIONS:
@@ -66,21 +69,21 @@ async def sitemap_section(section: str, if_none_match: str | None = Header(None,
     return await _document(repo, section, "application/xml; charset=utf-8", if_none_match)
 
 
-@router.get("/blog-rss.xml", include_in_schema=False)
+@router.api_route("/blog-rss.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def blog_rss(if_none_match: str | None = Header(None, max_length=200),
                    repo: Repository = Depends(get_repo)):
     """RSS 2.0 блогу (https://<домен>/blog/rss.xml). Вимкнений блог — 404."""
     return await _document(repo, "rss", "application/rss+xml; charset=utf-8", if_none_match)
 
 
-@router.get("/llms.txt", include_in_schema=False)
+@router.api_route("/llms.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_txt(if_none_match: str | None = Header(None, max_length=200),
                    repo: Repository = Depends(get_repo)):
     """https://<домен>/llms.txt: опис магазину й посилання на каталог і документи для ШІ-агентів."""
     return await _document(repo, "llms", "text/plain; charset=utf-8", if_none_match)
 
 
-@router.get("/indexnow/{name}.txt", include_in_schema=False)
+@router.api_route("/indexnow/{name}.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def indexnow_key(name: str):
     """Підтвердження власника для IndexNow: https://<домен>/<ключ>.txt повертає сам ключ."""
     key = indexnow.key()
@@ -89,6 +92,6 @@ async def indexnow_key(name: str):
     return PlainTextResponse(key, headers={"Cache-Control": "public, max-age=86400"})
 
 
-@router.get("/robots.txt", include_in_schema=False)
+@router.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots(repo: Repository = Depends(get_repo)):
     return PlainTextResponse(await seo.robots(repo), headers={"Cache-Control": "public, max-age=3600"})

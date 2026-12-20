@@ -668,3 +668,94 @@ async def test_cached_destination_checked_before_checkout(env, monkeypatch, tmp_
     assert (await env.post('/api/web/checkout', headers=headers, json=data)).status_code == 200
     saved = await env.session.scalar(select(m.Order))
     assert saved.delivery_city_ref == 'kyiv' and saved.delivery_warehouse_ref == 'wh1'
+
+
+@pytest.mark.asyncio
+async def test_products_with_only_a_subcategory_belong_to_its_category(env):
+    """Панель дозволяє товар лише з субкатегорією: сайт мав показувати «0 позицій»."""
+    env.session.add_all([
+        m.Subcategory(id=6, name='Elf Bar DUKE 30000', category_id=1, description='## DUKE\n\nТекст'),
+        m.Product(id=6, sku='P6', name='Elf Bar DUKE Grape', name_lower='elf bar duke grape', category_id=None,
+                  subcategory_id=6, price=Decimal('500'), stock=0, photo_url='/media/p6.jpg',
+                  description='Одноразка з великим ресурсом затяжок і зручним екраном заряду. ' * 2),
+    ])
+    await env.session.commit()
+    data = (await env.get('/api/public/catalog')).json()
+    duke = next(p for p in data['products'] if p['id'] == 6)
+    assert duke['category_id'] == 1 and duke['category_name'] == 'Рідини'
+    assert data['categories'][0]['count'] == 3
+    sub = next(s for s in data['subcategories'] if s['id'] == 6)
+    assert sub['count'] == 1 and sub['description'].startswith('## DUKE')
+    assert (await env.get('/api/public/products/6')).json()['category_id'] == 1
+
+    from shop.services import seo
+    repo = SqlRepository(env.session)
+    assert 6 in [p.id for p in await seo._site_products(repo) if p.category_id == 1], 'SEO, sitemap and JSON-LD see it'
+    assert (await seo.site_product(repo, 6)).category_name == 'Рідини'
+
+
+@pytest.mark.asyncio
+async def test_back_in_stock_alert_by_phone_then_panel_notification(env):
+    from shop.services import stock_alerts
+    env.session.add(m.Product(id=7, sku='P7', name='Чекаю', name_lower='чекаю', category_id=1, price=Decimal('300'),
+                              stock=0, photo_url='/media/p7.jpg', description='Опис товару для сайту. ' * 5))
+    await env.session.commit()
+    headers = await csrf(env)
+    assert (await env.post('/api/web/stock-alerts', json={'product_id': 7}, headers=headers)).status_code == 422
+    assert (await env.post('/api/web/stock-alerts', json={'product_id': 7, 'phone': '123'}, headers=headers)).status_code == 422
+    assert (await env.post('/api/web/stock-alerts', json={'product_id': 1, 'phone': '0671234567'}, headers=headers)).status_code == 422, 'in stock'
+    assert (await env.post('/api/web/stock-alerts', json={'product_id': 7, 'phone': '0671234567'})).status_code == 403, 'CSRF'
+    first = await env.post('/api/web/stock-alerts', json={'product_id': 7, 'phone': '067 123 45 67'}, headers=headers)
+    assert first.status_code == 200 and first.json()['created'] and first.json()['phone'] == '+380671234567'
+    again = await env.post('/api/web/stock-alerts', json={'product_id': 7, 'phone': '0671234567'}, headers=headers)
+    assert again.json()['created'] is False
+    assert (await env.get('/api/web/stock-alerts')).json()['product_ids'] == [7]
+
+    repo = SqlRepository(env.session)
+    sent = []
+
+    async def send(tg_id, text, bot_id):
+        sent.append(tg_id)
+        return True
+
+    assert (await stock_alerts.notify_restocked(repo, send=send))['products'] == 0, 'still out of stock'
+    await repo.set_stock(7, 4)
+    result = await stock_alerts.notify_restocked(repo, send=send)
+    assert result == {'products': 1, 'alerts': 1, 'telegram': 0, 'phones': 1} and sent == []
+    note = await env.session.scalar(select(m.PanelNotification).where(m.PanelNotification.kind == 'stock.back'))
+    assert note and '+380671234567' in note.body and note.href == '/catalog/products/7'
+    assert (await stock_alerts.notify_restocked(repo, send=send))['products'] == 0, 'notified once'
+    assert (await env.get('/api/web/stock-alerts')).json()['product_ids'] == []
+
+
+@pytest.mark.asyncio
+async def test_back_in_stock_alert_goes_to_linked_telegram(env):
+    from shop.services import stock_alerts
+    env.session.add(m.Product(id=8, sku='P8', name='Telegram', name_lower='telegram', category_id=1, price=Decimal('300'),
+                              stock=0, photo_url='/media/p8.jpg', description='Опис товару для сайту. ' * 5))
+    await env.session.commit()
+    headers = await csrf(env)
+    await env.post('/api/web/stock-alerts', json={'product_id': 8, 'phone': '0671234567'}, headers=headers)
+    account = await env.session.scalar(select(m.WebsiteAccount))
+    account.linked_telegram_user_id = 1
+    await env.session.commit()
+    assert (await env.get('/api/web/stock-alerts')).json()['telegram'] is True
+    repo = SqlRepository(env.session)
+    await repo.set_stock(8, 2)
+    sent = []
+
+    async def send(tg_id, text, bot_id):
+        sent.append((tg_id, text))
+        return True
+
+    result = await stock_alerts.notify_restocked(repo, send=send)
+    assert result['telegram'] == 1 and result['phones'] == 0
+    assert sent[0][0] == 111 and 'Telegram' in sent[0][1]
+
+
+def test_markdown_from_panel_becomes_telegram_html():
+    from shop.telegram_text import markdown_html
+    text = '## Як це працює\n\nОдноразка – **це** <просто>.\n\n- Vozol\n- [Elf](https://x.ua)'
+    assert markdown_html(text) == ('<b>Як це працює</b>\n\nОдноразка – <b>це</b> &lt;просто&gt;.\n\n'
+                                   '• Vozol\n• <a href="https://x.ua">Elf</a>')
+    assert markdown_html(text, lead_only=True) == 'Одноразка – <b>це</b> &lt;просто&gt;.'

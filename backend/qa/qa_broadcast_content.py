@@ -78,7 +78,7 @@ async def run():
         response = await create(photo_url='/media/missing.png')
         r.check(response.status_code == 422, 'missing local file rejected before draft creation')
         # An absolute URL to our own media also takes the multipart path.
-        r.check(local_media_name('https://www.elfar.pp.ua'+url) == url.rsplit('/',1)[-1], 'own absolute media URLs resolved locally')
+        r.check(local_media_name('https://www.elfar.pp.ua'+url) == url.removeprefix('/media/'), 'own absolute media URLs resolved locally')
         r.check(local_media_name('https://foreign.example'+url) is None, 'foreign host cannot select local files')
         sender = AsyncMock(); sender.post.return_value = httpx.Response(200, json={'ok':True})
         with patch('shop.telegram.httpx.AsyncClient') as factory:
@@ -110,7 +110,7 @@ async def run():
             r.check(replay.json()['id'] == bid and replay.json()['status'] == 'sending', 'create recovery exposes an already launched broadcast')
         response = await client.put(f'/api/broadcasts/{bid}', headers=admin, json=base)
         r.check(response.status_code == 409, 'active broadcast cannot be edited')
-        response = await client.delete('/api/media/'+url.rsplit('/',1)[-1], headers=admin)
+        response = await client.delete('/api/media/'+url.removeprefix('/media/'), headers=admin)
         r.check(response.status_code == 409, 'referenced campaign image cannot be deleted')
         response = await create(scheduled_at=(datetime.now(timezone.utc)-timedelta(days=1)).isoformat())
         r.check(response.status_code == 422, 'past schedule rejected during creation')

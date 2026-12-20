@@ -493,3 +493,18 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .logo { font-size: 22px; }
   .mobile-menu a { font-size: 17px; }
 }
+
+/* SEO-текст категорії, «Повідомити про надходження» */
+.seo-text h2 { margin-top: 0; }
+.seo-text-body { position: relative; line-height: 1.65; }
+.seo-text-body.clamped { max-height: 280px; overflow: hidden; }
+.seo-text-body.clamped::after { content: ""; position: absolute; inset: auto 0 0; height: 96px; background: linear-gradient(transparent, var(--surface)); }
+.seo-text-toggle { display: inline-flex; align-items: center; gap: 4px; margin-top: var(--s3); font-weight: 600; }
+.seo-text-toggle .icon { transform: rotate(90deg); }
+.seo-text-toggle[aria-expanded="true"] .icon { transform: rotate(-90deg); }
+.stock-alert { display: grid; gap: var(--s2); }
+.stock-alert-row { display: flex; gap: var(--s2); }
+.stock-alert-row input { flex: 1; min-width: 0; }
+.stock-alert.is-on { padding: var(--s3); border-radius: var(--r-sm); background: var(--soft); justify-items: start; }
+.stock-alert p { margin: 0; }
+.notify-btn { gap: 6px; text-decoration: none; }

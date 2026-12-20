@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Link, useRoute } from './router.jsx'
 import {
-  addToCart, ageStore, availability, cartStore, categoryPath, drawerStore, favoritesStore, historyStore,
+  accountStore, addToCart, ageStore, alertPhoneStore, alertsStore, api, availability, cartStore, categoryPath, drawerStore, favoritesStore, historyStore,
   productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
 } from './core.js'
 import { addAndShow, flyToLine, takeLastAdd, useBump, useLeaving, usePresence } from './motion.js'
@@ -12,6 +12,7 @@ import { SnowToggle } from './Snow.jsx'
 
 const PATHS = {
   search: 'M11 4a7 7 0 1 0 4.4 12.4l4.1 4.1 1.4-1.4-4.1-4.1A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z',
+  bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 4h4',
   heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   bag: 'M6 8h12l-1 12H7L6 8Zm3 0V6a3 3 0 0 1 6 0v2',
@@ -61,7 +62,8 @@ const SIZES = {
   '': '(max-width: 900px) calc(50vw - 40px), (max-width: 1200px) calc(33vw - 50px), min(calc(25vw - 50px), 310px)',
 }
 export function responsive(src, className = '') {
-  const media = String(src || '').match(/^\/media\/([A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
+  // /media/<імʼя> (старі) або /media/<папка>/<імʼя> — бекенд віддає WebP-копії обох.
+  const media = String(src || '').match(/^\/media\/((?:(?:products|categories|blog|broadcasts|promo|site|other)\/)?[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
   if (!media) return { src }
   const base = '/api/public/media/' + media[1]
   const kind = ['big', 'thumb', 'wide'].find((k) => className.split(' ').includes(k)) || ''
@@ -121,23 +123,158 @@ export function Qty({ value, max = MAX_QTY, onChange, label }) {
 }
 
 const SAFE_URL = /^(https?:\/\/|\/(?!\/)|#|mailto:|tel:)/i
-export function Text({ children }) {
+const BLOCK_START = /^\s*([-*+]\s|\d+[.)]\s|#{1,6}\s|>|\|)/
+
+/** Одинарний Enter у тексті з панелі — новий рядок, як у редакторі, а не пробіл (Markdown). */
+export function softBreaks(text) {
+  return String(text || '').replace(/\r/g, '').split('\n').map((line, i, lines) => {
+    const next = lines[i + 1]
+    if (next === undefined || !line.trim() || !next.trim()) return line
+    if (BLOCK_START.test(line) || BLOCK_START.test(next) || /^#{1,6}\s/.test(line)) return line
+    return line.replace(/\s*$/, '') + '  '
+  }).join('\n')
+}
+
+export function Text({ children, breaks = false, className = '' }) {
   return (
-    <div className="prose">
+    <div className={('prose ' + className).trim()}>
       <Markdown skipHtml urlTransform={(url) => (SAFE_URL.test(url) ? url : '')}
         components={{ a: ({ href, children: inner }) => href?.startsWith('/') ? <Link to={href}>{inner}</Link> : <a href={href} target="_blank" rel="noopener noreferrer">{inner}</a>,
           h2: ({ children: inner }) => <h2 id={headingId(inner)}>{inner}</h2> }}>
-        {children || ''}
+        {breaks ? softBreaks(children) : children || ''}
       </Markdown>
     </div>
   )
 }
 export const headingId = (inner) => 'h-' + String(Array.isArray(inner) ? inner.join('') : inner).toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 50)
 
+/**
+ * Довгий SEO-текст категорії: під товарами, згорнутий до кількох абзаців
+ * з кнопкою «Читати повністю» (як у Rozetka, Prom, Epicentr). Повний текст
+ * лишається в DOM — пошуковики бачать його цілком.
+ */
+export function ReadMore({ title, text, id = 'category-text' }) {
+  const box = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setLong(el.scrollHeight > 320)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watcher = new ResizeObserver(measure)
+    watcher.observe(el)
+    return () => watcher.disconnect()
+  }, [text])
+  if (!String(text || '').trim()) return null
+  return (
+    <section className="card seo-text" aria-labelledby={id}>
+      {title && <h2 id={id}>{title}</h2>}
+      <div ref={box} id={id + '-body'} className={'seo-text-body' + (long && !open ? ' clamped' : '')}>
+        <Text breaks>{text}</Text>
+      </div>
+      {long && <button type="button" className="link-btn seo-text-toggle" aria-expanded={open} aria-controls={id + '-body'} onClick={() => setOpen(!open)}>
+        {open ? 'Згорнути' : 'Читати повністю'} <Icon name="chevron" size={16} />
+      </button>}
+    </section>
+  )
+}
+
+// ------------------------------------------------------------------ надходження
+
+/** Номер для показу: +380671234567 → 067 123 45 67. */
+const localPhone = (value) => {
+  const d = String(value || '').replace(/\D/g, '').replace(/^380/, '0')
+  return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6, 8)} ${d.slice(8)}` : value || ''
+}
+
+/**
+ * «Повідомити, коли зʼявиться» замість неактивної кнопки «Немає».
+ * Покупець із привʼязаним Telegram підписується одним натисканням;
+ * інакше лишає телефон — менеджер отримає його в панелі.
+ */
+let alertsSynced = null
+/** Список очікування з сервера — один запит на завантаження сторінки. */
+function syncAlerts() {
+  alertsSynced ??= api('/api/web/stock-alerts').then((data) => alertsStore.set(data.product_ids || [])).catch(() => { alertsSynced = null })
+  return alertsSynced
+}
+
+export function StockAlert({ product, autoOpen = false }) {
+  const alerts = useStore(alertsStore)
+  const account = useStore(accountStore)
+  const savedPhone = useStore(alertPhoneStore)
+  const [open, setOpen] = useState(autoOpen)
+  const [phone, setPhone] = useState(savedPhone)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+  const input = useRef(null)
+  const waiting = alerts.includes(product.id)
+  const telegram = Boolean(account?.telegram_linked)
+  useEffect(() => { syncAlerts() }, [])
+  useEffect(() => { if (open && !telegram) input.current?.focus() }, [open, telegram])
+  async function subscribe(event) {
+    event?.preventDefault()
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      const result = await api('/api/web/stock-alerts', { method: 'POST', body: { product_id: product.id, phone: phone.trim() || null } })
+      alertsStore.set((ids) => [product.id, ...ids.filter((id) => id !== product.id)].slice(0, 50))
+      if (phone.trim()) alertPhoneStore.set(phone.trim())
+      setDone(result.telegram ? 'Напишемо вам у Telegram, щойно товар зʼявиться.' : `Повідомимо за номером ${localPhone(result.phone)}, щойно товар зʼявиться.`)
+      setOpen(false)
+    } catch (err) {
+      setError(err.message)
+    } finally { setBusy(false) }
+  }
+  async function cancel() {
+    setBusy(true); setError('')
+    try {
+      await api(`/api/web/stock-alerts/${product.id}`, { method: 'DELETE' })
+      alertsStore.set((ids) => ids.filter((id) => id !== product.id))
+      setDone('')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  if (waiting) {
+    return (
+      <div className="stock-alert is-on" role="status">
+        <p><Icon name="bell" size={18} /> {done || 'Ви в списку очікування. Повідомимо, щойно товар зʼявиться.'}</p>
+        <button type="button" className="link-btn muted" onClick={cancel} disabled={busy}>Більше не чекаю</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    )
+  }
+  if (!open) {
+    return (
+      <div className="stock-alert">
+        <button type="button" className="btn primary block" onClick={() => (telegram ? subscribe() : setOpen(true))} disabled={busy}>
+          <Icon name="bell" size={18} /> Повідомити про надходження
+        </button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    )
+  }
+  return (
+    <form className="stock-alert" onSubmit={subscribe}>
+      <label htmlFor={`alert-phone-${product.id}`}>Телефон для повідомлення</label>
+      <div className="stock-alert-row">
+        <input ref={input} id={`alert-phone-${product.id}`} type="tel" inputMode="tel" autoComplete="tel" placeholder="067 123 45 67"
+          value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s()-]/g, '').slice(0, 20))} required aria-invalid={Boolean(error) || undefined} />
+        <button className="btn primary" type="submit" disabled={busy || phone.replace(/\D/g, '').length < 9}>{busy ? 'Зберігаємо…' : 'Повідомити'}</button>
+      </div>
+      <p className="fine">Зателефонуємо або напишемо, щойно позиція зʼявиться. Привʼяжіть Telegram у <Link to="/profile">профілі</Link> — і повідомлення прийде туди автоматично.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
+  )
+}
+
 // ------------------------------------------------------------------ картки
 
 export function ProductCard({ product, onAdd, priority = false }) {
   const favorites = useStore(favoritesStore)
+  const alerts = useStore(alertsStore)
   const liked = favorites.includes(product.id)
   const stock = availability(product)
   return (
@@ -155,9 +292,15 @@ export function ProductCard({ product, onAdd, priority = false }) {
           <button type="button" className={`icon-btn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? `Прибрати «${product.name}» з обраного` : `Додати «${product.name}» в обране`} onClick={() => toggleFavorite(product.id)}>
             <Icon name="heart" filled={liked} />
           </button>
-          <button type="button" className="btn small primary" disabled={product.stock <= 0} onClick={(event) => { if (onAdd) { addToCart(product); onAdd(product) } else addAndShow(product, 1, event.currentTarget) }}>
-            {product.stock > 0 ? 'У кошик' : 'Немає'}<span className="sr-only"> — {product.name}</span>
-          </button>
+          {product.stock > 0 ? (
+            <button type="button" className="btn small primary" onClick={(event) => { if (onAdd) { addToCart(product); onAdd(product) } else addAndShow(product, 1, event.currentTarget) }}>
+              У кошик<span className="sr-only"> — {product.name}</span>
+            </button>
+          ) : (
+            <Link to={productPath(product) + '?notify=1'} className="btn small notify-btn" title="Повідомити, коли зʼявиться">
+              <Icon name="bell" size={16} />{alerts.includes(product.id) ? 'Чекаю' : 'Повідомити'}<span className="sr-only"> про надходження — {product.name}</span>
+            </Link>
+          )}
         </div>
       </div>
     </article>

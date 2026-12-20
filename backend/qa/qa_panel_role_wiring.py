@@ -170,6 +170,8 @@ PAGE_ROLE = {"pages/Logs.jsx": "sysadmin", "pages/LogsAlerts.jsx": "sysadmin",
 GUARDED = {
     "components/ClosedPeriods.jsx": "isAdmin",
     "components/AnalyticsPanels.jsx": "isAdmin",
+    # Діагностика сховища: кнопка «Діагностика» під isAdmin() у виборі фото.
+    "components/ImageField.jsx": "isAdmin",
     "pages/Catalog.jsx": "isAdmin",
     "pages/Promos.jsx": "isAdmin",
     "pages/Orders.jsx": "isSysadmin",

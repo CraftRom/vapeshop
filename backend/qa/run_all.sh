@@ -144,6 +144,8 @@ run_node instructions-ui tests/instructions.dom.mjs dashboard
 run_node env-manager-ui tests/env-manager.dom.mjs dashboard
 run_node bots-ui tests/bots.dom.mjs dashboard
 run_node site-content tests/site-content.dom.mjs dashboard
+run_node rich-text tests/rich-text.mjs dashboard
+run_node media-packs tests/media-packs.dom.mjs dashboard
 run_node dialog tests/dialog.mjs dashboard
 # styles.mjs reads the production CSS from dashboard/dist. In CI this runner
 # goes before `npm test --prefix dashboard`, so a fresh checkout has no build:
@@ -188,7 +190,7 @@ if [[ ! -d ../website/node_modules ]]; then
   echo "ПРОВАЛ — немає website/node_modules (npm ci --prefix website)"; fail=1
 elif out=$(cd ../website && npx --no-install vite build 2>&1); then
   echo "ok"
-  for suite in storefront.dom checkout.dom content.dom motion.dom budget; do
+  for suite in storefront.dom checkout.dom content.dom catalog-text.dom motion.dom budget; do
     run_node "site-${suite%%.*}" "--test tests/${suite}.test.mjs" website
   done
 else

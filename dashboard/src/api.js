@@ -462,6 +462,7 @@ export const api = {
     upload: async (file) => {
       const body = new FormData()
       body.append('file', file)
+      body.append('folder', folder)
       const response = await authorizedFetch(
         `${BASE}/backups/upload`, { method: 'POST', body }, 300000,
       )
@@ -528,13 +529,17 @@ export const api = {
 
   media: {
     list: (params = {}) => request('/media', { params }),
-    remove: (name) => request(`/media/${encodeURIComponent(name)}`, { method: 'DELETE' }),
-    upload: async (file) => {
+    // path — «products/photo.jpg» або старе «photo.jpg» з кореня.
+    remove: (path) => request(`/media/${String(path).split('/').map(encodeURIComponent).join('/')}`, { method: 'DELETE' }),
+    diagnostics: () => request('/media/diagnostics'),
+    reorganize: (limit = 15) => request('/media/reorganize', { method: 'POST', params: { limit } }),
+    upload: async (file, folder = 'other') => {
       // FormData, а не JSON: файл треба слати як є. Заголовок Content-Type
       // тут не ставимо навмисно — браузер додасть його разом із boundary,
       // без якого сервер не розбере тіло запиту.
       const body = new FormData()
       body.append('file', file)
+      body.append('folder', folder)
       const response = await authorizedFetch(
         `${BASE}/media`, { method: 'POST', body }, 120000,
       )

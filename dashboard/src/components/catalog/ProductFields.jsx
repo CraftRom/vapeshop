@@ -1,5 +1,6 @@
 import { Field } from '../ui'
 import ImageField from '../ImageField'
+import RichTextEditor from '../RichTextEditor'
 import { SITE_ISSUES, SITE_RULES, siteIssues } from '../../commerce'
 
 export const emptyProduct = { name: '', category_id: '', subcategory_id: '', description: '', photo_url: '', price: '', old_price: '', stock: 0, sort_order: 0, is_active: true, is_new: false, is_sale: false, seo_title: '', seo_description: '', image_alt: '' }
@@ -44,7 +45,7 @@ export function DisplayFields({ form, setForm }) {
 export function DescriptionField({ form, setForm }) {
   const length = String(form.description || '').trim().length
   const short = length < SITE_RULES.descriptionMin
-  return <Field label="Опис товару" hint={short ? `${length} / мін. ${SITE_RULES.descriptionMin} символів — коротший опис не публікується на сайті` : `${length} символів · достатньо для сайту`}><textarea className={'input catalog-description-input' + (short ? ' is-short' : '')} aria-label="Опис товару" value={form.description || ''} onChange={changeField(setForm, 'description')} placeholder="Смак, обʼєм, міцність, сумісність, комплектація — те, що шукає покупець" /></Field>
+  return <div className={'catalog-description' + (short ? ' is-short' : '')}><RichTextEditor label="Опис товару" previewTitle={form.name} value={form.description || ''} onChange={(value) => setForm((old) => ({ ...old, description: value }))} rows={10} maxLength={20000} placeholder="Смак, обʼєм, міцність, сумісність, комплектація — те, що шукає покупець" hint={short ? `${length} / мін. ${SITE_RULES.descriptionMin} символів — коротший опис не публікується на сайті` : `${length} символів · достатньо для сайту`} /></div>
 }
 
 function Counter({ value, ideal, max }) {
@@ -93,5 +94,5 @@ export function ReadinessList({ form }) {
   </div>
 }
 export function ProductImageField({ form, setForm }) {
-  return <ImageField label="Зображення товару" value={form.photo_url || ''} onChange={(photo_url) => setForm((old) => ({ ...old, photo_url }))} hint="Завантажте файл, виберіть зі сховища або вкажіть посилання. До 8 МБ." />
+  return <ImageField folder="products" label="Зображення товару" value={form.photo_url || ''} onChange={(photo_url) => setForm((old) => ({ ...old, photo_url }))} hint="Завантажте файл, виберіть зі сховища або вкажіть посилання. Великі фото стискаються автоматично." />
 }

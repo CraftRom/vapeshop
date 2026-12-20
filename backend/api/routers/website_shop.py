@@ -626,6 +626,55 @@ async def link_telegram(data: TelegramLinkIn, request: Request, repo: Repository
     return {"telegram_linked": True}
 
 
+# ------------------------------------------------- повідомити про надходження
+
+
+class StockAlertIn(BaseModel):
+    product_id: int = Field(gt=0)
+    phone: str | None = Field(None, max_length=32)
+
+
+@router.get("/stock-alerts")
+async def my_stock_alerts(request: Request, repo: Repository = Depends(get_repo)):
+    """Товари, на які покупець чекає (щоб кнопка показувала «Ви в списку»)."""
+    from shop.services import stock_alerts
+    account = await _account(request, repo)
+    if not account:
+        return {"product_ids": [], "telegram": False}
+    ids = await _owned_user_ids(repo, account)
+    return {"product_ids": await stock_alerts.pending_for(repo.s, ids),
+            "telegram": await stock_alerts._telegram_chat(repo.s, account.user_id) is not None}
+
+
+@router.post("/stock-alerts")
+async def create_stock_alert(data: StockAlertIn, request: Request, response: Response,
+                             repo: Repository = Depends(get_repo)):
+    from api.routers.site import site_product
+    from shop.services import stock_alerts
+    _require_csrf(request)
+    product = await site_product(repo, data.product_id)
+    if not product:
+        raise HTTPException(404, "Товар не знайдено")
+    account = await _guest_account(request, response, repo)
+    telegram = await stock_alerts._telegram_chat(repo.s, account.user_id) is not None
+    try:
+        return await stock_alerts.subscribe(repo.s, product=product, user_id=account.user_id,
+                                            phone=data.phone, telegram=telegram)
+    except stock_alerts.StockAlertError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.delete("/stock-alerts/{product_id}")
+async def cancel_stock_alert(product_id: int, request: Request, repo: Repository = Depends(get_repo)):
+    from shop.services import stock_alerts
+    _require_csrf(request)
+    account = await _account(request, repo)
+    if not account:
+        return {"removed": 0}
+    return {"removed": await stock_alerts.cancel(repo.s, product_id=product_id,
+                                                 user_ids=await _owned_user_ids(repo, account))}
+
+
 # ------------------------------------------------------------- доставка
 
 

@@ -19,7 +19,7 @@ import { createPhotoCache } from './photoCache'
 const WIDTHS = [320, 640, 960, 1600]
 const LIMITS = { 'detail-image': 1600, 'detail-thumbnail-image': 320 }
 const SIZES = { 'detail-image': '100vw', 'detail-thumbnail-image': '80px', 'store-card-image': '50vw' }
-const MEDIA = /^\/media\/([A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i
+const MEDIA = /^\/media\/((?:(?:products|categories|blog|broadcasts|promo|site|other)\/)?[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i
 
 export function responsive(src, className = '') {
   const media = String(src || '').match(MEDIA)

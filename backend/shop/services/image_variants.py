@@ -20,7 +20,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 # card, phone detail, desktop detail, retina detail. The website's srcset
 # (website/src/ui.jsx) uses all of them; the Mini App a subset.
 WIDTHS = (320, 480, 640, 960, 1600)
-NAME = re.compile(r"^[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif)$")
+# «photo.jpg» (старий корінь) або «products/photo.jpg» (папка сховища).
+from shop.services.media_store import RELATIVE as NAME  # noqa: E402
 QUALITY = 80
 MAX_PIXELS = 20_000_000
 
@@ -36,8 +37,13 @@ def variants_dir() -> Path:
     return path
 
 
+def _flat(name: str) -> str:
+    """«products/photo.jpg» → «products--photo»; «--» не трапляється в іменах сховища."""
+    return name.rsplit(".", 1)[0].replace("/", "--")
+
+
 def _target(name: str, width: int) -> Path:
-    stem, extension = name.rsplit(".", 1)
+    stem, extension = _flat(name), name.rsplit(".", 1)[1]
     return variants_dir() / f"{stem}-{extension}-w{width}.webp"
 
 
@@ -61,8 +67,9 @@ def variant(name: str, width: int) -> Path | None:
     """Path to the WebP copy of a media file at this width, or None to serve the original."""
     if width not in WIDTHS or not NAME.fullmatch(name or ""):
         return None
-    source = _directory() / name
-    if not source.is_file() or source.is_symlink():
+    from shop.services.media_store import path_of
+    source = path_of(name)
+    if source is None:
         return None
     target = _target(name, width)
     try:
@@ -85,7 +92,7 @@ def forget(name: str) -> None:
     """Delete the copies of a media file that was removed."""
     if not NAME.fullmatch(name or ""):
         return
-    stem, extension = name.rsplit(".", 1)
+    stem, extension = _flat(name), name.rsplit(".", 1)[1]
     directory = _directory() / ".variants"
     if directory.is_dir():
         for path in directory.glob(f"{stem}-{extension}-w*.webp"):

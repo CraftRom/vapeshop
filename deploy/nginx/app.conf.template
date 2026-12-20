@@ -205,7 +205,7 @@ server {
         # Каталог зі сховищем не має віддавати нічого, крім картинок,
         # навіть якщо туди щось потрапить іншим шляхом.
         disable_symlinks on;
-        if ($uri !~* "^/media/[A-Za-z0-9_-]+\.(jpg|jpeg|png|gif|webp)$") { return 404; }
+        if ($uri !~* "^/media/(?:(?:products|categories|blog|broadcasts|promo|site|other)/)?[A-Za-z0-9_-]+\.(jpg|jpeg|png|gif|webp)$") { return 404; }
         add_header X-Content-Type-Options "nosniff" always;
         add_header Content-Security-Policy "default-src 'none'; sandbox" always;
     }

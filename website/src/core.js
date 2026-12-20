@@ -86,6 +86,9 @@ export const cartStore = store('vapora.cart', [])
 export const favoritesStore = store('vapora.favorites', [])
 export const historyStore = store('vapora.search-history', [])
 export const ageStore = store('vapora.age-confirmed', false)
+// Товари, про надходження яких покупець попросив повідомити (сервер — джерело правди).
+export const alertsStore = store('vapora.stock-alerts', [])
+export const alertPhoneStore = store('vapora.alert-phone', '')
 export const accountStore = memory({ signed_in: false })
 export const drawerStore = memory(false)
 
