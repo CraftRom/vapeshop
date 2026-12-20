@@ -9,7 +9,7 @@ const post = { id: 3, slug: 'yak-obraty', title: 'Як обрати пристр
 test('blog article renders markdown safely with a table of contents', async () => {
   const app = mount({ path: '/blog/yak-obraty', routes: (url) => url.pathname === '/api/public/blog/yak-obraty' ? response({ ...post, canonical_slug: 'yak-obraty' }) : null })
   try {
-    await waitFor(() => app.document.querySelector('.prose'))
+    await waitFor(() => app.document.querySelector('.prose h2'), 'markdown chunk rendered')
     assert.equal(app.document.querySelector('h1').textContent, post.title)
     assert.equal(app.document.querySelectorAll('.toc li').length, 2)
     assert.ok(app.document.getElementById(app.document.querySelector('.toc a').getAttribute('href').slice(1)))

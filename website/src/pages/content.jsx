@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import { api, date, useConfig, useLoad } from '../core.js'
-import { Breadcrumbs, Empty, ErrorState, Photo, Text, headingId } from '../ui.jsx'
+import { Breadcrumbs, Empty, ErrorState, NotFound, Photo, Text, headingId } from '../ui.jsx'
 import { PostCard } from './shop.jsx'
 
 // ------------------------------------------------------------------ блог
@@ -148,14 +148,5 @@ export function Contacts() {
   )
 }
 
-// ------------------------------------------------------------------ системні стани
-
-export function NotFound() {
-  usePageMeta('Сторінку не знайдено')
-  return <Empty icon="search" title="Сторінку не знайдено" text="Перевірте адресу або поверніться на головну." action={<Link className="btn" to="/">На головну</Link>} />
-}
-
-export function Maintenance() {
-  usePageMeta('Технічні роботи')
-  return <Empty icon="grid" title="Технічні роботи" text="Сервіс тимчасово недоступний. Спробуйте за кілька хвилин." action={<button className="btn" onClick={() => location.reload()}>Оновити</button>} />
-}
+// Системні стани живуть в ui.jsx (у стартовому шматку); тут — для зворотної сумісності.
+export { Maintenance, NotFound } from '../ui.jsx'

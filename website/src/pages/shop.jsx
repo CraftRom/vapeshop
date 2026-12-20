@@ -4,8 +4,7 @@ import {
   availability, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
   searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
-import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
-import { NotFound } from './content.jsx'
+import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, NotFound, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
 import { addAndShow } from '../motion.js'
 
 // ------------------------------------------------------------------ головна
@@ -126,6 +125,25 @@ export function Category({ part, subPart }) {
 const SORTS = [['', 'За замовчуванням'], ['price-asc', 'Спершу дешевші'], ['price-desc', 'Спершу дорожчі'], ['name', 'За назвою'], ['new', 'Спершу новинки']]
 
 /** Підкатегорії, фільтри й сортування. Стан — в адресі: посиланням можна поділитися. */
+// Скільки карток показувати за раз: ділиться на 4, 3 і 2 колонки сітки. 160+ карток одразу —
+// ~3000 вузлів DOM і повільний рендер на слабких телефонах; решта — кнопкою «Показати ще».
+export const PAGE_SIZE = 24
+const shownKey = (path, search) => 'vapora.shown:' + path + (search ? '?' + search : '')
+
+/** Скільки карток розкрито для цього списку; памʼятає це в межах вкладки, щоб «назад» з товару повертав на те саме місце. */
+function useShown(path, search) {
+  const key = shownKey(path, search)
+  const read = () => Math.max(PAGE_SIZE, Number(sessionStorage.getItem(key)) || 0)
+  const [state, setState] = useState(() => ({ key, shown: read() }))
+  const shown = state.key === key ? state.shown : read()
+  const more = () => {
+    const next = shown + PAGE_SIZE
+    sessionStorage.setItem(key, String(next))
+    setState({ key, shown: next })
+  }
+  return [shown, more]
+}
+
 export function Listing({ title, products, subcategories, query = '', activeSub = 0, subHref = null }) {
   const { params, path, search, go } = useRoute()
   const sub = subHref ? 0 : Number(params.get('sub')) || 0
@@ -156,6 +174,9 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
     return sorted.sort((a, b) => (b.stock > 0) - (a.stock > 0))
   }, [products, sub, min, max, stock, fresh, sale, sort])
   const active = Boolean(sub || min || max || stock || fresh || sale)
+  const [shown, showMore] = useShown(path, search)
+  const visible = list.length > shown ? list.slice(0, shown) : list
+  const rest = list.length - visible.length
   const reset = () => { setDraft({ min: '', max: '' }); update({ sub: '', min: '', max: '', stock: '', new: '', sale: '' }) }
   const filters = (
     <form className="filters-body" onSubmit={(e) => { e.preventDefault(); update({ min: draft.min, max: draft.max }) }}>
@@ -204,7 +225,15 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
             <p role="status">{list.length} {plural(list.length, 'позиція', 'позиції', 'позицій')}{query && <> за запитом «{query}»</>}</p>
             <label className="sort">Сортування <select value={sort} onChange={(e) => update({ sort: e.target.value })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           </div>
-          {list.length ? <ProductGrid products={list} priority={4} /> : (
+          {list.length ? <>
+            <ProductGrid products={visible} priority={4} />
+            {rest > 0 && (
+              <div className="load-more">
+                <p className="muted">Показано {visible.length} з {list.length}</p>
+                <button type="button" className="btn" onClick={showMore}>Показати ще {Math.min(rest, PAGE_SIZE)}</button>
+              </div>
+            )}
+          </> : (
             <Empty icon="search" title="Нічого не знайдено" text={active ? 'Спробуйте змінити або скинути фільтри.' : 'У цьому розділі поки немає позицій.'}
               action={active ? <button className="btn" onClick={reset}>Скинути фільтри</button> : <Link className="btn" to="/catalog">До каталогу</Link>} />
           )}

@@ -34,9 +34,15 @@ function releasePlugin(component) {
 }
 
 // Сайт живе в корені власного домену (SITE_DOMAIN), тож base = '/'.
+// Тести (JSDOM) виконують один файл через eval, тож для них — окрема збірка без поділу
+// на шматки в dist-test. Продакшн (dist) вантажить кошик, кабінет і markdown окремо.
+const single = process.env.VAPORA_SINGLE_BUNDLE === '1'
+
 export default defineConfig({
   plugins: [react(), releasePlugin('website')],
   base: '/',
-  build: { outDir: 'dist', sourcemap: false },
+  build: single
+    ? { outDir: 'dist-test', sourcemap: false, modulePreload: false, rolldownOptions: { output: { format: 'iife' } } }
+    : { outDir: 'dist', sourcemap: false },
   server: { proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true }, '/media': { target: 'http://127.0.0.1:8000', changeOrigin: true } } },
 })
