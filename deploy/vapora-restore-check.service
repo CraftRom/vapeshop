@@ -10,7 +10,7 @@ Type=oneshot
 # Від root, як і решта Docker-команд деплою (docs/DEPLOY.md): користувача shop
 # не додаємо до групи docker — це еквівалент root-доступу.
 WorkingDirectory=__REPO_DIR__/deploy
-ExecStart=/bin/bash __REPO_DIR__/deploy/restore-check.sh --auto
+ExecStart=/bin/bash __REPO_DIR__/deploy/restore-check.sh
 TimeoutStartSec=3600
 Nice=10
 IOSchedulingClass=idle

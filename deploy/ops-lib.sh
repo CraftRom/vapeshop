@@ -1,4 +1,4 @@
-# Спільне для службових скриптів (offsite-backup, restore-check, autoheal).
+# Спільне для службових скриптів (restore-check, autoheal).
 # Підключається через `. ./ops-lib.sh` із каталогу deploy/.
 
 # Читаємо .env безпечно, а не через source (див. backup.sh: значення з пробілами
@@ -11,14 +11,12 @@ env_value() {
 
 log() { echo "$(date '+%F %T')  $*"; }
 
-# Сповіщення в Telegram від бота магазину. Чат — OPS_ALERT_CHAT_ID (окрема група
-# для техніки), інакше ADMIN_CHAT_ID. Без токена чи чату — лише рядок у журналі:
-# службовий скрипт не має падати через те, що сповіщення не налаштовані.
+# Сповіщення в Telegram від бота магазину в групу ADMIN_CHAT_ID. Без токена чи
+# чату — лише рядок у журналі: службовий скрипт не має падати через сповіщення.
 alert() {
     local text="$1" token chat
     token=$(env_value BOT_TOKEN)
-    chat=$(env_value OPS_ALERT_CHAT_ID)
-    [[ -n $chat ]] || chat=$(env_value ADMIN_CHAT_ID)
+    chat=$(env_value ADMIN_CHAT_ID)
     log "ALERT: $text" >&2
     [[ -n $token && -n $chat ]] || return 0
     curl -fsS --max-time 15 -o /dev/null "https://api.telegram.org/bot${token}/sendMessage" \

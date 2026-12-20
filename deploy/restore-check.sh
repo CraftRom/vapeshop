@@ -2,9 +2,6 @@
 # Перевірка, що бекап справді відновлюється — без жодного дотику до робочої бази.
 #
 #   ./restore-check.sh                  — найновіший дамп із data/backups
-#   ./restore-check.sh --offsite        — найновіший дамп зі сховища за межами сервера
-#                                         (перевіряє ще й пароль шифрування та доступ)
-#   ./restore-check.sh --auto           — зі сховища, якщо воно налаштоване, інакше локальний
 #   ./restore-check.sh path/to/file.dump
 #
 # Дамп розгортається в тимчасовий контейнер postgres без мережі, який після
@@ -15,19 +12,14 @@ cd "$(dirname "$0")"
 . ./ops-lib.sh
 
 PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"   # та сама версія, що в docker-compose.prod.yml
-DATA="${OFFSITE_DATA_DIR:-$PWD/data}"
+DATA="${RESTORE_CHECK_DATA_DIR:-$PWD/data}"
 NAME="vapora-restore-check-$$"
 WORK=$(mktemp -d)
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 fail() { alert "Перевірка відновлення бекапу НЕ пройшла: $1"; exit 1; }
 
-mode="${1:-}"
-if [[ $mode == --auto ]]; then
-    [[ -n $(env_value OFFSITE_S3_BUCKET) && -n $(env_value OFFSITE_PASSWORD) ]] && mode=--offsite || mode=""
-fi
-case "$mode" in
-    --offsite) dump=$(./offsite-backup.sh --fetch "$WORK" | tail -n 1) || fail "не вдалося завантажити дамп зі сховища" ;;
+case "${1:-}" in
     "") dump=$(ls -1t "$DATA"/backups/elfar-*.dump 2>/dev/null | head -n 1 || true) ;;
     *) dump="$1" ;;
 esac

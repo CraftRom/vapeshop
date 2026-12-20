@@ -7,8 +7,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / 'deploy'
-SCRIPTS = ('ops-lib.sh', 'offsite-backup.sh', 'restore-check.sh', 'autoheal.sh')
-UNITS = ('vapora-offsite-backup', 'vapora-restore-check', 'vapora-autoheal')
+SCRIPTS = ('ops-lib.sh', 'restore-check.sh', 'autoheal.sh')
+UNITS = ('vapora-restore-check', 'vapora-autoheal')
 
 
 @pytest.mark.parametrize('name', SCRIPTS)
@@ -34,15 +34,6 @@ def test_timer_units_are_templates_installed_by_bootstrap(unit):
     assert 'Requires=docker.service' in service
     assert f'Unit={unit}.service' in timer and 'WantedBy=timers.target' in timer
     assert unit in (DEPLOY / 'bootstrap.sh').read_text()
-
-
-def test_offsite_copy_is_encrypted_and_keeps_secrets_off_the_command_line():
-    script = (DEPLOY / 'offsite-backup.sh').read_text()
-    assert 'RCLONE_CONFIG_VAULT_TYPE=crypt' in script and '--env-file "$RCLONE_ENV"' in script
-    assert 'chmod 600 "$RCLONE_ENV"' in script and "trap 'rm -f \"$RCLONE_ENV\"' EXIT" in script
-    # Пароль у контейнер — через stdin, не аргументом (ps бачить аргументи).
-    assert '<<<"$password"' in script and 'rclone obscure "$p"' in script
-    assert 'rclone/rclone:' in script and ':latest' not in script
 
 
 def test_restore_check_never_touches_the_live_database():

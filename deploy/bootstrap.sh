@@ -266,17 +266,17 @@ systemctl daemon-reload
 systemctl enable "${UNIT_NAME}.service" >/dev/null
 echo "    ${UNIT_NAME}.service увімкнено — стек підніметься сам після ребуту"
 
-say "Службові таймери: копія за межі сервера, перевірка відновлення, autoheal"
+say "Службові таймери: перевірка відновлення бекапу, autoheal"
 # Таймери працюють від root через systemd: shop до групи docker не додаємо (docs/DEPLOY.md).
-for unit in vapora-offsite-backup vapora-restore-check vapora-autoheal; do
+for unit in vapora-restore-check vapora-autoheal; do
     for kind in service timer; do
         install -m 644 "$REPO_DIR/deploy/${unit}.${kind}" "/etc/systemd/system/${unit}.${kind}"
         sed -i -e "s|__REPO_DIR__|${REPO_DIR}|g" "/etc/systemd/system/${unit}.${kind}"
     done
 done
 systemctl daemon-reload
-systemctl enable --now vapora-offsite-backup.timer vapora-restore-check.timer vapora-autoheal.timer >/dev/null
-echo "    Увімкнено. Копія за межі сервера працює, щойно в .env задано OFFSITE_* (див. docs/DISASTER_RECOVERY_UA.md)"
+systemctl enable --now vapora-restore-check.timer vapora-autoheal.timer >/dev/null
+echo "    Увімкнено: vapora-restore-check (щомісяця), vapora-autoheal (щохвилини)"
 
 
 if (( ${#missing[@]} )); then

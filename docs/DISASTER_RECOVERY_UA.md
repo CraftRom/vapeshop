@@ -1,54 +1,29 @@
 # Відновлення після втрати сервера
 
 Що робити, якщо VPS зник: диск помер, провайдер заблокував акаунт, сервер зламали.
-Мета — магазин знову приймає замовлення **за 2–4 години**, втрата даних — **не більше ніж за 6 годин**.
+Мета — магазин знову приймає замовлення **за 2–4 години**.
 
 > Сервер спільний з ACCORD NICHE (див. [SHARED_SERVER_ACCORD_UA.md](SHARED_SERVER_ACCORD_UA.md)).
 > Цей план відновлює ELFAR/Vapora. ACCORD відновлюється за власним планом **на тому ж новому сервері**,
 > бо nginx ELFAR — спільна точка входу для обох.
 
+> **Копія даних за межами сервера буде налаштована окремо.** Доки її немає, відновити замовлення
+> й фото після втрати диска можна лише з копії, яку ви зробили самі (див. «Бекапи» в [DEPLOY.md](DEPLOY.md)).
+
 ## Що де зберігається
 
-| Дані | Де на сервері | Копія поза сервером | Як часто |
-|---|---|---|---|
-| База (замовлення, клієнти, товари, налаштування) | том `pgdata` → дампи в `deploy/data/backups/` | сховище S3 (R2/B2), зашифровано, `db/` | дамп — щодня за розкладом із панелі; відправка — кожні 6 год |
-| Фото товарів, блогу, розсилок | `deploy/data/media/` | те саме сховище, `media/` (дзеркало + кошик видаленого) | кожні 6 год |
-| Код | GitHub `CraftRom/vapeshop` | — | при кожному злитті |
-| Секрети: `.env`, `deploy/data/env/` | лише на сервері | **ваш менеджер паролів** (вручну) | після кожної зміни |
-| Сертифікат сайту (Cloudflare Origin CA) | `/etc/vapora/tls/` | випускається наново в Cloudflare | — |
-| Let's Encrypt для основного домену | том `certbot-conf` | випускається наново | — |
+| Дані | Де на сервері | Як часто |
+|---|---|---|
+| База (замовлення, клієнти, товари, налаштування) | том `pgdata` → дампи в `deploy/data/backups/` | щодня за розкладом із панелі |
+| Фото товарів, блогу, розсилок | `deploy/data/media/` | — |
+| Код | GitHub `CraftRom/vapeshop` | при кожному злитті |
+| Секрети: `.env`, `deploy/data/env/` | лише на сервері; копію тримайте в менеджері паролів | після кожної зміни |
+| Сертифікат сайту (Cloudflare Origin CA) | `/etc/vapora/tls/` | випускається наново в Cloudflare |
+| Let's Encrypt для основного домену | том `certbot-conf` | випускається наново |
 
-**Поза сервером обовʼязково мають бути:** `.env` і `OFFSITE_PASSWORD` (пароль шифрування копій).
-Без `OFFSITE_PASSWORD` зашифровані копії не прочитати нікому, зокрема й вам.
-
-## Налаштування копії поза сервером (один раз)
-
-1. Створіть бакет у Cloudflare R2 (R2 → Create bucket, напр. `vapora-backups`) і API-токен з правом
-   *Object Read & Write* лише на цей бакет. Або Backblaze B2 — бакет і Application Key.
-2. Згенеруйте пароль шифрування: `openssl rand -base64 32`. Збережіть його в менеджері паролів **до** того, як впишете в `.env`.
-3. У `/opt/elfar/.env`:
-   ```
-   OPS_ALERT_CHAT_ID=-100…          # група для технічних сповіщень (або порожньо — ADMIN_CHAT_ID)
-   OFFSITE_S3_PROVIDER=Cloudflare   # Backblaze для B2
-   OFFSITE_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
-   OFFSITE_S3_BUCKET=vapora-backups
-   OFFSITE_S3_ACCESS_KEY_ID=…
-   OFFSITE_S3_SECRET_ACCESS_KEY=…
-   OFFSITE_PASSWORD=…
-   OFFSITE_KEEP_DAYS=30
-   ```
-4. Перевірка від root:
-   ```bash
-   cd /opt/elfar/deploy
-   ./offsite-backup.sh                 # відправити зараз
-   ./offsite-backup.sh --list          # що лежить у сховищі
-   ./restore-check.sh --offsite        # завантажити, розшифрувати й розгорнути в тимчасову БД
-   systemctl list-timers 'vapora-*'    # таймери увімкнені (їх ставить bootstrap.sh)
-   ```
-
-Далі все автоматично: `vapora-offsite-backup.timer` кожні 6 год, `vapora-restore-check.timer` 1-го числа щомісяця.
-Якщо копія не пішла, у сховищі немає свіжого дампу або відновлення не вдалося, прийде повідомлення в Telegram.
-Журнал: `journalctl -u vapora-offsite-backup -u vapora-restore-check --since -2d`.
+Щомісяця `vapora-restore-check.timer` розгортає найновіший дамп у тимчасову БД і перевіряє, що він
+відновлюється (таблиці, ревізія міграцій, товари). Збій — повідомлення в групу `ADMIN_CHAT_ID`.
+Вручну: `sudo /opt/elfar/deploy/restore-check.sh`. Журнал: `journalctl -u vapora-restore-check --since -40d`.
 
 ## Відновлення на новому сервері
 
@@ -58,18 +33,16 @@
 2. **Код і секрети (10 хв).**
    ```bash
    git clone https://github.com/CraftRom/vapeshop /opt/elfar
-   # .env — з менеджера паролів
-   install -m 600 /dev/stdin /opt/elfar/.env   # вставити вміст, Ctrl-D
+   install -m 600 /dev/stdin /opt/elfar/.env   # вставити вміст .env з менеджера паролів, Ctrl-D
    ```
 3. **Розгортання (20–30 хв).** `sudo bash /opt/elfar/deploy/bootstrap.sh`. Скрипт ставить Docker, користувача `shop`,
    systemd-юніти (зокрема таймери надійності) і піднімає порожній стек.
-4. **Дані (10–20 хв).**
+4. **Дані (10–20 хв).** Скопіюйте на сервер дамп і фото з вашої копії, потім:
    ```bash
    cd /opt/elfar/deploy
-   ./offsite-backup.sh --fetch /tmp/restore          # друкує шлях до найновішого дампу
-   ./restore.sh /tmp/restore/elfar-….dump            # відповісти yes
-   ./offsite-backup.sh --fetch-media                 # фото товарів і блогу в data/media
-   chown -R shop:shop data/media
+   ./restore-check.sh /шлях/до/elfar-….dump     # переконатися, що дамп цілий
+   ./restore.sh /шлях/до/elfar-….dump           # відповісти yes
+   rsync -a /шлях/до/media/ data/media/ && chown -R shop:shop data/media
    ```
 5. **Сертифікати (10 хв).**
    - Сайт Vapora (за Cloudflare): Cloudflare → SSL/TLS → Origin Server → Create certificate для `vapora.pp.ua, *.vapora.pp.ua`;
@@ -86,8 +59,8 @@
    ```
    Тестове замовлення на сайті й у Mini App, вхід у панель, повідомлення бота в групі замовлень.
    GitHub Actions → *Uptime* → *Run workflow* — моніторинг має показати зелений статус.
-9. **Після.** Змінити токени, які могли витекти зі старого сервера (якщо його зламали): `BOT_TOKEN`
-   (@BotFather → Revoke), ключі SalesDrive, Nova Poshta, Google OAuth, S3-ключі сховища, паролі панелі.
+9. **Після.** Якщо старий сервер зламали — змінити токени, які могли витекти: `BOT_TOKEN`
+   (@BotFather → Revoke), ключі SalesDrive, Nova Poshta, Google OAuth, паролі панелі.
 
 ## Моніторинг і автоматика
 
@@ -101,5 +74,4 @@
 ## Резервний сервер (рекомендація)
 
 Найдешевше: тримати не працюючий сервер, а **перевірений сценарій** вище. Раз на квартал прогнати кроки 1–4
-на дешевому тимчасовому VPS (погодинна оплата) і записати фактичний час. Якщо колись знадобиться відновлення
-за хвилини, а не години, — тоді вже окремий постійний VPS з потоковою реплікацією Postgres.
+на дешевому тимчасовому VPS (погодинна оплата) і записати фактичний час.
