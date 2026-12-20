@@ -39,7 +39,7 @@ current_request_id: ContextVar[str] = ContextVar("request_id", default="")
 # /api/logs тут не випадково: сторінка журналу опитує його кожні десять
 # секунд, і без цього перегляд журналу заповнював би журнал сам собою —
 # рівно тими записами, крізь які потім довелося б продиратись.
-QUIET_PATHS = ("/api/health", "/api/debug/", "/api/logs", "/api/shop/client-log")
+QUIET_PATHS = ("/api/health", "/api/debug/", "/api/logs", "/api/shop/client-log", "/api/public/funnel")
 # Відповіді, які для цього маршруту є штатною роботою, а не збоєм. 403 від
 # seo/exists — це сигнал nginx віддати 404 на неіснуючу сторінку сайту; як
 # warning він засмічував журнал сотнею «помилок» на день.

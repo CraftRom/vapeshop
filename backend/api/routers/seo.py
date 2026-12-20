@@ -33,6 +33,15 @@ async def head(path: str = Query("/", max_length=600), x_site_path: str | None =
                     headers={"Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex"})
 
 
+@router.get("/body", include_in_schema=False)
+async def body(path: str = Query("/", max_length=600), x_site_path: str | None = Header(None, max_length=600),
+               repo: Repository = Depends(get_repo)):
+    """HTML сторінки до JavaScript (SSI у #root): посилання на товари для пошуковиків."""
+    html = await seo.body_for(repo, x_site_path or path)
+    return Response(html, media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex"})
+
+
 @router.get("/exists", include_in_schema=False)
 async def exists(path: str = Query("/", max_length=600), x_site_path: str | None = Header(None, max_length=600),
                  repo: Repository = Depends(get_repo)):

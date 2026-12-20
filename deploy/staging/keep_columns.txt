@@ -1,0 +1,83 @@
+# Текстові стовпці, які потрапляють у staging-копію без змін — свідомо.
+#
+# Тест backend/tests_pytest/test_staging_anonymize.py падає, коли в схемі
+# з'являється текстовий стовпець, якого немає ні тут, ні в anonymize.sql.
+# Перш ніж дописати стовпець сюди, переконайтеся, що в ньому не буває імен,
+# телефонів, адрес, листування, файлів клієнтів чи секретів.
+# Формат: таблиця.стовпець або таблиця.* (уся таблиця — без персональних даних).
+
+# Каталог і вміст сайту — публічні.
+products.*
+categories.*
+subcategories.*
+product_sku_aliases.*
+blog_posts.*
+blog_slugs.*
+promo_codes.*
+shipping_promotions.*
+promo_landing_pages.*
+promo_landing_daily_stats.*
+
+# Службові записи працівників (логіни, імена операторів — не клієнтів).
+operators.login
+operators.name
+operators.role
+catalog_imports.*
+financial_periods.*
+marketing_spend.*
+panel_notification_cursors.viewer_key
+panel_notification_reads.viewer_key
+panel_notifications.kind
+# Заголовки містять лише номер замовлення чи звернення, назву товару, зірки.
+panel_notifications.title
+panel_notifications.href
+
+# Розсилки — тексти магазину для всіх, не листування з конкретною людиною.
+broadcasts.*
+
+# Боти: публічні імена; токен знеособлюється в anonymize.sql.
+telegram_bots.username
+telegram_bots.title
+telegram_bots.miniapp_short_name
+
+# Замовлення: статуси, способи доставки й оплати, місто, відділення Нової
+# пошти (публічні адреси відділень), ім'я оператора. Саме за ними
+# відтворюються помилки оформлення.
+orders.status
+orders.payment_method
+orders.checkout_key
+orders.delivery_city
+orders.delivery_city_ref
+orders.delivery_warehouse_ref
+orders.delivery_method
+orders.shipping_promotion
+orders.waybill_source
+orders.crm_status_id
+orders.crm_status_name
+orders.crm_state
+orders.business_state
+orders.operator_name
+order_items.name
+order_messages.file_kind
+support_messages.file_kind
+support_messages.client_request_id
+# Для клієнта тут завжди «Клієнт», для оператора — його ім'я.
+support_threads.status
+support_threads.closed_by
+support_threads.closed_by_name
+
+# Клієнтські службові поля без особистої інформації.
+users.referral_code
+bonus_tx.reason
+wishlists.name
+wishlists.product_ids
+stock_alerts.source
+analytics_sessions.session_id
+# Відвідувач у воронці — уже хеш із сіллю дня, не ідентифікатор.
+site_funnel_events.*
+
+# Відгуки: автор уже у вигляді «Тарас Ш.», як на сайті; відповідь — магазину.
+product_reviews.author
+product_reviews.status
+product_reviews.reply
+product_reviews.moderated_by

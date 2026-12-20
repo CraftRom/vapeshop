@@ -1,0 +1,30 @@
+/* Відгуки й форма оцінки (growth.jsx, завантажується окремо). */
+.review-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s5); align-items: center; padding-bottom: var(--s4); border-bottom: 1px solid var(--line); }
+.review-score { display: grid; justify-items: center; gap: 4px; }
+.review-score > strong { font-size: 36px; line-height: 1; }
+.review-bars { margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.review-bars div { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s2); align-items: center; }
+.review-bars dt { color: var(--muted); }
+.review-bars dd { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 28px; gap: var(--s2); align-items: center; }
+.review-bars .bar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.review-bars .bar > span { display: block; height: 100%; background: #B45309; border-radius: inherit; }
+.review-list { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.review-list li { padding: var(--s4) 0; border-bottom: 1px solid var(--soft); }
+.review-list li:last-child { border-bottom: 0; }
+.review-list p { margin: var(--s2) 0 0; overflow-wrap: anywhere; }
+.review-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font-size: 14px; }
+.review-reply { padding: var(--s2) var(--s3); border-left: 3px solid var(--line); background: var(--bg); border-radius: 0 var(--r-sm) var(--r-sm) 0; font-size: 14px; }
+.chip-ok { font-size: 12px; color: var(--ok); border: 1px solid #BBF7D0; background: #F0FDF4; border-radius: 999px; padding: 0 8px; }
+.review-forms { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
+.review-form { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.review-form .thumb { width: 64px; height: 64px; }
+.review-form form { display: grid; gap: var(--s2); justify-items: start; }
+.review-form textarea { width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); resize: vertical; }
+.star-input { flex-direction: row; gap: 2px; }
+.star-input label { position: relative; cursor: pointer; font-size: 28px; line-height: 1; color: #CBD5E1; min-width: 32px; min-height: 32px; display: grid; place-items: center; transition: color var(--t-hover) var(--ease), transform var(--t-press) var(--ease); }
+.star-input label.on { color: #B45309; }
+.star-input label:active { transform: scale(.9); }
+.star-input input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.star-input label:has(input:focus-visible) { outline: 3px solid #2563EB; outline-offset: 1px; border-radius: 4px; }
+@media (max-width: 560px) { .review-summary { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .star-input label { transition: none; } }

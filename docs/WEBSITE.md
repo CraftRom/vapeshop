@@ -70,6 +70,9 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 
 - `index.html` містить SSI-include `/__seo_head`; nginx передає адресу в `X-Site-Path`, API віддає title,
   description, robots, canonical, Open Graph і JSON-LD. Якщо API не відповів — лишаються типові теги;
+- другий SSI-include `/__seo_body` у `#root` — короткий HTML сторінки до JavaScript (`seo.body_for`):
+  крихти, h1, опис і посилання на товари (категорія, субкатегорія, каталог) або ціна й наявність (товар).
+  React під час запуску замінює вміст `#root`; без JavaScript покупець бачить робочий список;
 - `auth_request /__page_exists`: невідома сторінка — HTTP 404 з тим самим SPA (без «м'яких» 404);
 - `/sitemap.xml` і `/robots.txt` будує API. Canonical і sitemap — від `https://SITE_DOMAIN`;
 - товар `/product/<id>-<slug>`, категорія `/catalog/<id>-<slug>`; slug — транслітерація назви (та сама
@@ -119,6 +122,27 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml` (лише індекс — розділи Google знайде сам), Bing Webmaster
 Tools → той самий sitemap.
 
+## Продажі: відгуки, «з цим купують», воронка
+
+`api/routers/storefront.py`, `shop/services/storefront_growth.py`, на сайті `website/src/rating.jsx`
+(зірки під назвою товару) і `website/src/growth.jsx` (окремий шматок: список відгуків, форма, рекомендації).
+
+- **Відгуки.** Залишити можна лише про товар з власного отриманого замовлення (статус «Виконано» або
+  продаж за CRM, до 180 днів) — у кабінеті, блок «Оцініть покупки». Один відгук на товар у замовленні.
+  На сайті — після публікації в панелі (`Сайт → Відгуки`, доступно всій команді); там же відповідь магазину.
+  Схвалені відгуки дають `AggregateRating` і `Review` у JSON-LD товару; без відгуків рейтингу в розмітці немає.
+- **З цим купують.** `GET /api/public/related?ids=…` — товари з тих самих не скасованих замовлень за рік,
+  пара має трапитися щонайменше у двох замовленнях; лише те, що зараз продається й є в наявності.
+  На сторінці товару — «З цим купують» і «Схожі позиції» (та сама субкатегорія, близька ціна); у кошику —
+  «Додайте до замовлення».
+- **Воронка.** Кроки `visit → view_item → add_to_cart → begin_checkout → purchase` (`website/src/funnel.js`)
+  надсилаються на `POST /api/public/funnel` без cookies: id вкладки в `sessionStorage`, сервер зберігає
+  лише хеш id з датою й секретом (між днями не зіставити), джерело — utm_source чи домен реферера.
+  Global Privacy Control / Do Not Track — нічого не надсилається. Звіт: `Сайт → Воронка продажів`
+  (адміністратори). Дані старші за 400 днів прибирає планувальник.
+- Google Shopping / Merchant Center для цих товарів не підходять (політика Google щодо електронних
+  сигарет), тож товарні фіди не робимо.
+
 ## Маршрути
 
 `/`, `/catalog`, `/catalog/{id}-{назва}`, `/product/{id}-{назва}`, `/search?q=`, `/favorites`, `/cart`,
@@ -135,6 +159,9 @@ Tools → той самий sitemap.
 | `/api/web/cart/check`, `/checkout/quote`, `/checkout`, `/checkout/status` | Кошик і оформлення |
 | `/api/web/orders`, `/orders/{id}`, `/orders/{id}/cancel`, `/profile`, `/profile/link-code` | Кабінет |
 | `/api/web/delivery/cities`, `/delivery/warehouses` | Довідник Нової пошти (без ключа — ручне введення) |
+| `GET /api/public/related?ids=`, `/products/{id}/reviews`; `POST /api/public/funnel` | «З цим купують», схвалені відгуки, крок воронки (без cookies) |
+| `GET /api/web/reviews/pending`, `GET`/`POST /api/web/reviews` | Кабінет: товари для оцінки, мої відгуки, новий відгук (CSRF) |
+| `/api/storefront/reviews…` (команда), `/api/storefront/funnel` (адміністратор) | Панель: модерація відгуків, звіт воронки |
 | `/api/blog/posts…`, `/api/documents…` | Панель (адміністратор) |
 | `POST /api/shop/account/link/request` | Mini App: одноразовий код привʼязки (5 хв) |
 
