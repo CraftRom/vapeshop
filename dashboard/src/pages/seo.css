@@ -1,0 +1,22 @@
+.seo-page { display: grid; gap: var(--space-4); }
+.seo-summary { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: var(--space-4); }
+.seo-score { display: grid; gap: 4px; align-content: center; }
+.seo-score-value { font-size: 44px; font-weight: 800; line-height: 1; }
+.seo-score.ok .seo-score-value { color: var(--mint); }
+.seo-score.warn .seo-score-value { color: var(--amber); }
+.seo-score.bad .seo-score-value { color: var(--rose); }
+.seo-index { display: grid; gap: 6px; align-content: start; overflow-wrap: anywhere; }
+.seo-checks { display: grid; gap: var(--space-2); }
+.seo-check { padding: 0; overflow: hidden; }
+.seo-check-head { width: 100%; display: flex; align-items: center; gap: var(--space-3); padding: 14px 18px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.seo-check-head:disabled { cursor: default; }
+.seo-check-head strong { flex: 1; min-width: 0; }
+.seo-check-count { font-weight: 700; color: var(--text-secondary); }
+.seo-check.is-ok { opacity: .75; }
+.seo-check-body { padding: 0 18px 16px; display: grid; gap: var(--space-2); }
+.seo-check-body p { margin: 0; }
+.seo-check-body ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.seo-check-body li { overflow-wrap: anywhere; }
+.seo-auto ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; line-height: 1.5; }
+.seo-auto h2 { margin-top: 0; font-size: 18px; }
+@media (max-width: 760px) { .seo-summary { grid-template-columns: minmax(0, 1fr); } }

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
-  availability, categoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
+  availability, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
   searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
 import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
@@ -89,25 +89,35 @@ export function inCategory(products, subcategories, id) {
 /** Перший абзац як опис сторінки: без розмітки Markdown. */
 const plainLead = (text) => String(text || '').replace(/[#*_>`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
 
-export function Category({ part }) {
+export function Category({ part, subPart }) {
   const catalog = useCatalog()
-  const { params } = useRoute()
+  const { params, search, go } = useRoute()
   const id = idFrom(part)
   const category = catalog.data?.categories.find((c) => c.id === id)
-  usePageMeta(category?.name || 'Категорія', plainLead(category?.description))
+  const subs = catalog.data ? catalog.data.subcategories.filter((s) => s.category_id === id && s.count > 0) : []
+  // Субкатегорія — окрема сторінка зі своєю адресою; старе ?sub= веде туди ж.
+  const legacy = !subPart && Number(params.get('sub')) || 0
+  const picked = subs.find((s) => s.id === (subPart ? idFrom(subPart) : legacy)) || null
+  usePageMeta(picked?.name || category?.name || 'Категорія', plainLead(picked?.description || category?.description))
+  useEffect(() => {
+    if (!legacy || !picked || !category) return
+    const rest = new URLSearchParams(search); rest.delete('sub')
+    const qs = rest.toString()
+    go(subcategoryPath(category, picked) + (qs ? '?' + qs : ''), { replace: true, scroll: false })
+  }, [legacy, picked, category, search, go])
   if (catalog.error) return <ErrorState error={catalog.error} onRetry={catalog.reload} />
   if (!catalog.data) return <SkeletonGrid />
-  if (!category) return <NotFound />
-  const products = inCategory(catalog.data.products, catalog.data.subcategories, id)
-  const subs = catalog.data.subcategories.filter((s) => s.category_id === id && s.count > 0)
+  if (!category || (subPart && !picked)) return <NotFound />
+  const all = inCategory(catalog.data.products, catalog.data.subcategories, id)
+  const products = picked ? all.filter((p) => p.subcategory_id === picked.id) : all
   // Обрана субкатегорія з власним текстом показує його; інакше — текст категорії.
-  const picked = subs.find((s) => s.id === Number(params.get('sub')))
   const about = picked?.description?.trim() ? picked : category
+  const base = categoryPath(category)
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, { label: category.name }]} />
-      <h1>{category.name}</h1>
-      <Listing products={products} subcategories={subs} />
+      <Breadcrumbs items={picked ? [{ label: 'Каталог', to: '/catalog' }, { label: category.name, to: base }, { label: picked.name }] : [{ label: 'Каталог', to: '/catalog' }, { label: category.name }]} />
+      <h1>{picked ? picked.name : category.name}</h1>
+      <Listing products={products} subcategories={subs} activeSub={picked?.id || 0} subHref={(s) => (s ? subcategoryPath(category, s) : base)} />
       <ReadMore key={about === category ? 'c' : 's' + about.id} title={about.name} text={about.description} />
     </>
   )
@@ -116,9 +126,9 @@ export function Category({ part }) {
 const SORTS = [['', 'За замовчуванням'], ['price-asc', 'Спершу дешевші'], ['price-desc', 'Спершу дорожчі'], ['name', 'За назвою'], ['new', 'Спершу новинки']]
 
 /** Підкатегорії, фільтри й сортування. Стан — в адресі: посиланням можна поділитися. */
-export function Listing({ title, products, subcategories, query = '' }) {
-  const { params, path, go } = useRoute()
-  const sub = Number(params.get('sub')) || 0
+export function Listing({ title, products, subcategories, query = '', activeSub = 0, subHref = null }) {
+  const { params, path, search, go } = useRoute()
+  const sub = subHref ? 0 : Number(params.get('sub')) || 0
   const sort = params.get('sort') || ''
   const min = params.get('min') || '', max = params.get('max') || ''
   const stock = params.get('stock') === '1', fresh = params.get('new') === '1', sale = params.get('sale') === '1'
@@ -172,8 +182,14 @@ export function Listing({ title, products, subcategories, query = '' }) {
       {title && <h2>{title}</h2>}
       {subcategories.length > 0 && (
         <div className="chips" role="group" aria-label="Підкатегорії">
-          <button type="button" className="chip" aria-pressed={!sub} onClick={() => update({ sub: '' })}>Усі</button>
-          {subcategories.map((s) => <button type="button" key={s.id} className="chip" aria-pressed={sub === s.id} onClick={() => update({ sub: String(s.id) })}>{s.name} <span className="muted">{s.count}</span></button>)}
+          {subHref ? <>
+            {/* Справжні посилання: пошуковик переходить на сторінки субкатегорій, фільтри зберігаються. */}
+            <Link className="chip" to={subHref(null) + (search ? '?' + search : '')} aria-current={!activeSub ? 'page' : undefined}>Усі</Link>
+            {subcategories.map((s) => <Link key={s.id} className="chip" to={subHref(s) + (search ? '?' + search : '')} aria-current={activeSub === s.id ? 'page' : undefined}>{s.name} <span className="muted">{s.count}</span></Link>)}
+          </> : <>
+            <button type="button" className="chip" aria-pressed={!sub} onClick={() => update({ sub: '' })}>Усі</button>
+            {subcategories.map((s) => <button type="button" key={s.id} className="chip" aria-pressed={sub === s.id} onClick={() => update({ sub: String(s.id) })}>{s.name} <span className="muted">{s.count}</span></button>)}
+          </>}
         </div>
       )}
       <div className="listing-layout">
@@ -251,11 +267,13 @@ export function Product({ part }) {
   const stock = availability(p)
   const liked = favorites.includes(p.id)
   const category = catalog.data?.categories.find((c) => c.id === p.category_id)
+  // Субкатегорія в крихтах — посилання на сторінку бренду, як і в JSON-LD сервера.
+  const sub = category && catalog.data?.subcategories.find((s) => s.id === p.subcategory_id && s.category_id === category.id && s.count > 0)
   const related = (catalog.data?.products || []).filter((x) => x.id !== p.id && x.category_id === p.category_id && x.stock > 0).slice(0, 4)
   const delivery = config.data?.delivery
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, ...(category ? [{ label: category.name, to: categoryPath(category) }] : []), { label: p.name }]} />
+      <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, ...(category ? [{ label: category.name, to: categoryPath(category) }] : []), ...(sub ? [{ label: sub.name, to: subcategoryPath(category, sub) }] : []), { label: p.name }]} />
       <div className="product-page">
         <Photo src={p.photo} alt={p.image_alt || p.name} label="Основне фото" className="big" />
         <section className="card buy" aria-labelledby="product-title">

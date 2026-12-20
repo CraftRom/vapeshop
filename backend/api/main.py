@@ -348,6 +348,7 @@ app.include_router(blog_router.public, prefix="/api/public/blog", tags=["blog"])
 app.include_router(blog_router.admin, prefix="/api/blog", tags=["blog-admin"])
 app.include_router(website_shop.router, prefix="/api/web", tags=["website-shop"])
 app.include_router(seo_router.router, prefix="/api/public/seo", tags=["seo"])
+app.include_router(seo_router.admin, prefix="/api/seo", tags=["seo-admin"])
 
 
 from fastapi.exceptions import RequestValidationError

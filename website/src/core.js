@@ -170,6 +170,8 @@ export function slug(text) {
 }
 export const productPath = (p) => `/product/${p.id}-${slug(p.name)}`
 export const categoryPath = (c) => `/catalog/${c.id}-${slug(c.name)}`
+/** Субкатегорія — власна сторінка в категорії (бренд, лінійка): /catalog/1-odnorazky/11-elf-bar. */
+export const subcategoryPath = (c, s) => `${categoryPath(c)}/${s.id}-${slug(s.name)}`
 export const idFrom = (part) => Number(String(part || '').split('-')[0]) || 0
 
 export function availability(p) {

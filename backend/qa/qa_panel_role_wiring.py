@@ -161,7 +161,7 @@ r.check(not unknown, "кожен виклик панелі веде на ная�
 PAGE_ROLE = {"pages/Logs.jsx": "sysadmin", "pages/LogsAlerts.jsx": "sysadmin",
              "pages/Backups.jsx": "sysadmin", "pages/Bots.jsx": "sysadmin",
              "pages/Operators.jsx": "admin", "pages/Blog.jsx": "admin",
-             "pages/Documents.jsx": "admin"}
+             "pages/Documents.jsx": "admin", "pages/Seo.jsx": "admin"}
 
 # Файл → чим він охороняє виклики, яких менеджеру не можна.
 #   'page'     — уся сторінка закрита в roles.js (див. PAGE_ROLE);

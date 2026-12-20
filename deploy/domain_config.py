@@ -144,6 +144,9 @@ server {{
     # віддається з типовими тегами з index.html.
     location / {{
         auth_request /__page_exists;
+        # Застарілий slug, «/» у кінці, старе ?sub= — 301 на канонічну адресу (seo.resolve).
+        auth_request_set $seo_redirect $upstream_http_x_seo_redirect;
+        error_page 401 =301 $seo_redirect;
         error_page 403 =404 /__page_missing;
         error_page 500 = /__page_unchecked;
         proxy_pass $website_static;

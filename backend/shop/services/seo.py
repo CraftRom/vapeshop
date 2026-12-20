@@ -39,6 +39,7 @@ from weakref import WeakKeyDictionary
 from xml.sax.saxutils import escape as xml_escape
 
 TITLE_LIMIT = 70
+LOGO_PATH = "/icon-512.png"
 DESCRIPTION_LIMIT = 160
 
 TRANSLIT = {"а": "a", "б": "b", "в": "v", "г": "h", "ґ": "g", "д": "d", "е": "e", "є": "ie", "ж": "zh",
@@ -52,6 +53,8 @@ DOCS = {"about": "Про магазин", "delivery": "Доставка", "payme
         "offer": "Публічна оферта", "terms": "Умови використання", "privacy": "Політика конфіденційності"}
 _PRODUCT = re.compile(r"^/product/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 _CATEGORY = re.compile(r"^/catalog/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
+# Субкатегорія (бренд, лінійка) — власна сторінка всередині категорії.
+_SUBCATEGORY = re.compile(r"^/catalog/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 _BLOG_POST = re.compile(r"^/blog/([^/]{1,180})$")
 _ORDER = re.compile(r"^/order/[0-9]{1,12}$")
 _VERIFICATION = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
@@ -74,6 +77,10 @@ def product_path(product) -> str:
 
 def category_path(category) -> str:
     return f"/catalog/{category.id}-{slugify(category.name)}"
+
+
+def subcategory_path(category, subcategory) -> str:
+    return f"{category_path(category)}/{subcategory.id}-{slugify(subcategory.name)}"
 
 
 def _text(value, limit, *, markdown=False) -> str:
@@ -142,9 +149,25 @@ class Context:
         return main + suffix if len(main) + len(suffix) <= TITLE_LIMIT else main
 
     def organization(self) -> dict:
-        data = {"@type": "Organization", "name": self.site}
+        """Магазин для панелі знань Google: OnlineStore (підтип Organization), логотип, контакти, соцмережі."""
+        shop = self.shop
+        data = {"@type": "OnlineStore", "name": self.site}
         if self.origin:
-            data.update({"@id": self.origin + "/#organization", "url": self.origin + "/"})
+            data.update({"@id": self.origin + "/#organization", "url": self.origin + "/",
+                         # Google: логотип від 112×112 у форматі, який індексує Google Картинки.
+                         "logo": {"@type": "ImageObject", "url": self.origin + LOGO_PATH, "width": 512, "height": 512}})
+        phone, email = (getattr(shop, "seller_phone", "") or "").strip(), (getattr(shop, "seller_email", "") or "").strip()
+        if phone or email:
+            point = {"@type": "ContactPoint", "contactType": "customer support", "areaServed": "UA", "availableLanguage": ["uk"]}
+            if phone:
+                point["telephone"] = phone
+            if email:
+                point["email"] = email
+            data["contactPoint"] = point
+        same = [u.strip() for u in (getattr(shop, "instagram_url", ""), getattr(shop, "telegram_channel_url", ""))
+                if (u or "").strip().startswith("https://")]
+        if same:
+            data["sameAs"] = same
         return data
 
     def publisher(self) -> dict:
@@ -221,6 +244,24 @@ async def site_category(repo, category_id: int):
     return None
 
 
+async def site_subcategory(repo, category_id: int, subcategory_id: int):
+    """(категорія, субкатегорія, товари) сторінки субкатегорії або None.
+
+    Сторінка існує, лише коли і категорія, і субкатегорія показуються на сайті,
+    субкатегорія належить саме цій категорії й має хоч один товар на сайті —
+    як і чипи на сайті (website/src/pages/shop.jsx: Category).
+    """
+    category = await site_category(repo, category_id)
+    if category is None:
+        return None
+    sub = next((s for s in await repo.list_subcategories(channel="site")
+                if s.id == subcategory_id and s.category_id == category_id), None)
+    if sub is None:
+        return None
+    products = [p for p in await _site_products(repo) if p.subcategory_id == sub.id and p.category_id == category_id]
+    return (category, sub, products) if products else None
+
+
 async def blog_post(repo, slug: str):
     from fastapi import HTTPException
     from api.routers.blog import get_post
@@ -266,7 +307,11 @@ def _product_meta(product, ctx: Context) -> dict:
         data["image"] = [ctx.absolute(photo)]
     crumbs = [("Головна", "/"), ("Каталог", "/catalog")]
     if product.category_id and product.category_name:
-        crumbs.append((product.category_name, f"/catalog/{product.category_id}-{slugify(product.category_name)}"))
+        base = f"/catalog/{product.category_id}-{slugify(product.category_name)}"
+        crumbs.append((product.category_name, base))
+        # Бренд/лінійка: сторінка субкатегорії — найсильніше внутрішнє посилання з товару.
+        if product.subcategory_id and product.subcategory_name:
+            crumbs.append((product.subcategory_name, f"{base}/{product.subcategory_id}-{slugify(product.subcategory_name)}"))
     crumbs.append((product.name, path))
     return {"title": ctx.title(product_title(product)), "og_title": product.name,
             "description": product_description(product),
@@ -278,26 +323,74 @@ def _product_meta(product, ctx: Context) -> dict:
             "json_ld": [data, ctx.breadcrumbs(*crumbs)]}
 
 
+def _collection(ctx: Context, path: str, name: str, products, crumbs: list) -> list[dict]:
+    """CollectionPage зі списком товарів (ItemList) і хлібні крихти."""
+    json_ld = []
+    if ctx.origin:
+        products = list(products)
+        items = [{"@type": "ListItem", "position": i, "url": ctx.url(product_path(p)), "name": p.name}
+                 for i, p in enumerate(products[:ITEM_LIST_LIMIT], 1)]
+        page = {"@context": "https://schema.org", "@type": "CollectionPage", "@id": ctx.url(path) + "#page",
+                "name": f"{name} — {ctx.site}", "url": ctx.url(path), "inLanguage": "uk-UA",
+                "isPartOf": {"@id": ctx.origin + "/#website"}}
+        if items:
+            page["mainEntity"] = {"@type": "ItemList", "numberOfItems": len(products), "itemListElement": items}
+        json_ld.append(page)
+    json_ld.append(ctx.breadcrumbs(*crumbs))
+    return json_ld
+
+
+def _price_range(products) -> str:
+    """«від 320 грн» — у сніпеті ціна працює краще за загальні слова."""
+    prices = [p.price for p in products if p.price]
+    return f"від {_price(min(prices))}" if prices else ""
+
+
+def _auto_description(name: str, ctx: Context, products, parent: str = "") -> str:
+    count = len(list(products))
+    parts = [f"{name}{' (' + parent + ')' if parent else ''} у {ctx.site}"]
+    if count:
+        parts.append(f"{count} {_plural(count, 'позиція', 'позиції', 'позицій')}")
+    if (low := _price_range(products)):
+        parts.append(f"ціни {low}")
+    return ", ".join(parts) + ". Наявність і доставка Новою поштою по Україні."
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    n = abs(n) % 100
+    if 11 <= n <= 14:
+        return many
+    return one if n % 10 == 1 else few if 2 <= n % 10 <= 4 else many
+
+
 def _category_meta(category, ctx: Context, products=()) -> dict:
     """Категорія — CollectionPage зі списком товарів (як сторінка бренду в ACCORD)."""
     path = category_path(category)
-    description = category.seo_description or _text(
-        category.description or f"{category.name} у каталозі {ctx.site}: ціни, наявність і доставка Новою поштою.",
-        DESCRIPTION_LIMIT, markdown=True)
-    json_ld = []
-    if ctx.origin:
-        items = [{"@type": "ListItem", "position": i, "url": ctx.url(product_path(p)), "name": p.name}
-                 for i, p in enumerate(list(products)[:ITEM_LIST_LIMIT], 1)]
-        page = {"@context": "https://schema.org", "@type": "CollectionPage", "@id": ctx.url(path) + "#page",
-                "name": f"{category.name} — {ctx.site}", "url": ctx.url(path), "inLanguage": "uk-UA",
-                "isPartOf": {"@id": ctx.origin + "/#website"}}
-        if items:
-            page["mainEntity"] = {"@type": "ItemList", "numberOfItems": len(list(products)),
-                                  "itemListElement": items}
-        json_ld.append(page)
-    json_ld.append(ctx.breadcrumbs(("Головна", "/"), ("Каталог", "/catalog"), (category.name, path)))
+    products = list(products)
+    description = category.seo_description or (_text(category.description, DESCRIPTION_LIMIT, markdown=True)
+                                               if (category.description or "").strip()
+                                               else _auto_description(category.name, ctx, products))
     return {"title": ctx.title(category.seo_title or category.name), "og_title": category.name,
-            "description": _text(description, DESCRIPTION_LIMIT), "canonical": path, "json_ld": json_ld}
+            "description": _text(description, DESCRIPTION_LIMIT), "canonical": path,
+            "image": next((_photo(p) for p in products if _photo(p)), ""),
+            "json_ld": _collection(ctx, path, category.name, products,
+                                   [("Головна", "/"), ("Каталог", "/catalog"), (category.name, path)])}
+
+
+def _subcategory_meta(category, sub, ctx: Context, products=()) -> dict:
+    """Субкатегорія (бренд, лінійка): «Elf Bar — Одноразки» з власним текстом чи автоописом."""
+    path = subcategory_path(category, sub)
+    products = list(products)
+    own = (sub.description or "").strip()
+    description = getattr(sub, "seo_description", "") or (_text(own, DESCRIPTION_LIMIT, markdown=True) if own
+                                                          else _auto_description(sub.name, ctx, products, category.name))
+    title = getattr(sub, "seo_title", "") or f"{sub.name} — {category.name}"
+    return {"title": ctx.title(title), "og_title": sub.name,
+            "description": _text(description, DESCRIPTION_LIMIT), "canonical": path,
+            "image": next((_photo(p) for p in products if _photo(p)), ""),
+            "json_ld": _collection(ctx, path, sub.name, products,
+                                   [("Головна", "/"), ("Каталог", "/catalog"),
+                                    (category.name, category_path(category)), (sub.name, path)])}
 
 
 def post_path(post) -> str:
@@ -406,29 +499,64 @@ def _clean(path: str) -> str:
     return path or "/"
 
 
-async def page_exists(repo, path: str) -> bool:
-    """Чи є така сторінка (для nginx auth_request: ні — HTTP 404)."""
+async def resolve(repo, raw: str) -> tuple[bool, str | None]:
+    """(чи є сторінка, канонічна адреса для 301 або None).
+
+    Переадресація прибирає дублікати, які Google інакше склеює сам і не завжди
+    так, як треба: скісна риска в кінці, застарілий slug після перейменування
+    товару чи категорії, старе ?sub= замість сторінки субкатегорії. Параметри
+    запиту (utm, фільтри) переносяться. Приховані й видалені товари — 404, не
+    переадресація: товар може повернутися, а 301 браузер запам'ятовує надовго.
+    """
     from shop.services.shop_settings import get_shop_settings
-    path = _clean(path)
+    raw = raw or "/"
+    raw_path = raw.split("?", 1)[0].split("#", 1)[0] or "/"
+    query = raw.split("?", 1)[1].split("#", 1)[0] if "?" in raw else ""
+    path = _clean(raw)
     if _private(path):
         parts = path.split("/")
         if path.startswith("/order"):
-            return bool(_ORDER.match(path))
+            return bool(_ORDER.match(path)), None
         if path.startswith("/profile"):
-            return path in ("/profile", "/profile/orders", "/profile/settings")
-        return len(parts) == 2
+            return path in ("/profile", "/profile/orders", "/profile/settings"), None
+        return len(parts) == 2, None
     if "." in path.rsplit("/", 1)[-1]:
-        return True  # статичні файли перевіряє сам сервер статики
+        return True, None  # статичні файли перевіряє сам сервер статики
     ctx = Context(await get_shop_settings(repo))
+    canonical = None
     if _static_meta(path, ctx) is not None:
-        return True
-    if match := _PRODUCT.match(path):
-        return await site_product(repo, int(match.group(1))) is not None
-    if match := _CATEGORY.match(path):
-        return await site_category(repo, int(match.group(1))) is not None
-    if ctx.blog and (match := _BLOG_POST.match(path)):
-        return await blog_post(repo, match.group(1)) is not None
-    return False
+        canonical = path
+    elif match := _PRODUCT.match(path):
+        product = await site_product(repo, int(match.group(1)))
+        if product is None:
+            return False, None
+        canonical = product_path(product)
+    elif match := _SUBCATEGORY.match(path):
+        found = await site_subcategory(repo, int(match.group(1)), int(match.group(2)))
+        if found is None:
+            return False, None
+        canonical = subcategory_path(found[0], found[1])
+    elif match := _CATEGORY.match(path):
+        category = await site_category(repo, int(match.group(1)))
+        if category is None:
+            return False, None
+        canonical = category_path(category)
+        legacy = parse_qs(query).get("sub", [""])[0]
+        if legacy.isdigit() and (found := await site_subcategory(repo, category.id, int(legacy))):
+            canonical = subcategory_path(found[0], found[1])
+            query = "&".join(part for part in query.split("&") if not part.startswith("sub="))
+    elif ctx.blog and (match := _BLOG_POST.match(path)):
+        return await blog_post(repo, match.group(1)) is not None, None
+    else:
+        return False, None
+    if canonical == raw_path or not ctx.origin:
+        return True, None
+    return True, ctx.url(canonical) + ("?" + query if query else "")
+
+
+async def page_exists(repo, path: str) -> bool:
+    """Чи є така сторінка (для nginx auth_request: ні — HTTP 404)."""
+    return (await resolve(repo, path))[0]
 
 
 def _search_query(raw: str) -> bool:
@@ -459,6 +587,9 @@ async def head_for(repo, raw_path: str) -> str:
         if match := _PRODUCT.match(path):
             product = await site_product(repo, int(match.group(1)))
             meta = _product_meta(product, ctx) if product else None
+        elif match := _SUBCATEGORY.match(path):
+            found = await site_subcategory(repo, int(match.group(1)), int(match.group(2)))
+            meta = _subcategory_meta(found[0], found[1], ctx, found[2]) if found else None
         elif match := _CATEGORY.match(path):
             category = await site_category(repo, int(match.group(1)))
             if category:
@@ -598,11 +729,21 @@ async def _build(repo, ctx: Context) -> dict:
     for product in products:
         by_category.setdefault(product.category_id, []).append(product)
     listed = []
+    subs_by_category: dict[int, list] = {}
+    for sub in await repo.list_subcategories(channel="site"):
+        if sub.category_id:
+            subs_by_category.setdefault(sub.category_id, []).append(sub)
     for category in await repo.list_categories(channel="site"):
         if category.id in by_category:
             stamp = max((_aware(p.updated_at) for p in by_category[category.id] if p.updated_at), default=None)
             page_rows.append(_url_row(ctx.url(category_path(category)), stamp))
             listed.append((category, len(by_category[category.id])))
+            # Сторінки субкатегорій (бренди, лінійки) — окремі адреси для пошуку «elf bar купити».
+            for sub in subs_by_category.get(category.id, ()):
+                own = [p for p in by_category[category.id] if p.subcategory_id == sub.id]
+                if own:
+                    stamp = max((_aware(p.updated_at) for p in own if p.updated_at), default=None)
+                    page_rows.append(_url_row(ctx.url(subcategory_path(category, sub)), stamp))
 
     blog_rows = []
     for post in posts:

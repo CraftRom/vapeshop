@@ -10,6 +10,7 @@ import logging
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import PlainTextResponse, Response
 
+from api.auth import require_admin
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 from shop.services import indexnow, seo
@@ -17,6 +18,8 @@ from shop.services import indexnow, seo
 log = logging.getLogger("api.seo")
 
 router = APIRouter()
+# Панель: автоматичний SEO-аудит (лише читання).
+admin = APIRouter(dependencies=[Depends(require_admin)])
 
 # Файли для пошукових роботів відповідають і на HEAD: Google Search Console та інші
 # перевірки іноді спершу питають HEAD, а GET-маршрут FastAPI давав би на нього 405.
@@ -33,8 +36,11 @@ async def head(path: str = Query("/", max_length=600), x_site_path: str | None =
 @router.get("/exists", include_in_schema=False)
 async def exists(path: str = Query("/", max_length=600), x_site_path: str | None = Header(None, max_length=600),
                  repo: Repository = Depends(get_repo)):
-    """Для nginx auth_request: 204 — сторінка є, 403 — nginx відповість 404."""
-    found = await seo.page_exists(repo, x_site_path or path)
+    """Для nginx auth_request: 204 — сторінка є, 403 — nginx відповість 404,
+    401 з X-Seo-Redirect — nginx відповість 301 на канонічну адресу."""
+    found, redirect = await seo.resolve(repo, x_site_path or path)
+    if found and redirect:
+        return Response(status_code=401, headers={"X-Seo-Redirect": redirect, "Cache-Control": "no-store"})
     if not found:
         # Сама адреса приходить заголовком, тож у журналі запиту її не видно.
         # Без неї не відрізнити видалений товар від зламаного посилання.
@@ -95,3 +101,10 @@ async def indexnow_key(name: str):
 @router.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots(repo: Repository = Depends(get_repo)):
     return PlainTextResponse(await seo.robots(repo), headers={"Cache-Control": "public, max-age=3600"})
+
+
+@admin.get("/audit")
+async def audit(repo: Repository = Depends(get_repo)):
+    """Що заважає індексації й сніпетам: дублікати, тонкий вміст, биті посилання, налаштування."""
+    from shop.services import seo_audit
+    return await seo_audit.audit(repo)
