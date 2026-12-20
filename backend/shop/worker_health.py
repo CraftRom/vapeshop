@@ -214,3 +214,22 @@ def all_silent(*, directory: Path | None = None, now: float | None = None) -> li
         if current["last_seen"] is not None and current["age_seconds"] > DOWN_AFTER_SECONDS:
             silent.append(name)
     return silent
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Docker healthcheck: ``python -m shop.worker_health bot`` — код 0, якщо heartbeat свіжий."""
+    import sys
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1 or args[0] not in WORKERS:
+        print("usage: python -m shop.worker_health {" + ",".join(WORKERS) + "}", file=sys.stderr)
+        return 2
+    current = state(args[0])
+    if current["running"]:
+        return 0
+    age = current["age_seconds"]
+    print(f"{args[0]}: heartbeat " + ("відсутній" if age is None else f"застарів на {age} с"), file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

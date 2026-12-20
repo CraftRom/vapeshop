@@ -99,6 +99,17 @@ server {{
         proxy_set_header X-Forwarded-Proto $scheme;
     }}
 
+    # Помилки JS із браузерів покупців: ті самі межі, що й журнал Mini App.
+    location = /api/public/client-log {{
+        client_max_body_size 16k;
+        limit_req zone=storefront_log burst=10 nodelay;
+        proxy_pass $api_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }}
+
     location ~ ^/api/(public|web)/ {{
         limit_req zone=api burst=20 nodelay;
         proxy_pass $api_backend;

@@ -846,3 +846,39 @@ async def test_seo_audit_finds_real_problems(env, monkeypatch):
     assert 'Рідини' in labels and 'Рідини › Сольові' in labels
     assert checks['setup']['count'] >= 2 and 0 <= report['score'] < 100
     assert report['sitemap'] == {'products': 2, 'categories': 1, 'subcategories': 1}
+
+
+@pytest.mark.asyncio
+async def test_site_js_errors_land_in_the_storefront_log_with_server_side_context(env, monkeypatch):
+    from shop import client_logging
+    records = []
+
+    class Capture:
+        def __getattr__(self, level):
+            return lambda message, extra=None: records.append((level, message, extra))
+    monkeypatch.setattr(client_logging, 'get_logger', lambda: Capture())
+    event = {'event': 'site.runtime.error', 'level': 'error', 'message': 'boom', 'error_name': 'TypeError',
+             'path': '/catalog', 'session_id': 's1', 'app_version': 'website+abc',
+             'details': {'file': '/assets/index-1.js', 'line': 3}}
+    response = await env.post('/api/public/client-log', json=event, headers={'User-Agent': 'UA-test'})
+    assert response.status_code == 204
+    level, message, extra = records[-1]
+    assert (level, message) == ('error', 'boom')
+    assert extra['channel'] == 'site' and extra['event'] == 'site.runtime.error' and extra['userAgent'] == 'UA-test'
+    assert extra['file'] == '/assets/index-1.js' and 'bot' not in extra
+    # Лише події сайту, лише поля схеми, лише 16 КБ.
+    assert (await env.post('/api/public/client-log', json={**event, 'event': 'storefront.launch'})).status_code == 422
+    assert (await env.post('/api/public/client-log', json={**event, 'init_data_raw': 'x'})).status_code == 422
+    assert (await env.post('/api/public/client-log', content=b'{' + b' ' * 17000 + b'}',
+                           headers={'Content-Type': 'application/json'})).status_code == 413
+    assert len(records) == 1
+
+
+def test_site_nginx_limits_the_client_log_like_the_miniapp_one(tmp_path):
+    dc, deploy = _deploy_module("domain_config")
+    edge = tmp_path / "accord-main.conf"
+    edge.write_text("server { server_name accordniche.pp.ua; }\n")
+    out = dc.render((deploy / "nginx/app.conf.template").read_text(), "elfar.pp.ua", [], "shop.example.com", edge)
+    site = out.split("server_name shop.example.com;", 1)[1].split("\nserver {", 1)[0]
+    block = site.split("location = /api/public/client-log {", 1)[1].split("}", 1)[0]
+    assert "client_max_body_size 16k;" in block and "limit_req zone=storefront_log burst=10 nodelay;" in block

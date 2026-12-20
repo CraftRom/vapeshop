@@ -1,0 +1,16 @@
+# Шаблон: bootstrap.sh підставляє __REPO_DIR__ і кладе в /etc/systemd/system/.
+[Unit]
+Description=Перезапуск завислих (unhealthy) контейнерів магазину
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Від root, як і решта Docker-команд деплою (docs/DEPLOY.md): користувача shop
+# не додаємо до групи docker — це еквівалент root-доступу.
+WorkingDirectory=__REPO_DIR__/deploy
+ExecStart=/bin/bash __REPO_DIR__/deploy/autoheal.sh
+TimeoutStartSec=300
+# Лічильник перезапусків переживає ребут: /var/lib/vapora-autoheal.
+StateDirectory=vapora-autoheal

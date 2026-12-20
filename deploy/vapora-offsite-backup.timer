@@ -1,0 +1,11 @@
+[Unit]
+Description=Копія бекапів і медіа за межі сервера (шифрована) (кожні 6 годин)
+
+[Timer]
+OnCalendar=*-*-* 00/6:20
+Persistent=true
+RandomizedDelaySec=600
+Unit=vapora-offsite-backup.service
+
+[Install]
+WantedBy=timers.target

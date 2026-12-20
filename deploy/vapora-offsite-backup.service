@@ -1,0 +1,16 @@
+# Шаблон: bootstrap.sh підставляє __REPO_DIR__ і кладе в /etc/systemd/system/.
+[Unit]
+Description=Копія бекапів і медіа за межі сервера (шифрована)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Від root, як і решта Docker-команд деплою (docs/DEPLOY.md): користувача shop
+# не додаємо до групи docker — це еквівалент root-доступу.
+WorkingDirectory=__REPO_DIR__/deploy
+ExecStart=/bin/bash __REPO_DIR__/deploy/offsite-backup.sh
+TimeoutStartSec=3600
+Nice=10
+IOSchedulingClass=idle

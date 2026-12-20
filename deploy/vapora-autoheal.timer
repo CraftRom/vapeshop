@@ -1,0 +1,11 @@
+[Unit]
+Description=Перезапуск завислих (unhealthy) контейнерів магазину (щохвилини)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+RandomizedDelaySec=10
+Unit=vapora-autoheal.service
+
+[Install]
+WantedBy=timers.target

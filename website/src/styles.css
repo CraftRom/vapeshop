@@ -33,6 +33,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wrap { width: 100%; max-width: 1440px; margin: 0 auto; padding: 0 var(--s5); }
 main.wrap { padding-top: var(--s5); padding-bottom: var(--s7); min-height: 60vh; display: flex; flex-direction: column; gap: var(--s5); }
+/* Екран після збою рендеру (main.jsx): текст і кнопка зліва, як звичайна сторінка. */
+.crash { align-items: flex-start; }
 main:focus { outline: none; }
 .muted { color: var(--muted); }
 .fine { font-size: 13px; color: var(--muted); margin-top: var(--s3); }

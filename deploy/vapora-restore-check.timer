@@ -1,0 +1,11 @@
+[Unit]
+Description=Перевірка відновлення бекапу в тимчасову БД (щомісяця)
+
+[Timer]
+OnCalendar=*-*-01 05:40
+Persistent=true
+RandomizedDelaySec=1800
+Unit=vapora-restore-check.service
+
+[Install]
+WantedBy=timers.target
