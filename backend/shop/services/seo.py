@@ -977,6 +977,9 @@ async def announce(repo, *paths: str) -> None:
 
 async def robots(repo) -> str:
     from shop.services.shop_settings import get_shop_settings
+    from shop.config import settings
+    if settings.staging:
+        return "User-agent: *\nDisallow: /\n"
     ctx = Context(await get_shop_settings(repo))
     # Сайт — SPA: Google бачить вміст лише після рендерингу, а рендерер
     # дотримується robots.txt. Тому весь публічний API (налаштування сайту,
