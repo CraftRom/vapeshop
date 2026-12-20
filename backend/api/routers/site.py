@@ -235,7 +235,18 @@ _MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif
 
 @public.get("/media/{name}")
 async def media_image(name: str, w: int | None = None):
-    """Фото з /media/ потрібної ширини (srcset сайту): WebP-копія або оригінал.
+    """Фото з кореня /media/ (старі адреси до розсортування)."""
+    return await _media_response(name, w)
+
+
+@public.get("/media/{folder}/{name}")
+async def media_folder_image(folder: str, name: str, w: int | None = None):
+    """Фото з папки сховища потрібної ширини (srcset сайту й Mini App)."""
+    return await _media_response(f"{folder}/{name}", w)
+
+
+async def _media_response(relative: str, w: int | None):
+    """WebP-копія потрібної ширини або оригінал.
 
     Імена файлів містять хеш вмісту, тож відповідь кешується надовго.
     Ширина — лише з переліку image_variants.WIDTHS: довільна ширина дала б
@@ -243,16 +254,15 @@ async def media_image(name: str, w: int | None = None):
     """
     from fastapi.responses import FileResponse
     from starlette.concurrency import run_in_threadpool
-    from shop.paths import media_dir
-    from shop.services import image_variants
-    path = media_dir() / name
-    if not image_variants.NAME.fullmatch(name) or not path.is_file() or path.is_symlink():
+    from shop.services import image_variants, media_store
+    path = media_store.path_of(relative)
+    if path is None:
         raise HTTPException(404, "Фото немає")
     headers = {"Cache-Control": "public, max-age=2592000, immutable", "X-Content-Type-Options": "nosniff"}
     if w is not None:
         if w not in image_variants.WIDTHS:
             raise HTTPException(422, "Ширина: " + ", ".join(map(str, image_variants.WIDTHS)))
-        smaller = await run_in_threadpool(image_variants.variant, name, w)
+        smaller = await run_in_threadpool(image_variants.variant, relative, w)
         if smaller is not None:
             return FileResponse(smaller, media_type="image/webp", headers=headers)
     return FileResponse(path, media_type=_MIME.get(path.suffix.lower(), "application/octet-stream"), headers=headers)

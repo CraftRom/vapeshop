@@ -139,7 +139,7 @@ async def open_product(callback: CallbackQuery, repo: Repository, user: User) ->
         # file_id фото належить основному боту; додатковий отримує файл
         # перезавантаженим один раз, далі — зі свого кешу.
         current_bot = getattr(callback, "bot", None)
-        media = await bots.media_for(current_bot, photo) if product.photo_file_id else photo
+        media = await bots.media_for(current_bot, photo) if product.photo_file_id else await _local_photo(current_bot, photo)
         sent = await callback.message.answer_photo(
             media, caption=caption if units(caption) <= CAPTION_LIMIT else None,
             reply_markup=markup if units(caption) <= CAPTION_LIMIT else None,
@@ -156,6 +156,25 @@ async def open_product(callback: CallbackQuery, repo: Repository, user: User) ->
             if "message is not modified" not in str(exc).lower():
                 await answer_html(callback.message, preview, reply_markup=markup)
     await callback.answer()
+
+
+async def _local_photo(bot, url):
+    """Фото зі сховища сайту (/media/…): Telegram не відкриє відносну адресу,
+    тож файл надсилається байтами один раз, далі — за file_id із кешу."""
+    from shop.services.broadcast_content import local_media_name
+    if not local_media_name(url):
+        return url
+    cached = bots._media.get((bots._id_of(bot) or 0, url))
+    if cached:
+        return cached
+    from aiogram.types import BufferedInputFile
+    from starlette.concurrency import run_in_threadpool
+    from shop.services.broadcast_media import telegram_photo
+    try:
+        data = await run_in_threadpool(telegram_photo, url)
+    except ValueError:
+        return url
+    return BufferedInputFile(data, filename="photo.jpg") if data else url
 
 
 def product_text(product):

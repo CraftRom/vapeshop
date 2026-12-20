@@ -94,5 +94,5 @@ export function ReadinessList({ form }) {
   </div>
 }
 export function ProductImageField({ form, setForm }) {
-  return <ImageField label="Зображення товару" value={form.photo_url || ''} onChange={(photo_url) => setForm((old) => ({ ...old, photo_url }))} hint="Завантажте файл, виберіть зі сховища або вкажіть посилання. Великі фото стискаються автоматично." />
+  return <ImageField folder="products" label="Зображення товару" value={form.photo_url || ''} onChange={(photo_url) => setForm((old) => ({ ...old, photo_url }))} hint="Завантажте файл, виберіть зі сховища або вкажіть посилання. Великі фото стискаються автоматично." />
 }

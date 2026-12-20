@@ -21,9 +21,9 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
 
-from api.auth import Principal, require_staff
+from api.auth import Principal, require_admin, require_staff
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 
@@ -86,11 +86,14 @@ def _public_url(name: str) -> str:
     return f"/media/{name}"
 
 
-def _describe(path: Path) -> dict:
+def _describe(path: Path, relative: str | None = None) -> dict:
     stat = path.stat()
+    relative = relative or path.name
     return {
         "name": path.name,
-        "url": _public_url(path.name),
+        "path": relative,
+        "folder": relative.split("/", 1)[0] if "/" in relative else "",
+        "url": _public_url(relative),
         "sizeBytes": stat.st_size,
         "uploadedAt": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
     }
@@ -145,8 +148,25 @@ def _store_image(target: Path, content: bytes) -> bool:
     return False
 
 
+def _folder(value: str | None) -> str:
+    from shop.services import media_store
+    try:
+        return media_store.folder_key(value or media_store.DEFAULT_FOLDER)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
 @router.post("", status_code=201)
-async def upload(file: UploadFile = File(...), who: Principal = Depends(require_staff)):
+async def upload(file: UploadFile = File(...), folder: str = Form("other"),
+                 who: Principal = Depends(require_staff)):
+    """Завантаження в папку за призначенням: товари, категорії, блог, розсилки…
+
+    Файл стискається без видимих втрат (shop.services.image_optimize):
+    довша сторона до 2560 px, JPEG з якістю, що тримає PSNR ≥ 42 дБ,
+    прозорі зображення — PNG без втрат.
+    """
+    from shop.services import image_optimize, media_library
+    key = _folder(folder)
     chunks, total = [], 0
     while chunk := await file.read(256 * 1024):
         total += len(chunk)
@@ -154,11 +174,16 @@ async def upload(file: UploadFile = File(...), who: Principal = Depends(require_
             raise HTTPException(413, "Файл більший за 8 МБ")
         chunks.append(chunk)
     async with _DECODE_SLOTS:
-        content, extension, mime = await run_in_threadpool(_canonical_image, b"".join(chunks))
-        name = _safe_name(file.filename or "", hashlib.sha256(content).hexdigest(), extension)
-        target = _media_dir() / name
-        reused = await run_in_threadpool(_store_image, target, content)
-    return {**_describe(target), "mime": mime, "reused": reused}
+        try:
+            optimized = await run_in_threadpool(image_optimize.optimize, b"".join(chunks))
+        except image_optimize.ImageRejected:
+            raise HTTPException(415, "Зображення пошкоджене або перевищує межі: 20 Мп, 8192 px, 100 кадрів / 32 Мп сумарно") from None
+        stem = media_library._stem(Path(file.filename or "").stem + ".x")
+        expected = f"{stem}-{hashlib.sha256(optimized.content).hexdigest()[:12]}.{optimized.extension}"
+        reused = (_media_dir() / key / expected).is_file()
+        relative = await run_in_threadpool(media_library.store, key, stem, optimized, _media_dir())
+    path = _media_dir() / relative
+    return {**_describe(path, relative), "mime": optimized.mime, "reused": reused, "optimized": optimized.report()}
 
 
 @router.get("")
@@ -166,48 +191,92 @@ async def library(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     search: str = Query('', max_length=120),
+    folder: str | None = Query(None, max_length=32),
     who: Principal = Depends(require_staff),
 ):
-    """Уже завантажені зображення, найновіші першими."""
-    directory = _media_dir()
-    files = [p for p in directory.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".gif", ".webp"} and not p.name.startswith(".")]
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    total_bytes = sum(p.stat().st_size for p in files)
-    stored_total = len(files)
+    """Уже завантажені зображення, найновіші першими, і «паки» (папки) з лічильниками.
+
+    folder: ключ папки, "unsorted" — старі файли з кореня, порожньо — усе сховище.
+    """
+    from shop.services import media_store
+    all_files = list(media_store.iter_files())
+    packs = {key: {"key": key, "label": label, "files": 0, "bytes": 0} for key, label in media_store.FOLDERS.items()}
+    unsorted = {"key": "unsorted", "label": "Нерозсортовані", "files": 0, "bytes": 0}
+    for relative, path in all_files:
+        bucket = packs[relative.split("/", 1)[0]] if "/" in relative else unsorted
+        bucket["files"] += 1
+        bucket["bytes"] += path.stat().st_size
+    if folder == "unsorted":
+        files = [(r, p) for r, p in all_files if "/" not in r]
+    elif folder:
+        key = _folder(folder)
+        files = [(r, p) for r, p in all_files if r.startswith(key + "/")]
+    else:
+        files = all_files
+    files.sort(key=lambda item: item[1].stat().st_mtime, reverse=True)
+    total_bytes = sum(b["bytes"] for b in packs.values()) + unsorted["bytes"]
     if search.strip():
-        files = [p for p in files if search.strip().casefold() in p.name.casefold()]
+        needle = search.strip().casefold()
+        files = [(r, p) for r, p in files if needle in r.casefold()]
     return {
-        "files": [_describe(p) for p in files[offset:offset+limit]],
+        "files": [_describe(p, r) for r, p in files[offset:offset + limit]],
+        "folders": [*packs.values(), *([unsorted] if unsorted["files"] else [])],
         "total": len(files),
-        "storedTotal": stored_total,
+        "storedTotal": len(all_files),
         "totalBytes": total_bytes,
         "offset": offset, "limit": limit, "has_more": offset + limit < len(files),
     }
 
 
+@router.get("/diagnostics")
+async def diagnostics(who: Principal = Depends(require_admin), repo: Repository = Depends(get_repo)):
+    """Звіт про сховище: папки, нерозсортовані, відсутні, зайві, завеликі, пошкоджені, дублікати."""
+    from shop.services import media_library
+    return await media_library.diagnose(repo.s)
+
+
+@router.post("/reorganize")
+async def reorganize(limit: int = Query(15, ge=1, le=50), who: Principal = Depends(require_admin),
+                     repo: Repository = Depends(get_repo)):
+    """Одна порція обслуговування: стиснути й розкласти старі файли, переписати посилання.
+
+    Панель викликає порціями, доки ``done`` не стане true: довгий запит
+    упирався б у таймаут nginx, а порція — це секунди.
+    """
+    from api.routers.orders import _bot
+    from shop.services import media_library, seo
+    async with _DECODE_SLOTS:
+        result = await media_library.reorganize(repo.s, limit=limit, bot=_bot())
+    seo.invalidate()
+    return result
+
+
+@router.delete("/{folder}/{name}", status_code=204)
+async def remove_in_folder(folder: str, name: str, who: Principal = Depends(require_staff),
+                           repo: Repository = Depends(get_repo)):
+    return await _remove(f"{_folder(folder)}/{name}", repo)
+
+
 @router.delete("/{name}", status_code=204)
 async def remove(name: str, who: Principal = Depends(require_staff), repo: Repository = Depends(get_repo)):
-    """Видалення файлу.
+    """Видалення файлу з кореня (старі, ще не розсортовані)."""
+    return await _remove(name, repo)
 
-    Ім'я приходить із запиту й підставляється у шлях, тому перевіряємо
-    його окремо: будь-який роздільник каталогів означає спробу вийти за
-    межі сховища.
-    """
-    if "/" in name or "\\" in name or name.startswith(".") or ".." in name:
-        raise HTTPException(400, "Неприпустиме ім'я файлу")
 
-    target = _media_dir() / name
-    # resolve() на випадок символьних посилань: сам рядок може бути
-    # чистим, а вести файл усе одно назовні.
-    if not target.resolve().is_relative_to(_media_dir().resolve()):
+async def _remove(relative: str, repo: Repository):
+    """Ім'я приходить із запиту й підставляється у шлях, тому перевіряємо його
+    окремо: роздільник каталогів поза папкою чи «..» — спроба вийти за межі."""
+    from shop.services import image_variants, media_library, media_store
+    name = relative.rsplit("/", 1)[-1]
+    if "\\" in relative or name.startswith(".") or ".." in relative or not media_store.RELATIVE.fullmatch(relative):
         raise HTTPException(400, "Неприпустиме ім'я файлу")
-    if not target.exists():
+    target = media_store.path_of(relative)
+    if target is None:
         raise HTTPException(404, "Файл не знайдено")
-    references = await repo.media_references(_public_url(name))
-    if any(references.values()):
-        raise HTTPException(409, 'Зображення використовується в товарах або розсилках. Спочатку приберіть його з цих записів')
-
+    references = await repo.media_references(_public_url(relative))
+    used = (await media_library.references(repo.s)).get(relative)
+    if any(references.values()) or used:
+        raise HTTPException(409, 'Зображення використовується (товари, категорії, блог, розсилки чи промо). Спочатку приберіть його з цих записів')
     target.unlink()
-    from shop.services import image_variants
-    image_variants.forget(name)
+    image_variants.forget(relative)
     return None

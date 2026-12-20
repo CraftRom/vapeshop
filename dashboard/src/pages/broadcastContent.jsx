@@ -22,7 +22,7 @@ export function broadcastValidation(form) {
   if (
     form.photo_url &&
     !(
-      /^\/media\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|gif|webp)$/i.test(
+      /^\/media\/(?:(?:products|categories|blog|broadcasts|promo|site|other)\/)?[A-Za-z0-9_-]+\.(jpg|jpeg|png|gif|webp)$/i.test(
         form.photo_url,
       ) || /^https?:\/\/[^\s]+$/i.test(form.photo_url)
     )

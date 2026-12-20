@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Empty, ErrorBar, Loading, Modal } from './ui'
-import { api } from '../api'
+import { api, isAdmin } from '../api'
 import { compressImage } from './imageCompress'
 import './imageField.css'
 
 const MAX_BYTES = 8 * 1024 * 1024
+export const FOLDER_LABELS = {
+  products: 'Товари', categories: 'Категорії', blog: 'Блог', broadcasts: 'Розсилки',
+  promo: 'Промо-сторінки', site: 'Сайт і налаштування', other: 'Інше', unsorted: 'Нерозсортовані',
+}
 // Оригінал до стискання: фото з камери телефона буває 10–25 МБ.
 const MAX_SOURCE_BYTES = 40 * 1024 * 1024
 const TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
@@ -21,6 +25,8 @@ export default function ImageField({
   hint,
   onBusyChange,
   disabled = false,
+  // Папка сховища («пак»): products, categories, blog, broadcasts, promo, site, other.
+  folder = 'other',
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -70,10 +76,14 @@ export default function ImageField({
     try {
       const packed = await compressImage(file)
       if (packed.file.size > MAX_BYTES) {
-        throw new Error('Навіть після стискання файл більший за 8 МБ. Виберіть інше фото.')
+        throw new Error('Навіть після зменшення до 2560 px файл більший за 8 МБ. Виберіть інше фото.')
       }
-      if (packed.changed && alive.current) setNote(`Стиснено: ${humanSize(packed.before)} → ${humanSize(packed.after)}`)
-      const result = await api.media.upload(packed.file)
+      const result = await api.media.upload(packed.file, folder)
+      const done = result.optimized
+      if (alive.current && done) {
+        const saved = file.size > done.after ? `${humanSize(file.size)} → ${humanSize(done.after)}` : humanSize(done.after)
+        setNote(`Збережено в «${FOLDER_LABELS[result.folder] || 'Інше'}»: ${saved}, ${done.width}×${done.height}${done.psnr ? ` · без видимих втрат (${done.psnr} дБ)` : done.format === 'png' ? ' · без втрат' : ''}`)
+      }
       if (alive.current) {
         latestChange.current(result.url)
         setLinkOpen(false)
@@ -235,10 +245,11 @@ export default function ImageField({
         </label>
       )}
       <p className="image-field-hint">
-        {hint || 'JPG, PNG, WebP або GIF. Великі фото стискаються автоматично.'}
+        {hint || `JPG, PNG, WebP або GIF. Стискається без видимих втрат і зберігається в папці «${FOLDER_LABELS[folder] || 'Інше'}».`}
       </p>
       {open && (
         <ImageLibrary
+          folder={folder}
           onClose={() => setOpen(false)}
           onPick={(url) => {
             setError('')
@@ -251,14 +262,16 @@ export default function ImageField({
   )
 }
 
-function ImageLibrary({ onPick, onClose }) {
+function ImageLibrary({ onPick, onClose, folder }) {
   const bodyRef = useRef(null)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [pack, setPack] = useState(folder || '')
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
   const [pending, setPending] = useState(null)
+  const [service, setService] = useState(false)
   useEffect(() => {
     const dialog = bodyRef.current?.closest('[role="dialog"]')
     if (dialog && !dialog.contains(document.activeElement))
@@ -268,10 +281,12 @@ function ImageLibrary({ onPick, onClose }) {
     let alive = true
     setError('')
     setData(null)
+    // Пошук іде по всьому сховищу, а не лише по відкритому паку.
+    const params = { search, offset: page * 24, limit: 24, ...(pack && !search ? { folder: pack } : {}) }
     const timer = setTimeout(
       () =>
         api.media
-          .list({ search, offset: page * 24, limit: 24 })
+          .list(params)
           .then((result) => {
             if (alive) setData(result)
           })
@@ -284,14 +299,15 @@ function ImageLibrary({ onPick, onClose }) {
       alive = false
       clearTimeout(timer)
     }
-  }, [search, page, revision])
-  const remove = async (name) => {
-    if (pending || !window.confirm(`Видалити файл «${name}» зі сховища?`))
+  }, [search, page, pack, revision])
+  const choose = (key) => { setPack(key); setPage(0); setSearch('') }
+  const remove = async (file) => {
+    if (pending || !window.confirm(`Видалити файл «${file.name}» зі сховища?`))
       return
-    setPending(name)
+    setPending(file.path)
     setError('')
     try {
-      await api.media.remove(name)
+      await api.media.remove(file.path)
       setRevision((v) => v + 1)
     } catch (err) {
       setError(err.message)
@@ -299,6 +315,7 @@ function ImageLibrary({ onPick, onClose }) {
       setPending(null)
     }
   }
+  const packs = data?.folders || []
   return createPortal(
     <Modal
       title="Сховище зображень"
@@ -327,6 +344,27 @@ function ImageLibrary({ onPick, onClose }) {
       }
     >
       <div className="image-library-body" ref={bodyRef}>
+        <div className="image-packs" role="tablist" aria-label="Папки сховища">
+          <button type="button" role="tab" className="image-pack" aria-selected={!pack} onClick={() => choose('')}>
+            <strong>Усі</strong>
+            <small>{data ? `${data.storedTotal} · ${humanSize(data.totalBytes || 0)}` : '…'}</small>
+          </button>
+          {packs.map((item) => (
+            <button key={item.key} type="button" role="tab" aria-selected={pack === item.key}
+              className={'image-pack' + (item.key === folder ? ' is-own' : '') + (item.key === 'unsorted' ? ' is-warning' : '')}
+              onClick={() => choose(item.key)}>
+              <strong>{FOLDER_LABELS[item.key] || item.label}</strong>
+              <small>{item.files} · {humanSize(item.bytes)}</small>
+            </button>
+          ))}
+          {isAdmin() && (
+            <button type="button" className="image-pack is-service" aria-expanded={service} onClick={() => setService((v) => !v)}>
+              <strong>Діагностика</strong>
+              <small>стиснути й розсортувати</small>
+            </button>
+          )}
+        </div>
+        {service && <MediaService onDone={() => setRevision((v) => v + 1)} />}
         <input
           className="input"
           type="search"
@@ -352,48 +390,132 @@ function ImageLibrary({ onPick, onClose }) {
           <Loading rows={3} />
         ) : (
           data && (
-            <>
-              <p className="muted">
-                У сховищі: {data.storedTotal ?? data.total} ·{' '}
-                {humanSize(data.totalBytes || 0)}
-              </p>
-              {!data.files.length ? (
-                <Empty title="Зображень немає">
-                  Змініть пошук або завантажте новий файл.
-                </Empty>
-              ) : (
-                <div className="image-library-grid">
-                  {data.files.map((file) => (
-                    <article key={file.name}>
+            !data.files.length ? (
+              <Empty title={pack && !search ? `У папці «${FOLDER_LABELS[pack] || pack}» порожньо` : 'Зображень немає'}>
+                {pack && !search ? 'Завантажте файл у поле або відкрийте іншу папку.' : 'Змініть пошук або завантажте новий файл.'}
+              </Empty>
+            ) : (
+              <div className="image-library-grid">
+                {data.files.map((file) => (
+                  <article key={file.path || file.name}>
+                    <button
+                      type="button"
+                      className="image-library-pick"
+                      onClick={() => onPick(file.url)}
+                      aria-label={`Вибрати ${file.name}`}
+                    >
+                      <img src={file.url} alt="" loading="lazy" />
+                      <span>{file.name}</span>
+                    </button>
+                    <div>
+                      <small>{humanSize(file.sizeBytes)}{!pack || search ? ` · ${FOLDER_LABELS[file.folder || 'unsorted']}` : ''}</small>
                       <button
                         type="button"
-                        className="image-library-pick"
-                        onClick={() => onPick(file.url)}
-                        aria-label={`Вибрати ${file.name}`}
+                        className="btn danger small"
+                        disabled={pending !== null}
+                        onClick={() => remove(file)}
                       >
-                        <img src={file.url} alt="" loading="lazy" />
-                        <span>{file.name}</span>
+                        Видалити
                       </button>
-                      <div>
-                        <small>{humanSize(file.sizeBytes)}</small>
-                        <button
-                          type="button"
-                          className="btn danger small"
-                          disabled={pending !== null}
-                          onClick={() => remove(file.name)}
-                        >
-                          Видалити
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )
           )
         )}
       </div>
     </Modal>,
     document.body,
+  )
+}
+
+/** Діагностика сховища й обслуговування порціями (лише адміністратор). */
+function MediaService({ onDone }) {
+  const [report, setReport] = useState(null)
+  const [error, setError] = useState('')
+  const [run, setRun] = useState(null)
+  const stop = useRef(false)
+  const load = () => {
+    setError('')
+    return api.media.diagnostics().then(setReport).catch((err) => setError(err.message))
+  }
+  useEffect(() => {
+    load()
+    return () => { stop.current = true }
+  }, [])
+  const start = async () => {
+    stop.current = false
+    const total = { moved: 0, imported: 0, before: 0, after: 0, broken: 0, remaining: report?.pending ?? 0 }
+    setRun({ ...total, active: true })
+    setError('')
+    try {
+      for (let round = 0; round < 500 && !stop.current; round++) {
+        const step = await api.media.reorganize(15)
+        total.moved += step.moved
+        total.imported += step.imported
+        total.before += step.before
+        total.after += step.after
+        total.broken = step.broken.length
+        total.remaining = step.remaining
+        setRun({ ...total, active: true })
+        if (step.done) break
+      }
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setRun({ ...total, active: false })
+      onDone()
+      load()
+    }
+  }
+  const rows = report && [
+    ['Усього файлів', `${report.total.files} · ${humanSize(report.total.bytes)}`],
+    ['Нерозсортовані (старі, без стискання)', `${report.unsorted.files} · ${humanSize(report.unsorted.bytes)}`, report.unsorted.files],
+    ['Фото товарів лише в Telegram', report.telegram_only, report.telegram_only],
+    ['Посилання на відсутні файли', report.missing_count, report.missing_count],
+    ['Файли без жодного посилання', report.orphans_count],
+    ['Завеликі (> 1,5 МБ або > 2560 px)', report.oversized_count, report.oversized_count],
+    ['Пошкоджені', report.broken_count, report.broken_count],
+    ['Дублікати (однаковий вміст)', report.duplicates_count],
+  ]
+  return (
+    <section className="media-service" aria-label="Діагностика сховища">
+      <ErrorBar error={error} />
+      {!report ? <Loading rows={2} /> : (
+        <>
+          <dl className="media-service-grid">
+            {rows.map(([label, value, warn]) => (
+              <div key={label} className={warn ? 'is-warning' : ''}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+          {report.missing_count > 0 && (
+            <details>
+              <summary>Відсутні файли ({report.missing_count})</summary>
+              <ul>{report.missing.map((item) => <li key={item.url}><code>{item.url}</code> — {item.used_in.join(', ')}</li>)}</ul>
+            </details>
+          )}
+          <p className="muted">
+            «Стиснути й розсортувати» обробляє старі файли порціями: стискає без видимих втрат (PSNR ≥ 42 дБ, до 2560 px),
+            кладе в папку за місцем використання (товари, категорії, блог, розсилки, промо, сайт) і переписує всі посилання
+            в базі. Фото товарів, що були лише в Telegram, переносяться в «Товари». Сторінку можна не закривати — прогрес нижче.
+          </p>
+          <div className="row">
+            <button type="button" className="btn primary small" disabled={run?.active || !report.pending} onClick={start}>
+              {run?.active ? 'Обробляємо…' : report.pending ? `Стиснути й розсортувати (${report.pending})` : 'Усе розсортовано'}
+            </button>
+            {run?.active && <button type="button" className="btn ghost small" onClick={() => { stop.current = true }}>Зупинити після порції</button>}
+            <button type="button" className="btn ghost small" disabled={run?.active} onClick={load}>Оновити звіт</button>
+          </div>
+          {run && (
+            <p role="status" className="media-service-progress">
+              Розсортовано: {run.moved} · з Telegram: {run.imported} · лишилось: {run.remaining}
+              {run.before > 0 && ` · ${humanSize(run.before)} → ${humanSize(run.after)}`}
+              {run.broken > 0 && ` · пошкоджених пропущено: ${run.broken}`}
+            </p>
+          )}
+        </>
+      )}
+    </section>
   )
 }

@@ -87,14 +87,14 @@ with tempfile.TemporaryDirectory() as tmp:
  raw_image=out.getvalue()+b'<script>alert(1)</script>'
  x=c.post('/api/media',files={'file':('../../secret.html',raw_image)},headers=A)
  r.check(x.status_code==201,'valid image upload succeeds')
- dest=Path(tmp)/x.json()['name'];encoded=dest.read_bytes()
+ dest=Path(tmp)/x.json()['path'];encoded=dest.read_bytes()
  r.check(b'<script>' not in encoded and b'private EXIF' not in encoded,'metadata and appended payload stripped')
- r.check(dest.parent==Path(tmp) and dest.suffix=='.jpg','filename traversal and active extension prevented')
+ r.check(dest.parent==Path(tmp)/'other' and dest.suffix=='.jpg','filename traversal and active extension prevented')
  y=c.post('/api/media',files={'file':('../../secret.html',raw_image)},headers=A)
- r.check(y.json()['reused'] is True and len(list(Path(tmp).iterdir()))==1,'canonical image deduplicated')
+ r.check(y.json()['reused'] is True and len(list((Path(tmp)/'other').iterdir()))==1,'canonical image deduplicated')
  gif=io.BytesIO();Image.new('RGBA',(8,8),'red').save(gif,format='GIF',save_all=True,append_images=[Image.new('RGBA',(8,8),'blue')],duration=100,loop=0)
  z=c.post('/api/media',files={'file':('animation.gif',gif.getvalue())},headers=A)
- r.check(z.status_code==201 and Image.open(Path(tmp)/z.json()['name']).n_frames==2,'safe animation preserved')
+ r.check(z.status_code==201 and Image.open(Path(tmp)/z.json()['path']).n_frames==2,'safe animation preserved')
  head=struct.pack('>IIBBBBB',100000,100000,8,2,0,0,0)
  bomb=b'\x89PNG\r\n\x1a\n'+struct.pack('>I',len(head))+b'IHDR'+head+struct.pack('>I',zlib.crc32(b'IHDR'+head))+b'\x00\x00\x00\x00IEND\xaeB`\x82'
  r.check(c.post('/api/media',files={'file':('bomb.png',bomb)},headers=A).status_code==415,'image decompression bomb rejected')

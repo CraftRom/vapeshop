@@ -97,11 +97,13 @@ test('phone menu lists categories and help pages, closes on Escape and on naviga
 })
 
 test('uploaded photos come as WebP copies sized for the slot (srcset), other URLs stay as they are', async () => {
-  const withPhotos = { ...catalog, products: catalog.products.map((p, i) => ({ ...p, photo: i === 0 ? '/media/abc123.jpg' : i === 2 ? 'https://cdn.example/x.png' : null })) }
+  const withPhotos = { ...catalog, products: catalog.products.map((p, i) => ({ ...p, ...(i === 1 ? { stock: 3 } : {}), photo: i === 0 ? '/media/abc123.jpg' : i === 1 ? '/media/products/def456.jpg' : i === 2 ? 'https://cdn.example/x.png' : null })) }
   const app = mount({ routes: (url) => url.pathname === '/api/public/catalog' ? new Response(JSON.stringify(withPhotos), { headers: { 'content-type': 'application/json' } }) : null })
   try {
-    await waitFor(() => app.document.querySelectorAll('article.product img').length === 2)
-    const [local, remote] = [...app.document.querySelectorAll('article.product img')]
+    await waitFor(() => app.document.querySelectorAll('article.product img').length === 3)
+    const [local, folder, remote] = [...app.document.querySelectorAll('article.product img')]
+    // Нові адреси з папкою сховища теж отримують WebP-копії.
+    assert.equal(folder.getAttribute('src'), '/api/public/media/products/def456.jpg?w=960')
     assert.equal(local.getAttribute('src'), '/api/public/media/abc123.jpg?w=960')
     assert.match(local.getAttribute('srcset'), /\/api\/public\/media\/abc123\.jpg\?w=320 320w, \S+\?w=480 480w, .*1600w$/)
     // Картка 4-колонкової сітки на широкому екрані не ширша за 310px: браузер бере копію 320, а не 640.

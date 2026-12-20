@@ -86,8 +86,11 @@ def local_media_name(value):
             if parts.scheme not in {'http', 'https'} or not host or (parts.hostname or '').removeprefix('www.') != host:
                 return None
         path = unquote(parts.path)
-        if re.fullmatch(r'/media/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|gif|webp)', path, re.I):
-            return path.rsplit('/', 1)[-1]
+        from shop.services.media_store import PATH
+        match = PATH.fullmatch(path)
+        if match:
+            folder, name = match.group('folder'), match.group('name')
+            return f'{folder.lower()}/{name}' if folder else name
     except ValueError:
         pass
     return None
@@ -98,8 +101,9 @@ def media_path(value):
     name = local_media_name(value)
     if not name:
         return None
-    path = media_dir() / name
-    if path.is_symlink() or not path.is_file():
+    from shop.services.media_store import path_of
+    path = path_of(name)
+    if path is None:
         raise ValueError('Зображення відсутнє у сховищі. Завантажте його знову або виберіть інше')
     return path
 

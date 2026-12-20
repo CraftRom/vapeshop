@@ -84,7 +84,7 @@ server {{
         access_log off;
         expires 30d;
         disable_symlinks on;
-        if ($uri !~* "^/media/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|gif|webp)$") {{ return 404; }}
+        if ($uri !~* "^/media/(?:(?:products|categories|blog|broadcasts|promo|site|other)/)?[A-Za-z0-9_-]+\\.(jpg|jpeg|png|gif|webp)$") {{ return 404; }}
         add_header Cache-Control "public, immutable";
         add_header X-Content-Type-Options "nosniff" always;
         add_header Content-Security-Policy "default-src 'none'; sandbox" always;

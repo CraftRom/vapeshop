@@ -473,8 +473,8 @@ export default function LandingPages() {
             <Field label="Домен"><input className="input" value={form.domain} placeholder="promo.example.com" onChange={(e) => setForm({ ...form, domain: e.target.value })} /></Field>
           </div>
           <div className="grid k2" style={{ marginTop: 16 }}>
-            <ImageField label="Фон сторінки" value={form.content.background_image} onChange={(v) => setContent('background_image', v)} hint="Для промо дозволяються тільки файли з локального /media/." />
-            <ImageField label="Логотип" value={form.content.logo_image} onChange={(v) => setContent('logo_image', v)} hint="Завантажте у локальне сховище." />
+            <ImageField folder="promo" label="Фон сторінки" value={form.content.background_image} onChange={(v) => setContent('background_image', v)} hint="Для промо дозволяються тільки файли з локального /media/." />
+            <ImageField folder="promo" label="Логотип" value={form.content.logo_image} onChange={(v) => setContent('logo_image', v)} hint="Завантажте у локальне сховище." />
           </div>
           <div className="grid k2">
             <Field label="Надзаголовок"><input className="input" value={form.content.eyebrow} onChange={(e) => setContent('eyebrow', e.target.value)} /></Field>
@@ -513,7 +513,7 @@ export default function LandingPages() {
             <Field label={<SeoLabel field="site_name" />}><input className="input" value={form.seo.site_name} onChange={(e) => setSeo('site_name', e.target.value)} /></Field>
             <Field label={<SeoLabel field="schema_name" />}><input className="input" value={form.seo.schema_name} onChange={(e) => setSeo('schema_name', e.target.value)} /></Field>
           </div>
-          <div className="seo-image-field"><div className="seo-image-title"><SeoLabel field="og_image" /></div><ImageField label="Зображення" value={form.seo.og_image} onChange={(v) => setSeo('og_image', v)} hint="Локальний файл із /media/. Якщо поле порожнє, використовується фон або логотип." /></div>
+          <div className="seo-image-field"><div className="seo-image-title"><SeoLabel field="og_image" /></div><ImageField folder="promo" label="Зображення" value={form.seo.og_image} onChange={(v) => setSeo('og_image', v)} hint="Локальний файл із /media/. Якщо поле порожнє, використовується фон або логотип." /></div>
           <Field label={<SeoLabel field="schema_description" />} hint={`${form.seo.schema_description.length}/240`}><textarea className="input" rows="3" value={form.seo.schema_description} onChange={(e) => setSeo('schema_description', e.target.value)} /></Field>
         </div>}
 

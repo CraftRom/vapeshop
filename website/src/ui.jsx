@@ -62,7 +62,8 @@ const SIZES = {
   '': '(max-width: 900px) calc(50vw - 40px), (max-width: 1200px) calc(33vw - 50px), min(calc(25vw - 50px), 310px)',
 }
 export function responsive(src, className = '') {
-  const media = String(src || '').match(/^\/media\/([A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
+  // /media/<імʼя> (старі) або /media/<папка>/<імʼя> — бекенд віддає WebP-копії обох.
+  const media = String(src || '').match(/^\/media\/((?:(?:products|categories|blog|broadcasts|promo|site|other)\/)?[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i)
   if (!media) return { src }
   const base = '/api/public/media/' + media[1]
   const kind = ['big', 'thumb', 'wide'].find((k) => className.split(' ').includes(k)) || ''
