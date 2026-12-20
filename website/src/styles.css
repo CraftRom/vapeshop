@@ -32,7 +32,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; border-radius: 4px; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wrap { width: 100%; max-width: 1440px; margin: 0 auto; padding: 0 var(--s5); }
-main.wrap { padding-top: var(--s5); padding-bottom: var(--s7); min-height: 60vh; display: flex; flex-direction: column; gap: var(--s5); }
+/* Не нижче за екран: поки сторінка вантажиться, підвал не стоїть посеред екрана,
+   щоб потім не «стрибнути» вниз (зсув макета, CLS). */
+main.wrap { padding-top: var(--s5); padding-bottom: var(--s7); min-height: 100vh; display: flex; flex-direction: column; gap: var(--s5); }
 main:focus { outline: none; }
 .muted { color: var(--muted); }
 .fine { font-size: 13px; color: var(--muted); margin-top: var(--s3); }
@@ -113,7 +115,11 @@ main:focus { outline: none; }
 .bottom-nav, .menu-btn, .mobile-menu { display: none; }
 
 /* ---------- хлібні крихти, чипи */
-.crumbs ol { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--muted); }
+/* Крихти — завжди один рядок: остання (назва товару) обрізається трикрапкою. Висота не
+   залежить від довжини назви, тож заглушка під час завантаження така сама, як готова сторінка. */
+.crumbs ol { display: flex; flex-wrap: nowrap; gap: var(--s2); list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--muted); min-height: 24px; align-items: center; }
+.crumbs li { flex: none; white-space: nowrap; }
+.crumbs li:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crumbs li + li::before { content: "/"; margin-right: var(--s2); color: var(--line); }
 .crumbs a { color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -266,6 +272,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 
 /* ---------- стани */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s2); padding: var(--s7) var(--s5); }
+.page-empty h1 { font-size: 20px; }
 .empty-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--soft); color: var(--accent); }
 .empty-icon.code { font-weight: 800; font-size: 20px; }
 .skeleton { pointer-events: none; }

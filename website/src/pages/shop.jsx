@@ -263,7 +263,12 @@ export function Product({ part }) {
   usePageMeta(p?.name || 'Товар', p?.description)
   if (item.error?.status === 404 || item.error?.status === 422) return <NotFound />
   if (item.error) return <ErrorState error={item.error} onRetry={item.reload} />
-  if (!p) return <div className="product-page"><div className="photo big sk" /><div className="card buy skeleton"><div className="sk line" /><div className="sk line short" /></div></div>
+  // Заглушка повторює розмітку готової сторінки (крихти + фото + блок покупки), щоб після
+  // завантаження нічого не зсувалося (CLS).
+  if (!p) return <>
+    <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, { label: 'Завантаження…' }]} />
+    <div className="product-page"><div className="photo big sk" /><div className="card buy skeleton"><div className="sk line" /><div className="sk line short" /></div></div>
+  </>
   const stock = availability(p)
   const liked = favorites.includes(p.id)
   const category = catalog.data?.categories.find((c) => c.id === p.category_id)

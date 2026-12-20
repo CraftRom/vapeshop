@@ -94,7 +94,7 @@ export function DocPage({ docKey }) {
   return (
     <>
       <Breadcrumbs items={[{ label: doc.data?.title || LABELS[docKey] }]} />
-      {siblings.length > 1 && <nav className="chips" aria-label="Довідка">{siblings.map((k) => <Link key={k} className="chip" to={`/${k}`} aria-current={k === docKey ? 'page' : undefined}>{LABELS[k]}</Link>)}</nav>}
+      {siblings.length > 1 && <nav className="chips" aria-label="Інші сторінки довідки">{siblings.map((k) => <Link key={k} className="chip" to={`/${k}`} aria-current={k === docKey ? 'page' : undefined}>{LABELS[k]}</Link>)}</nav>}
       {doc.error ? <ErrorState error={doc.error} onRetry={doc.reload} /> : !doc.data ? <article className="card article"><div className="sk line" /><div className="sk line" /></article> : (
         <article className="card article">
           <h1>{doc.data.title}</h1>

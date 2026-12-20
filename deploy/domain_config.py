@@ -123,6 +123,10 @@ server {{
     location ~ "^/([A-Za-z0-9-]{{8,128}})\\.txt$" {{ limit_req zone=api burst=5 nodelay; proxy_pass $api_backend/api/public/seo/indexnow/$1.txt; proxy_set_header Host $host; }}
 
     # Спільні заголовки сторінок сайту; локації з власним add_header їх не успадковують.
+    # API (robots, sitemap, llms.txt, /api/public/) ставить nosniff і Referrer-Policy сам:
+    # приховуємо його копії, щоб у відповіді був один заголовок, а не два різні значення.
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header Referrer-Policy;
     include /etc/nginx/hsts.d/*.conf;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
