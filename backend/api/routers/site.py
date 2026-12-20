@@ -7,13 +7,16 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import time
 from collections import OrderedDict
 from dataclasses import replace
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
 from api.auth import Principal, require_admin
@@ -142,9 +145,25 @@ async def site_product(repo: Repository, product_id: int):
     return _with_category(found, parents, names)
 
 
+# Каталог змінюється рідко, а читається на кожному заході: браузер тримає його 30 с і ще
+# хвилину може показати старий, поки тихо перевіряє новий. Ціну й наявність при замовленні
+# все одно перераховує сервер (quote), тож коротка застарілість безпечна.
+CATALOG_CACHE = "public, max-age=30, stale-while-revalidate=60"
+
+
 @public.get("/catalog")
-async def catalog(response: Response, repo: Repository = Depends(get_repo)):
-    """Категорії, підкатегорії й усі опубліковані товари одним запитом."""
+async def catalog(request: Request, repo: Repository = Depends(get_repo)):
+    """Категорії, підкатегорії й усі опубліковані товари одним запитом (з ETag і 304)."""
+    data = await _catalog_payload(repo)
+    body = json.dumps(jsonable_encoder(data), ensure_ascii=False, separators=(",", ":")).encode()
+    etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+    headers = {"Cache-Control": CATALOG_CACHE, "ETag": etag}
+    if etag in {tag.strip().removeprefix("W/") for tag in request.headers.get("if-none-match", "").split(",")}:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
+
+
+async def _catalog_payload(repo: Repository) -> dict:
     from shop.services.seo import slugify
     categories = await repo.list_categories(channel="site")
     subcategories = await repo.list_subcategories(channel="site")
@@ -156,7 +175,6 @@ async def catalog(response: Response, repo: Repository = Depends(get_repo)):
             counts[p.category_id] = counts.get(p.category_id, 0) + 1
         if p.subcategory_id:
             sub_counts[p.subcategory_id] = sub_counts.get(p.subcategory_id, 0) + 1
-    response.headers["Cache-Control"] = "public, max-age=60"
     return {
         "categories": [{"id": c.id, "name": c.name, "description": c.description or "",
                         "slug": slugify(c.name), "count": counts.get(c.id, 0)} for c in categories],

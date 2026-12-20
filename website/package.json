@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vite build && node --test tests/*.test.mjs"
+    "test": "vite build && VAPORA_SINGLE_BUNDLE=1 vite build && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

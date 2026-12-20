@@ -151,7 +151,7 @@ class SecurityMiddleware:
             async def protected_send(message):
                 if message["type"] == "http.response.start" and path.startswith("/api/"):
                     response_headers = list(message.get("headers", []))
-                    if path != "/api/landing-pages/public/render/page":
+                    if path != "/api/landing-pages/public/render/page" and not _shared_cache_ok(scope, response_headers):
                         response_headers = [(k, v) for k, v in response_headers if k.lower() != b"cache-control"]
                         response_headers.append((b"cache-control", b"no-store"))
                     response_headers.extend([(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")])
@@ -161,6 +161,18 @@ class SecurityMiddleware:
         finally:
             if spool:
                 spool.close()
+
+
+def _shared_cache_ok(scope, headers) -> bool:
+    """Анонімна вітрина (/api/public/, GET) може кешуватись, якщо обробник сам сказав «public».
+
+    Усе інше в /api/ — no-store: там бувають дані покупця й персоналу. Відповідь із Set-Cookie
+    не кешується ніколи, навіть із «public» від обробника.
+    """
+    if scope.get("method") not in ("GET", "HEAD") or not scope.get("path", "").startswith("/api/public/"):
+        return False
+    values = {k.lower(): v for k, v in headers}
+    return b"set-cookie" not in values and values.get(b"cache-control", b"").lower().startswith(b"public")
 
 
 class SiteHostMiddleware:

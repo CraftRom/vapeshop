@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
-import { Link, useRoute } from './router.jsx'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Link, useRoute, usePageMeta } from './router.jsx'
 import {
   accountStore, addToCart, ageStore, alertPhoneStore, alertsStore, api, availability, cartStore, categoryPath, drawerStore, favoritesStore, historyStore,
   productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
@@ -138,14 +137,29 @@ export function softBreaks(text) {
   }).join('\n')
 }
 
+// react-markdown з парсером — третина стартового JS, а потрібен лише описам і статтям:
+// вантажимо окремим шматком. Поки він їде, текст показується простими абзацами,
+// тож читати можна одразу, а висота блоку майже не змінюється.
+export const loadMarkdown = () => import('react-markdown')
+// Шматок не завантажився (мережа, старий деплой) — лишаємо простий текст замість падіння сторінки.
+const Markdown = lazy(() => loadMarkdown().catch(() => ({ default: ({ children }) => <PlainText text={children} /> })))
+
+function PlainText({ text }) {
+  return String(text || '').split(/\n{2,}/).filter((part) => part.trim())
+    .map((part, i) => <p key={i}>{part.replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s+/gm, '').replace(/[*_`]+/g, '')}</p>)
+}
+
 export function Text({ children, breaks = false, className = '' }) {
+  const source = breaks ? softBreaks(children) : children || ''
   return (
     <div className={('prose ' + className).trim()}>
-      <Markdown skipHtml urlTransform={(url) => (SAFE_URL.test(url) ? url : '')}
-        components={{ a: ({ href, children: inner }) => href?.startsWith('/') ? <Link to={href}>{inner}</Link> : <a href={href} target="_blank" rel="noopener noreferrer">{inner}</a>,
-          h2: ({ children: inner }) => <h2 id={headingId(inner)}>{inner}</h2> }}>
-        {breaks ? softBreaks(children) : children || ''}
-      </Markdown>
+      <Suspense fallback={<PlainText text={children} />}>
+        <Markdown skipHtml urlTransform={(url) => (SAFE_URL.test(url) ? url : '')}
+          components={{ a: ({ href, children: inner }) => href?.startsWith('/') ? <Link to={href}>{inner}</Link> : <a href={href} target="_blank" rel="noopener noreferrer">{inner}</a>,
+            h2: ({ children: inner }) => <h2 id={headingId(inner)}>{inner}</h2> }}>
+          {source}
+        </Markdown>
+      </Suspense>
     </div>
   )
 }
@@ -589,4 +603,16 @@ export function AgeGate() {
       </section>
     </div>
   )
+}
+
+// ------------------------------------------------------------------ системні стани (у стартовому шматку: потрібні будь-якій сторінці)
+
+export function NotFound() {
+  usePageMeta('Сторінку не знайдено')
+  return <Empty icon="search" title="Сторінку не знайдено" text="Перевірте адресу або поверніться на головну." action={<Link className="btn" to="/">На головну</Link>} />
+}
+
+export function Maintenance() {
+  usePageMeta('Технічні роботи')
+  return <Empty icon="grid" title="Технічні роботи" text="Сервіс тимчасово недоступний. Спробуйте за кілька хвилин." action={<button className="btn" onClick={() => location.reload()}>Оновити</button>} />
 }
