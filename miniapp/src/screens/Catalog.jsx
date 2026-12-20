@@ -7,6 +7,7 @@ import { StoreIcon } from '../StoreIcon'
 import { DEFAULT_SORT, SORT_OPTIONS, catalogPrice, discountPercent, hasFreshStatus, hasSaleStatus, sortProducts, normalizeCatalogState, resolveCatalogState, loadCatalogProducts } from '../catalogModel'
 import { SortSheet } from './SortSheet'
 import { CategoryNavigator } from './CategoryNavigator'
+import { RichText } from '../richText.jsx'
 import { close, haptic } from '../telegram'
 
 /** Той самий 18+ бар'єр, що й у боті. Каталог до підтвердження недоступний. */
@@ -100,6 +101,27 @@ export function ProductCard({ product, qty = 0, currency, onChange, onOpen, save
         <button onClick={() => onChange(product, 1)} disabled={out || qty >= product.stock} aria-label="Додати ще одну штуку">+</button>
       </div>}
     </article>
+  )
+}
+
+/** Текст обраної категорії чи субкатегорії з панелі — під товарами, як на сайті. */
+/** Субкатегорія зі своїм текстом важливіша; без нього — текст батьківської категорії. */
+function aboutGroup({ categories, subcategories }, active, subcategory) {
+  const sub = subcategory == null ? null : subcategories.find((item) => item.id === subcategory)
+  if (sub?.description?.trim()) return sub
+  return active == null ? null : categories.find((item) => item.id === active) || null
+}
+function CategoryAbout({ group }) {
+  const [open, setOpen] = useState(false)
+  const text = String(group?.description || '').trim()
+  if (!text) return null
+  const long = text.length > 320
+  return (
+    <section className="category-about" aria-labelledby="category-about-title">
+      <h2 id="category-about-title">{group.name}</h2>
+      <RichText id="category-about-body" className={long && !open ? 'is-collapsed' : ''} text={text} />
+      {long && <button className="secondary detail-expand" aria-expanded={open} aria-controls="category-about-body" onClick={() => setOpen((value) => !value)}>{open ? 'Згорнути' : 'Читати повністю'}</button>}
+    </section>
   )
 }
 
@@ -203,6 +225,7 @@ export function Catalog({ config, cart, onCartChange, onOpenProduct, wishlists, 
         : loadFailed ? <div className="empty"><h2>Не вдалося завантажити каталог</h2><p>Перевірте зʼєднання та повторіть спробу.</p><button className="secondary" onClick={() => setRetry((value) => value + 1)}>Повторити</button></div>
         : view.length === 0 ? <div className="empty"><StoreIcon name="search" /><h2>Нічого не знайшли</h2><p>{inStock && products.length > 0 ? 'Усе з цього переліку зараз закінчилось.' : refinementActive ? 'У вибраному розділі немає товарів за цими умовами. Змініть пошук або фільтри.' : narrowed ? 'У цьому розділі поки немає товарів. Перегляньте іншу категорію.' : 'Асортимент скоро зʼявиться.'}</p><div className="actions">{refinementActive && <button className="secondary" onClick={clearRefinements}>Показати всі товари розділу</button>}{filtered && <button className="secondary" onClick={reset}>Скинути пошук і фільтри</button>}</div></div>
         : <><div className="catalog-results-heading"><p className="store-found" aria-live="polite">{view.length} {plural(view.length)}{narrowed ? ' за вашим відбором' : ' у каталозі'}</p>{(sort === 'fresh' || sort === 'sale') && <p className="catalog-order-note">{sort === 'fresh' ? 'Новинки першими, далі весь асортимент' : 'Акції першими, далі весь асортимент'}</p>}</div><div className="product-grid">{view.map((product) => <ProductCard key={product.id} product={product} qty={qtyOf(product.id)} currency={config.currency} onChange={change} onOpen={onOpenProduct} saved={savedIds.has(product.id)} onSave={onSave} />)}</div></>}
+      {taxonomy && !search.trim() && !ungrouped && <CategoryAbout key={`${active}-${subcategory}`} group={aboutGroup(taxonomy, active, subcategory)} />}
       {sorting && <SortSheet value={sort} onSelect={(value) => update({ sort: value })} onClose={closeSort} />}
     </section>
   )

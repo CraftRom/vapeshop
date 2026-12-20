@@ -108,6 +108,7 @@ run_node sync-plan tests/sync-planning.mjs
 run_node photo-cache tests/photo-cache.mjs
 run_node session-safety tests/telegram-session-security.mjs
 run_node miniapp-ux tests/miniapp-ux.mjs
+run_node miniapp-rich-text tests/rich-text.mjs
 run_node chat-pdf tests/chat-pdf.mjs
 run_node chat-video tests/chat-video.mjs
 run_node postomat-cod-ui tests/checkout-postomat-cod.mjs

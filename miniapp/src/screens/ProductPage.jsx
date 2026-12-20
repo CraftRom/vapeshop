@@ -5,7 +5,7 @@ import { StoreIcon } from '../StoreIcon'
 import { ProductCard } from './Catalog'
 import { haptic } from '../telegram'
 import { catalogPrice, hasSaleStatus } from '../catalogModel'
-import { richLines } from '../richText.jsx'
+import { RichText } from '../richText.jsx'
 
 function stockNote(stock) {
   if (stock <= 0) return { text: 'Немає в наявності', tone: 'out' }
@@ -107,7 +107,7 @@ export function ProductPage({ config, product, cart, onCartChange, onBack, onCar
           {error && <div className="banner warn" role="alert">{error}</div>}
           <section className="detail-copy">
             <h2>Опис товару</h2>
-            {product.description ? <p id="product-description" className={`detail-description ${longDescription && !expanded ? 'is-collapsed' : ''}`}>{richLines(product.description)}</p> : <p className="hint">Опис поки не додано.</p>}
+            {product.description ? <RichText id="product-description" className={`detail-description ${longDescription && !expanded ? 'is-collapsed' : ''}`} text={product.description} /> : <p className="hint">Опис поки не додано.</p>}
             {longDescription && <button className="secondary detail-expand" aria-expanded={expanded} aria-controls="product-description" onClick={() => setExpanded((value) => !value)}>{expanded ? 'Згорнути' : 'Детальніше'}</button>}
           </section>
         </div>

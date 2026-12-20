@@ -17,5 +17,15 @@
 .rich-tool-wide { color: var(--action-primary-bg); font-weight: 600; }
 .rich-editor-spacer { flex: 1; }
 .rich-editor-source { min-height: 220px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; }
-.rich-editor-preview { max-height: 420px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-4); }
+.rich-editor-preview { max-height: 520px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-4); }
 .rich-editor-foot { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.rich-editor-body { display: grid; gap: var(--space-3); min-width: 0; }
+.rich-editor-body.is-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+.rich-editor-body.is-split .rich-editor-source { min-height: 320px; height: 100%; }
+.rich-editor-body.is-split .rich-editor-preview { max-height: none; min-height: 320px; overflow: auto; }
+.rich-editor-body.is-split .rich-editor-preview > :first-child { margin-top: 0; }
+/* «Поруч» не влазить у вузьке вікно — там лишаються два інші режими. */
+@media (max-width: 899px) {
+  .rich-mode-split { display: none; }
+  .rich-editor-body.is-split { grid-template-columns: minmax(0, 1fr); }
+}
