@@ -4,13 +4,13 @@
 // стиль одного блоку зачепив інший.
 //
 //   npm --prefix qa run test:visual                    — перевірка
-//   QA_VISUAL_UPDATE=1 npm --prefix qa run test:visual — переписати еталони
+//   QA_VISUAL_UPDATE=1 npm --prefix qa run test:visual — переписати еталони (лише знімками з CI, див. нижче)
 //
 // Щоб знімок не залежав від машини: шрифт Inter береться з qa/fonts (а не
 // з системи), анімації вимкнені, час зафіксований, дані — з website-fixture.
 // Зірки рейтингу (символ ★, якого немає в Inter) замасковані: їх малює
-// системний шрифт, різний на різних машинах. Різниця в кілька пікселів на
-// згладжуванні допускається; відмінності зберігаються в qa/output/visual.
+// системний шрифт, різний на різних машинах. Відмінності зберігаються в
+// qa/output/visual; як оновлювати еталони — qa/README.md.
 import { chromium } from 'playwright'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +20,11 @@ const HERE = new URL('./', import.meta.url).pathname
 const BASELINE = join(HERE, 'visual', 'website')
 const OUTPUT = join(process.env.QA_OUTPUT_DIR || join(HERE, 'output'), 'visual')
 const UPDATE = process.env.QA_VISUAL_UPDATE === '1'
+// Еталони зняті на CI (ubuntu-latest + Chromium від Playwright). Інша машина
+// растеризує гліфи трохи інакше — до 3 % пікселів, що не відрізнити порогом від
+// справжньої зміни в 2 px. Тому строго порівнює лише CI; локально різниця
+// показується й зберігається в qa/output/visual, але не валить прогін.
+const STRICT = process.env.CI === 'true' || process.env.QA_VISUAL_STRICT === '1'
 // Піксель відрізняється, якщо сума різниць каналів > CHANNEL_SUM; сторінка —
 // якщо таких пікселів більше за MAX_RATIO.
 const CHANNEL_SUM = 96
@@ -58,6 +63,7 @@ const browser = await chromium.launch({ headless: true, ...launch })
 let checks = 0
 const failures = []
 const check = (ok, label) => { checks++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`); if (!ok) failures.push(label) }
+const verdict = (ok, label) => STRICT || ok ? check(ok, label) : console.log(`WARN ${label} (не CI: лише для огляду)`)
 
 // Порівняння в самому браузері через canvas — без окремих бібліотек для PNG.
 async function compare(page, actual, expected) {
@@ -114,7 +120,6 @@ try {
       await context.close()
       check(errors.length === 0, `${label}: без помилок JS ${errors.join('; ')}`)
 
-      if (process.env.QA_VISUAL_EMIT === '1') { const b = shot.toString('base64'); for (let i = 0; i * 20000 < b.length; i++) console.log(`@@VIS ${label} ${i} ${b.slice(i * 20000, (i + 1) * 20000)}`) }
       const file = join(BASELINE, `${label}.png`)
       if (UPDATE || !existsSync(file)) {
         writeFileSync(file, shot)
@@ -124,7 +129,7 @@ try {
       const result = await compare(blank, 'data:image/png;base64,' + shot.toString('base64'), 'data:image/png;base64,' + readFileSync(file).toString('base64'))
       if (result.size) {
         writeFileSync(join(OUTPUT, `${label}.actual.png`), shot)
-        check(false, `${label}: змінився розмір сторінки ${result.size}`)
+        verdict(false, `${label}: змінився розмір сторінки ${result.size}`)
         continue
       }
       const ratio = result.diff / result.total
@@ -132,7 +137,7 @@ try {
         writeFileSync(join(OUTPUT, `${label}.actual.png`), shot)
         writeFileSync(join(OUTPUT, `${label}.diff.png`), Buffer.from(result.png, 'base64'))
       }
-      check(ratio <= MAX_RATIO, `${label}: відрізняється ${(ratio * 100).toFixed(2)}% пікселів (допуск ${(MAX_RATIO * 100).toFixed(1)}%)`)
+      verdict(ratio <= MAX_RATIO, `${label}: відрізняється ${(ratio * 100).toFixed(2)}% пікселів (допуск ${(MAX_RATIO * 100).toFixed(1)}%)`)
     }
   }
 } finally {
@@ -141,6 +146,6 @@ try {
 console.log(`website visual: ${checks - failures.length}/${checks}`)
 if (failures.length) {
   console.error('FAILED:\n' + failures.join('\n'))
-  console.error(`Знімки й різниця: ${OUTPUT}. Якщо зміна навмисна — QA_VISUAL_UPDATE=1 і закомітьте qa/visual/website.`)
+  console.error(`Знімки й різниця: ${OUTPUT} (на CI — в артефакті shop-qa-logs, тека visual). Якщо зміна навмисна — покладіть *.actual.png з артефакту CI в qa/visual/website під іменами без .actual і закомітьте.`)
   process.exit(1)
 }
