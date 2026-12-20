@@ -42,7 +42,8 @@ test('funnel sends each step once per tab, without cookies, and nothing when the
     const add = byText(app.document, 'button', 'Додати в кошик')
     add.click(); add.click()
     await waitFor(() => funnelSteps(app.calls).includes('add_to_cart'))
-    assert.deepEqual(funnelSteps(app.calls), ['visit', 'view_item', 'add_to_cart'])
+    // Кроки — незалежні запити, тож порядок доставки не гарантований; важливо, що кожен рівно один раз.
+    assert.deepEqual(funnelSteps(app.calls).sort(), ['add_to_cart', 'view_item', 'visit'])
     const beacon = app.calls.find((c) => c.url.pathname === '/api/public/funnel')
     assert.equal(beacon.method, 'POST')
     assert.match(beacon.body.visitor, /^[A-Za-z0-9_-]{16,64}$/)

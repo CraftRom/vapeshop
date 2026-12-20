@@ -126,6 +126,11 @@ def sample(name: str, field):
         return "https://example-shop.test/probe"
     if name == "google_client_id":
         return "123-probe.apps.googleusercontent.com"
+    # Період новорічного оформлення — день.місяць.
+    if name == "site_festive_from":
+        return "01.12"
+    if name == "site_festive_to":
+        return "10.01"
     if name == "google_site_verification":
         return "probe_verification_token_0123456789"
     if name in ("bot_username", "miniapp_short_name"):

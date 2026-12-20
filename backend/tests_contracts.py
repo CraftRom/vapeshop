@@ -28,7 +28,9 @@ compare(ShopSettingsIn, ShopSettings, "ShopSettingsIn")
 compare(OrderOut, Order, "OrderOut", ignore={"status_label"})
 compare(OperatorOut, Operator, "OperatorOut")
 compare(OrderMessageOut, OrderMessage, "OrderMessageOut")
-compare(CustomerOut, User, "CustomerOut")
+# Ім'я, email і ознака Google-входу — з облікового запису сайту
+# (shop/services/customer_profile.py), а не з самого покупця.
+compare(CustomerOut, User, "CustomerOut", ignore={"display_name", "email", "google_connected"})
 
 # конфіг мусить мати дефолт для кожного поля налаштувань
 from shop.config import settings
