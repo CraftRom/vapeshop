@@ -199,6 +199,14 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    # Процес живий, але завис (heartbeat не оновлюється) — контейнер стає
+    # unhealthy, і vapora-autoheal.timer перезапускає його (Docker сам цього не робить).
+    healthcheck:
+      test: ["CMD", "python", "-m", "shop.worker_health", "bot"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     deploy:
       resources:
         limits: {memory: 1G}
@@ -241,6 +249,14 @@ services:
       # Без цього каталогу фото розсилки не читалось (файлова система лише
       # для читання), і кожен отримувач отримував «failed».
       - ./data/media:/data/media:ro
+    # Процес живий, але завис (heartbeat не оновлюється) — контейнер стає
+    # unhealthy, і vapora-autoheal.timer перезапускає його (Docker сам цього не робить).
+    healthcheck:
+      test: ["CMD", "python", "-m", "shop.worker_health", "scheduler"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     deploy:
       resources:
         limits: {memory: 512M}
@@ -296,6 +312,12 @@ services:
     build: ../dashboard
     restart: always
     depends_on: [api]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     logging: *default-logging
     networks: [internal]
 
@@ -308,6 +330,12 @@ services:
     build: ../miniapp
     restart: always
     depends_on: [api]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     logging: *default-logging
     networks: [internal]
 
@@ -322,6 +350,12 @@ services:
     build: ../website
     restart: always
     depends_on: [api]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     logging: *default-logging
     networks: [internal]
 

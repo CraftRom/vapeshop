@@ -1,0 +1,75 @@
+name: Uptime
+
+# Зовнішній моніторинг: сервери GitHub кожні 10 хвилин відкривають сайт.
+# Сповіщення в Telegram — лише при зміні стану (впав / піднявся), а не щоразу.
+#
+# Секрети репозиторію (Settings → Secrets and variables → Actions):
+#   UPTIME_TELEGRAM_BOT_TOKEN — токен бота, який пише сповіщення
+#   UPTIME_TELEGRAM_CHAT_ID   — чат або група для сповіщень
+# Змінна (Variables): UPTIME_URL — адреса сайту, за замовчуванням https://vapora.pp.ua
+#
+# GitHub може запускати розклад із запізненням на кілька хвилин і вимикає його
+# в репозиторії без комітів 60 днів — тоді увімкніть знову у вкладці Actions.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/uptime-check.sh
+          sparse-checkout-cone-mode: false
+      - name: Check the site
+        id: check
+        env:
+          UPTIME_URL: ${{ vars.UPTIME_URL || 'https://vapora.pp.ua' }}
+        run: |
+          set +e
+          out=$(bash scripts/uptime-check.sh)
+          code=$?
+          echo "$out"
+          {
+            echo "ok=$([ $code -eq 0 ] && echo true || echo false)"
+            echo "problems=$(grep '^PROBLEMS:' <<<"$out" | cut -d' ' -f2- | head -c 900)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Previous result
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Останній завершений запуск цього workflow (крім поточного).
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/uptime.yml/runs?status=completed&per_page=5" \
+            --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }})][0].conclusion // \"success\"")
+          echo "was_ok=$([ "$last" = failure ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+      - name: Notify on state change
+        if: steps.check.outputs.ok != steps.previous.outputs.was_ok
+        env:
+          TOKEN: ${{ secrets.UPTIME_TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.UPTIME_TELEGRAM_CHAT_ID }}
+          OK: ${{ steps.check.outputs.ok }}
+          PROBLEMS: ${{ steps.check.outputs.problems }}
+          SITE: ${{ vars.UPTIME_URL || 'https://vapora.pp.ua' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then echo "Секрети Telegram не задані — лише статус у GitHub"; exit 0; fi
+          if [ "$OK" = true ]; then text="✅ $SITE знову працює"; else text="🔴 $SITE недоступний: $PROBLEMS
+          $RUN"; fi
+          curl -fsS --max-time 15 -o /dev/null "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}" --data-urlencode "disable_web_page_preview=true"
+      - name: Fail when the site is down
+        if: steps.check.outputs.ok != 'true'
+        run: exit 1
