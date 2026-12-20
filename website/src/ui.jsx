@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link, useRoute, usePageMeta } from './router.jsx'
 import {
   accountStore, addToCart, ageStore, alertPhoneStore, alertsStore, api, availability, cartStore, categoryPath, drawerStore, favoritesStore, historyStore,
-  productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
+  plural, productPath, removeLine, searchProducts, setQty, toggleFavorite, uah, useCatalog, useConfig, useStore, MAX_QTY,
 } from './core.js'
 import { addAndShow, flyToLine, takeLastAdd, useBump, useLeaving, usePresence } from './motion.js'
 import { SnowToggle } from './Snow.jsx'
@@ -284,6 +284,18 @@ export function StockAlert({ product, autoOpen = false }) {
       <p className="fine">Зателефонуємо або напишемо, щойно позиція зʼявиться. Привʼяжіть Telegram у <Link to="/profile">профілі</Link> — і повідомлення прийде туди автоматично.</p>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
+  )
+}
+
+export const reviewsWord = (n) => plural(n, 'відгук', 'відгуки', 'відгуків')
+
+/** Зірки лише для показу: значення читається скрінрідером як текст. */
+export function Stars({ value, size = 16 }) {
+  const fill = Math.max(0, Math.min(5, Number(value) || 0)) * 20
+  return (
+    <span className="stars" style={{ '--fill': `${fill}%`, '--size': `${size}px` }} role="img" aria-label={`Оцінка ${Number(value).toLocaleString('uk-UA')} з 5`}>
+      <span aria-hidden="true">★★★★★</span>
+    </span>
   )
 }
 

@@ -40,9 +40,26 @@ function api(path) {
   if (path === '/api/web/session') return { account: { signed_in: false, has_session: false }, csrf: 'c'.repeat(48) }
   if (path === '/api/public/site-config') return config
   if (path === '/api/public/catalog') return catalog
+  if (path === '/api/public/related') return { together: [5, 7, 8] }
+  if (/^\/api\/public\/products\/\d+\/reviews$/.test(path)) return {
+    count: 3, average: 4.7, distribution: { 5: 2, 4: 1, 3: 0, 2: 0, 1: 0 }, has_more: false,
+    items: [5, 5, 4].map((rating, i) => ({ id: i + 1, rating, author: 'Покупець ' + (i + 1), created_at: '2026-12-01T10:00:00Z', verified: true,
+      text: i === 2 ? '' : 'Смак яскравий, вистачає надовго, рекомендую. '.repeat(i + 1), reply: i === 0 ? 'Дякуємо за відгук!' : '' })),
+  }
   const product = path.match(/^\/api\/public\/products\/(\d+)$/)
   if (product) return { ...products[Number(product[1]) - 1], description: 'Опис товару.\n\n## Склад\n\n- пункт\n- пункт' }
   return null
+}
+// Як nginx SSI /__seo_body (shop/services/seo.py body_for): HTML сторінки до JavaScript у #root.
+const link = (p) => `<li><a href="/product/${p.id}-x">${p.name}</a> — ${p.price} грн</li>`
+function prerender(path) {
+  const crumbs = (last) => `<nav class="crumbs" aria-label="Навігація"><a href="/">Головна</a> / <a href="/catalog">Каталог</a> / ${last}</nav>`
+  const list = (items) => `<ul class="prerender-list">${items.map(link).join('')}</ul>`
+  if (path === '/catalog') return `<main class="wrap prerender">${crumbs('Каталог')}<h1>Каталог</h1>${list(products)}</main>`
+  if (path === '/catalog/1-ridyny') return `<main class="wrap prerender">${crumbs('Рідини')}<h1>Рідини</h1>${list(products.filter((p) => p.category_id === 1))}</main>`
+  const match = path.match(/^\/product\/(\d+)/)
+  if (match) { const p = products[Number(match[1]) - 1]; return `<main class="wrap prerender">${crumbs(p.name)}<h1>${p.name}</h1><p>Опис товару.</p><p><strong>${p.price} грн</strong> · Є в наявності · Артикул ${p.sku}</p></main>` }
+  return ''
 }
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' }
 
@@ -78,7 +95,8 @@ try {
       }
       const file = join(ROOT, url.pathname.startsWith('/assets/') || extname(url.pathname) ? url.pathname : 'index.html')
       if (!existsSync(file)) return route.fulfill({ status: 404, body: '' })
-      const body = readFileSync(file)
+      let body = readFileSync(file)
+      if (file.endsWith('index.html')) body = body.toString().replace('<!--# include virtual="/__seo_body" -->', prerender(url.pathname))
       if (file.endsWith('.js')) scripts.set(url.pathname, body.length)
       return route.fulfill({ status: 200, contentType: TYPES[extname(file)] || 'application/octet-stream', body })
     })

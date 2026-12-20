@@ -493,6 +493,13 @@ export const api = {
     audit: () => request('/seo/audit'),
   },
 
+  storefront: {
+    reviews: (params) => request('/storefront/reviews', { params }),
+    moderate: (id, body) => request(`/storefront/reviews/${id}`, { method: 'PATCH', body }),
+    removeReview: (id) => request(`/storefront/reviews/${id}`, { method: 'DELETE' }),
+    funnel: (days = 30) => request('/storefront/funnel', { params: { days } }),
+  },
+
   blog: {
     posts: (params) => request('/blog/posts', { params }),
     post: (id) => request(`/blog/posts/${id}`),

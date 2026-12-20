@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    CheckConstraint,
     JSON, BigInteger, Index, Boolean, Date, DateTime, Enum, ForeignKey, Integer, LargeBinary, Numeric,
     String, Text, UniqueConstraint, func, text,
 )
@@ -969,3 +970,50 @@ class FinancialPeriod(Base):
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JsonType, nullable=False)
+
+
+# --------------------------------------------------------- відгуки й воронка сайту
+
+class ProductReview(Base):
+    """Відгук про товар від покупця з отриманим замовленням.
+
+    Один відгук на товар у замовленні. На сайті показується лише після
+    схвалення в панелі (status=approved); оцінки рахуються тільки зі схвалених.
+    """
+    __tablename__ = "product_reviews"
+    __table_args__ = (
+        UniqueConstraint("order_id", "product_id", name="uq_product_reviews_order_product"),
+        Index("ix_product_reviews_product_status", "product_id", "status"),
+        Index("ix_product_reviews_status_created", "status", "created_at"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_product_reviews_rating"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    author: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", server_default="pending")
+    reply: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    moderated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moderated_by: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="")
+
+
+class SiteFunnelEvent(Base):
+    """Крок воронки сайту: один рядок на день, крок і анонімний візит.
+
+    visitor — хеш випадкового id вкладки (sessionStorage), без cookies й без
+    звʼязку з покупцем; повтор того самого кроку в той самий день не рахується.
+    """
+    __tablename__ = "site_funnel_events"
+    __table_args__ = (UniqueConstraint("day", "step", "visitor", name="uq_site_funnel_key"),
+                      Index("ix_site_funnel_day_step", "day", "step"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    step: Mapped[str] = mapped_column(String(16), nullable=False)
+    visitor: Mapped[str] = mapped_column(String(32), nullable=False)
+    source: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")

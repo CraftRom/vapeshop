@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { track } from '../funnel.js'
+import { RatingLine, similarProducts, useReviews } from '../rating.jsx'
+// Відгуки й «З цим купують» — нижче першого екрана; якщо шматок не завантажився, блок просто не показується.
+const AlsoBought = lazy(() => import('../growth.jsx').then((m) => ({ default: m.AlsoBought }), () => ({ default: () => null })))
+const Reviews = lazy(() => import('../growth.jsx').then((m) => ({ default: m.Reviews }), () => ({ default: () => null })))
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
   availability, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
@@ -300,7 +305,10 @@ export function Product({ part }) {
   const favorites = useStore(favoritesStore)
   const [qty, setQty] = useState(1)
   const p = item.data
+  const reviews = useReviews(id)
+  const together = useLoad(() => api(`/api/public/related?ids=${id}`), [id])
   usePageMeta(p?.name || 'Товар', p?.description)
+  useEffect(() => { if (p) track('view_item') }, [p?.id])
   if (item.error?.status === 404 || item.error?.status === 422) return <NotFound />
   if (item.error) return <ErrorState error={item.error} onRetry={item.reload} />
   // Заглушка повторює розмітку готової сторінки (крихти + фото + блок покупки), щоб після
@@ -314,7 +322,8 @@ export function Product({ part }) {
   const category = catalog.data?.categories.find((c) => c.id === p.category_id)
   // Субкатегорія в крихтах — посилання на сторінку бренду, як і в JSON-LD сервера.
   const sub = category && catalog.data?.subcategories.find((s) => s.id === p.subcategory_id && s.category_id === category.id && s.count > 0)
-  const related = (catalog.data?.products || []).filter((x) => x.id !== p.id && x.category_id === p.category_id && x.stock > 0).slice(0, 4)
+  const togetherIds = together.data?.together || []
+  const related = similarProducts(catalog.data?.products || [], p, togetherIds)
   const delivery = config.data?.delivery
   return (
     <>
@@ -324,6 +333,7 @@ export function Product({ part }) {
         <section className="card buy" aria-labelledby="product-title">
           <span className="meta">{[p.category_name, p.subcategory_name, `Артикул ${p.sku}`].filter(Boolean).join(' · ')}</span>
           <h1 id="product-title">{p.name}</h1>
+          <RatingLine summary={reviews.data} />
           <span className={`stock ${stock.tone}`}>{stock.label}</span>
           <p className="price big">{uah(p.price)}{p.old_price && <s>{uah(p.old_price)}</s>}</p>
           {p.stock > 0 ? (
@@ -356,7 +366,9 @@ export function Product({ part }) {
           <details><summary>Гарантія та повернення</summary><p>Згідно із Законом «Про захист прав споживачів». <Link to="/returns">Умови повернення</Link></p></details>
         </div>
       </section>
+      <Suspense fallback={null}>{together.data && <AlsoBought ids={[p.id]} data={together.data} />}</Suspense>
       {related.length > 0 && <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} /></section>}
+      <Suspense fallback={null}><Reviews reviews={reviews} /></Suspense>
     </>
   )
 }

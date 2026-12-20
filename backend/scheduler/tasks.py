@@ -214,6 +214,7 @@ async def run_housekeeping() -> dict:
     try:
         async with open_repo() as repo:
             tokens_removed = await repo.prune_expired_tokens(datetime.now(timezone.utc))
+            tokens_removed["site_funnel_events"] = await repo.prune_site_funnel()
     except Exception:
         log.exception("Не вдалося прибрати прострочені токени")
 
