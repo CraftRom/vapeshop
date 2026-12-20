@@ -16,7 +16,7 @@ const routes = (url) => url.pathname === '/api/public/catalog' ? response(withTe
 test('category text renders as structured markdown below the products', async () => {
   const app = mount({ path: '/catalog/1-ridyny', routes })
   try {
-    await waitFor(() => app.document.querySelector('.seo-text'))
+    await waitFor(() => app.document.querySelector('.seo-text .prose h2'), 'markdown chunk rendered')
     const listing = app.document.querySelector('section.listing')
     const block = app.document.querySelector('.seo-text')
     assert.ok(listing.compareDocumentPosition(block) & app.window.Node.DOCUMENT_POSITION_FOLLOWING, 'text is after the listing')

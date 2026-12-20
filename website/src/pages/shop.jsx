@@ -4,11 +4,19 @@ import {
   availability, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
   searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
-import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
-import { NotFound } from './content.jsx'
+import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, NotFound, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
 import { addAndShow } from '../motion.js'
 
 // ------------------------------------------------------------------ головна
+
+// Скільки плиток категорій малювати заглушкою: стільки, скільки було минулого разу
+// (за замовчуванням 4, як на сайті зараз). Інакше 6 сірих плиток змінювались на 4 справжні,
+// сітка ставала на ряд нижчою, і все нижче підскакувало (CLS).
+const homeCategories = {
+  key: 'vapora.home-categories',
+  read() { try { return Math.min(12, Math.max(1, Number(localStorage.getItem(this.key)) || 4)) } catch { return 4 } },
+  write(count) { try { if (count > 0) localStorage.setItem(this.key, String(count)) } catch { /* приватний режим */ } },
+}
 
 export function Home() {
   const catalog = useCatalog()
@@ -19,6 +27,8 @@ export function Home() {
   usePageMeta(null, config.data?.hero_text)
   const products = catalog.data?.products || []
   // Асортимент: спершу новинки й акції, потім решта — як у вітрині Mini App.
+  const shownCategories = catalog.data ? catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).length : 0
+  useEffect(() => { if (catalog.data) homeCategories.write(shownCategories) }, [catalog.data, shownCategories])
   const featured = useMemo(() => [...products].sort((a, b) => (b.is_new + b.is_sale) - (a.is_new + a.is_sale)).filter((p) => p.stock > 0).slice(0, 8), [products])
   return (
     <>
@@ -33,7 +43,7 @@ export function Home() {
       </section>
       <section aria-labelledby="home-categories">
         <div className="section-head"><h2 id="home-categories">Категорії</h2><Link to="/catalog">Усі <Icon name="chevron" size={16} /></Link></div>
-        {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <div className="grid categories">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card category skeleton"><div className="sk line" /></div>)}</div>
+        {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <div className="grid categories">{Array.from({ length: homeCategories.read() }, (_, i) => <div key={i} className="card category skeleton"><div className="sk line" /></div>)}</div>
           : <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).map((c) => <CategoryTile key={c.id} category={c} />)}</div>}
       </section>
       <section aria-labelledby="home-products">
@@ -126,6 +136,25 @@ export function Category({ part, subPart }) {
 const SORTS = [['', 'За замовчуванням'], ['price-asc', 'Спершу дешевші'], ['price-desc', 'Спершу дорожчі'], ['name', 'За назвою'], ['new', 'Спершу новинки']]
 
 /** Підкатегорії, фільтри й сортування. Стан — в адресі: посиланням можна поділитися. */
+// Скільки карток показувати за раз: ділиться на 4, 3 і 2 колонки сітки. 160+ карток одразу —
+// ~3000 вузлів DOM і повільний рендер на слабких телефонах; решта — кнопкою «Показати ще».
+export const PAGE_SIZE = 24
+const shownKey = (path, search) => 'vapora.shown:' + path + (search ? '?' + search : '')
+
+/** Скільки карток розкрито для цього списку; памʼятає це в межах вкладки, щоб «назад» з товару повертав на те саме місце. */
+function useShown(path, search) {
+  const key = shownKey(path, search)
+  const read = () => Math.max(PAGE_SIZE, Number(sessionStorage.getItem(key)) || 0)
+  const [state, setState] = useState(() => ({ key, shown: read() }))
+  const shown = state.key === key ? state.shown : read()
+  const more = () => {
+    const next = shown + PAGE_SIZE
+    sessionStorage.setItem(key, String(next))
+    setState({ key, shown: next })
+  }
+  return [shown, more]
+}
+
 export function Listing({ title, products, subcategories, query = '', activeSub = 0, subHref = null }) {
   const { params, path, search, go } = useRoute()
   const sub = subHref ? 0 : Number(params.get('sub')) || 0
@@ -156,6 +185,9 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
     return sorted.sort((a, b) => (b.stock > 0) - (a.stock > 0))
   }, [products, sub, min, max, stock, fresh, sale, sort])
   const active = Boolean(sub || min || max || stock || fresh || sale)
+  const [shown, showMore] = useShown(path, search)
+  const visible = list.length > shown ? list.slice(0, shown) : list
+  const rest = list.length - visible.length
   const reset = () => { setDraft({ min: '', max: '' }); update({ sub: '', min: '', max: '', stock: '', new: '', sale: '' }) }
   const filters = (
     <form className="filters-body" onSubmit={(e) => { e.preventDefault(); update({ min: draft.min, max: draft.max }) }}>
@@ -204,7 +236,15 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
             <p role="status">{list.length} {plural(list.length, 'позиція', 'позиції', 'позицій')}{query && <> за запитом «{query}»</>}</p>
             <label className="sort">Сортування <select value={sort} onChange={(e) => update({ sort: e.target.value })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           </div>
-          {list.length ? <ProductGrid products={list} priority={4} /> : (
+          {list.length ? <>
+            <ProductGrid products={visible} priority={4} />
+            {rest > 0 && (
+              <div className="load-more">
+                <p className="muted">Показано {visible.length} з {list.length}</p>
+                <button type="button" className="btn" onClick={showMore}>Показати ще {Math.min(rest, PAGE_SIZE)}</button>
+              </div>
+            )}
+          </> : (
             <Empty icon="search" title="Нічого не знайдено" text={active ? 'Спробуйте змінити або скинути фільтри.' : 'У цьому розділі поки немає позицій.'}
               action={active ? <button className="btn" onClick={reset}>Скинути фільтри</button> : <Link className="btn" to="/catalog">До каталогу</Link>} />
           )}

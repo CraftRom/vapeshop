@@ -21,7 +21,8 @@
     "test:financial-periods": "QA_BROWSER_SUITE=financial-periods bash run-browser.sh",
     "test:support-history": "QA_BROWSER_SUITE=support-history bash run-browser.sh",
     "test:support-mobile": "QA_BROWSER_SUITE=support-mobile bash run-browser.sh",
-    "test:a11y": "QA_BROWSER_SUITE=a11y bash run-browser.sh"
+    "test:a11y": "QA_BROWSER_SUITE=a11y bash run-browser.sh",
+    "test:vitals": "QA_BROWSER_SUITE=vitals bash run-browser.sh"
   },
   "devDependencies": {
     "axe-core": "4.14.1",

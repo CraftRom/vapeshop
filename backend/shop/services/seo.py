@@ -185,12 +185,36 @@ class Context:
             for i, (name, path) in enumerate(items, 1)]}
 
 
+# Як Photo/responsive() у website/src/ui.jsx для великого фото товару (className="big"):
+# preload має збігатися з <img> до символу, інакше браузер завантажить фото двічі.
+_MEDIA = re.compile(r"^/media/((?:(?:products|categories|blog|broadcasts|promo|site|other)/)?[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$", re.I)
+PHOTO_WIDTHS = (320, 480, 640, 960, 1600)
+BIG_PHOTO_SIZES = "(max-width: 900px) calc(100vw - 24px), min(calc(100vw - 512px), 930px)"
+
+
+def preload_photo(src: str) -> str:
+    """<link rel=preload> для фото першого екрана: браузер почне качати його ще до JS."""
+    if not src:
+        return ""
+    e = lambda value: html.escape(str(value), quote=True)
+    if media := _MEDIA.match(src):
+        base = "/api/public/media/" + media.group(1)
+        srcset = ", ".join(f"{base}?w={w} {w}w" for w in PHOTO_WIDTHS)
+        return (f'<link rel="preload" as="image" href="{e(base + "?w=960")}" imagesrcset="{e(srcset)}" '
+                f'imagesizes="{e(BIG_PHOTO_SIZES)}" fetchpriority="high" />')
+    if src.startswith("/") and not src.startswith("//"):
+        return f'<link rel="preload" as="image" href="{e(src)}" fetchpriority="high" />'
+    return ""  # чужий хост: preload без preconnect мало що дає, а CSP може його не пустити
+
+
 def render(meta: dict, ctx: Context) -> str:
     e = lambda value: html.escape(str(value), quote=True)
     tags = [f"<title>{e(meta['title'])}</title>",
             f'<meta name="description" content="{e(meta["description"])}" />',
             '<meta name="robots" content="noindex, follow" />' if meta.get("noindex") else
             '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />']
+    if preload := preload_photo(meta.get("preload_image", "")):
+        tags.append(preload)
     if ctx.verification:
         tags.append(f'<meta name="google-site-verification" content="{e(ctx.verification)}" />')
     canonical = ctx.url(meta["canonical"]) if meta.get("canonical") is not None else ""
@@ -315,7 +339,7 @@ def _product_meta(product, ctx: Context) -> dict:
     crumbs.append((product.name, path))
     return {"title": ctx.title(product_title(product)), "og_title": product.name,
             "description": product_description(product),
-            "canonical": path, "type": "product", "image": photo,
+            "canonical": path, "type": "product", "image": photo, "preload_image": photo,
             "image_alt": product.image_alt or product.name,
             "og_extra": [("product:price:amount", _money(product.price)), ("product:price:currency", "UAH"),
                          ("product:availability", "in stock" if in_stock else "out of stock"),
