@@ -94,7 +94,7 @@ try {
   await form.getByText(/Інші формати не підтримуються/).waitFor()
   check(uploads===0,`${width}: invalid file rejected before request`)
   await fileInput.setInputFiles({name:'large.png',mimeType:'image/png',buffer:Buffer.alloc(8*1024*1024+1)})
-  await form.getByText(/Файл більший за 8 МБ/).waitFor()
+  await form.getByText(/файл більший за 8 МБ/i).waitFor()
   check(uploads===0,`${width}: oversize file rejected before request`)
   holdUpload=true
   await fileInput.setInputFiles({name:'photo.png',mimeType:'image/png',buffer:png})

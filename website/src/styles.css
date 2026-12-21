@@ -14,7 +14,9 @@
   --ease-in: cubic-bezier(.05, .7, .1, 1);
   --ease-out: cubic-bezier(.3, 0, .8, .15);
   --ease-pop: cubic-bezier(.34, 1.4, .64, 1);
-  color-scheme: light;
+  /* «only light»: сайт світлий, і автоматичне затемнення сторінок у Chrome на Android,
+     Samsung Internet і WebView його не перефарбовує (просте «light» від цього не захищає). */
+  color-scheme: only light;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 140px; }
@@ -427,7 +429,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .bottom-nav a[aria-current="page"], .bottom-nav a[data-active] { color: var(--text); }
   .bottom-nav a[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
   .bottom-nav .dot { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; border: 2px solid var(--surface); background: var(--accent); color: #fff; font-size: 11px; line-height: 1; display: grid; place-items: center; }
+  /* Місце під нижню навігацію — у підвалі, а не в body: інакше під білим підвалом лишається
+     смуга сірого тла сторінки. Без підвалу (екран помилки) — у body, як раніше. */
   body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  body:has(.site-footer) { padding-bottom: 0; }
 
   /* текст: дрібне — на крок більше */
   .meta, .stock, .fine, .hint, .status, .crumbs ol { font-size: 14px; }
@@ -487,7 +492,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .side-nav { scrollbar-width: none; }
   .side-nav a, .side-nav .link-btn { min-height: 48px; }
   .stages li { font-size: 14px; }
-  .site-footer { padding: var(--s5) 0; }
+  .site-footer { padding: var(--s5) 0 calc(var(--s5) + 68px + env(safe-area-inset-bottom)); }
   .footer-row nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s4); width: 100%; }
   .footer-row nav a { display: flex; align-items: center; min-height: 44px; font-size: 15px; }
   .drawer { padding: var(--s4); }
