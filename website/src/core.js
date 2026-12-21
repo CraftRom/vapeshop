@@ -155,6 +155,22 @@ export const useConfig = () => useLoad(() => loadConfig())
 const money = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 export const uah = (value) => `${money.format(Number(value || 0))} грн`
 
+/** Обкладинка кожної категорії: перший товар із фото (спершу ті, що в наявності), у порядку каталогу.
+ *  Товар без категорії, але із субкатегорією, належить її категорії. */
+export function categoryCovers(data) {
+  const covers = new Map()
+  if (!data) return covers
+  const parent = new Map((data.subcategories || []).map((s) => [s.id, s.category_id]))
+  for (const inStockOnly of [true, false]) {
+    for (const p of data.products || []) {
+      if (!p.photo || (inStockOnly && !(p.stock > 0))) continue
+      const id = p.category_id || parent.get(p.subcategory_id)
+      if (id && !covers.has(id)) covers.set(id, p)
+    }
+  }
+  return covers
+}
+
 export function plural(n, one, few, many) {
   const a = Math.abs(n) % 100, b = a % 10
   if (a > 10 && a < 20) return many
