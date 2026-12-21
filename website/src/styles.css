@@ -3,7 +3,14 @@
 :root {
   --surface: #FFFFFF; --bg: #F5F6F8; --text: #17191C; --muted: #565D67; --line: #DDE1E6; --soft: #EEF0F3;
   --accent: #334155; --accent-hover: #1E293B; --error: #B91C1C; --ok: #166534; --warn: #92400E; --warn-bg: #FEF3C7;
-  --r: 10px; --r-sm: 8px; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  /* Підвал — власний світлий тон на крок темніший за тло: відділяє його від контенту й «тримає»
+     сторінку знизу, лишаючись у світлій палітрі сайту. */
+  --footer-bg: #E9ECF0; --footer-line: #D3D8DF;
+  --r: 10px; --r-sm: 8px; --r-pill: 999px;
+  /* Висоти елементів керування: 44px — мінімум для дотику (WCAG 2.5.5 / Apple HIG); на телефоні
+     основні 48px. Дрібні (36px) — лише там, де поруч є більші й навпомилку не натиснеш. */
+  --h: 44px; --h-sm: 36px;
+  --focus: #2563EB; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --shadow: 0 1px 2px rgba(23, 25, 28, .06); --shadow-lg: 0 12px 40px rgba(23, 25, 28, .18);
   --font: Inter, Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* Рух (Material 3 motion, Apple HIG): відгук на дотик 100 мс, наведення 150 мс,
@@ -31,7 +38,7 @@ h2 { font-size: 20px; }
 h3 { font-size: 16px; }
 p { margin: 0 0 var(--s3); }
 button, input, select, textarea { font: inherit; color: inherit; }
-:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wrap { width: 100%; max-width: 1440px; margin: 0 auto; padding: 0 var(--s5); }
 /* Не нижче за екран: поки сторінка вантажиться, підвал не стоїть посеред екрана,
@@ -53,7 +60,7 @@ main:focus { outline: none; }
 .skip:focus { top: var(--s2); color: #fff; }
 
 /* ---------- кнопки */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s5);
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--h); padding: 0 var(--s5);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-weight: 600;
   text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-press) var(--ease); }
@@ -64,7 +71,7 @@ main:focus { outline: none; }
   .btn:hover { border-color: var(--accent); color: var(--text); }
   .btn.primary:hover { background: var(--accent-hover); color: #fff; }
 }
-.btn.small { min-height: 36px; padding: 0 var(--s3); font-size: 14px; }
+.btn.small { min-height: var(--h-sm); padding: 0 var(--s3); font-size: 14px; }
 .btn.block { width: 100%; }
 .btn.grow { flex: 1; }
 .btn.on { border-color: var(--accent); background: var(--soft); }
@@ -114,10 +121,19 @@ main:focus { outline: none; }
 .suggest-title { font-size: 12px; color: var(--muted); padding: var(--s1) var(--s3); margin: 0; }
 
 /* ---------- підвал і нижня навігація */
-.site-footer { background: var(--surface); border-top: 1px solid var(--line); padding: var(--s6) 0; }
-.footer-row { display: flex; flex-wrap: wrap; gap: var(--s5); align-items: center; justify-content: space-between; }
-.footer-row nav { display: flex; flex-wrap: wrap; gap: var(--s4); }
-.footer-row nav a { color: var(--muted); }
+.site-footer { background: var(--footer-bg); border-top: 1px solid var(--footer-line); padding: var(--s7) 0 var(--s5); margin-top: var(--s6); }
+/* ПК: бренд ширше, далі три колонки посилань і контактів. */
+.footer-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: var(--s6); align-items: start; }
+.footer-grid > nav, .footer-contacts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.footer-grid a { color: var(--text); text-decoration: none; transition: color var(--t-hover) var(--ease); }
+@media (hover: hover) { .footer-grid a:hover { color: var(--accent); text-decoration: underline; } }
+.footer-logo { font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+.footer-brand p { margin: var(--s2) 0 0; max-width: 32ch; }
+.footer-age { display: inline-block; padding: 2px var(--s2); border: 1px solid var(--footer-line); border-radius: var(--r-sm); font-size: 13px; font-weight: 600; color: var(--muted); }
+.footer-title { margin: 0 0 var(--s1); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.footer-bottom { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: center; justify-content: space-between; margin-top: var(--s6); border-top: 1px solid var(--footer-line); font-size: 14px; }
+/* Окремим правилом: .wrap на телефоні задає padding скороченням і перебив би відступ зверху. */
+.site-footer .footer-bottom { padding-top: var(--s4); }
 .bottom-nav, .menu-btn, .mobile-menu { display: none; }
 
 /* ---------- хлібні крихти, чипи */
@@ -129,7 +145,7 @@ main:focus { outline: none; }
 .crumbs li + li::before { content: "/"; margin-right: var(--s2); color: var(--line); }
 .crumbs a { color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s4); border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; font-size: 14px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent;
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--text); text-decoration: none; font-size: 14px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-press) var(--ease); }
 .chip:active { transform: scale(.97); }
 @media (hover: hover) { .chip:not([aria-pressed="true"]):not([aria-current="page"]):hover { border-color: var(--accent); } }
@@ -223,7 +239,7 @@ legend { font-weight: 600; font-size: 14px; margin-bottom: var(--s2); }
 .search-page input { flex: 1; min-width: 0; }
 
 /* ---------- форми */
-select, textarea, :where(input:not([type=checkbox]):not([type=radio])) { min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+select, textarea, :where(input:not([type=checkbox]):not([type=radio])) { min-height: var(--h); padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
 textarea { padding: var(--s3); min-height: 88px; resize: vertical; width: 100%; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .form form, form.form { display: flex; flex-direction: column; gap: var(--s4); }
@@ -236,7 +252,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .field-row { display: flex; gap: var(--s3); }
 .hint { font-size: 13px; color: var(--muted); }
 .segmented { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.segmented label { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; font-weight: 600; }
+.segmented label { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h); padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; font-weight: 600; }
 .segmented label.on { border-color: var(--accent); background: var(--soft); }
 .segmented input { accent-color: var(--accent); }
 .combo { position: relative; }
@@ -391,7 +407,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .product { padding: var(--s2); }
   .price { font-size: 17px; }
   .field-row { flex-direction: column; }
-  .footer-row { flex-direction: column; align-items: flex-start; }
 }
 
 /* ---------- телефон: крупніше й зручніше під палець (≤ 900 px).
@@ -443,17 +458,17 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .crumbs a { display: inline-flex; align-items: center; min-height: 32px; }
 
   /* кнопки й поля */
-  .btn { min-height: 48px; }
-  .btn.small { min-height: 44px; font-size: 15px; }
+  /* Телефон: основні елементи 48px, дрібні 44px — токени, а не окремі числа в кожному правилі. */
+  :root { --h: 48px; --h-sm: 44px; }
+  .btn.small { font-size: 15px; }
   .icon-btn { width: 48px; height: 48px; }
   .link-btn { min-height: 44px; }
-  select, :where(input:not([type=checkbox]):not([type=radio])) { min-height: 48px; font-size: 16px; }
+  select, :where(input:not([type=checkbox]):not([type=radio])) { font-size: 16px; }
   textarea { font-size: 16px; }
-  .segmented label { min-height: 48px; }
   .options li { min-height: 48px; display: flex; align-items: center; }
   .check { min-height: 44px; align-items: center; font-size: 16px; }
   .check input { width: 22px; height: 22px; margin: 0; }
-  .chip { min-height: 44px; font-size: 15px; }
+  .chip { font-size: 15px; }
   .chips[role="group"] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); scroll-snap-type: x proximity; }
   .chips[role="group"]::-webkit-scrollbar { display: none; }
   .chips[role="group"] .chip { flex: none; scroll-snap-align: start; }
@@ -481,7 +496,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .buy-row { gap: var(--s2); }
   .buy-row .btn { min-height: 48px; padding: 0 var(--s3); white-space: nowrap; }
   .buy-row .qty button { width: 44px; }
-  .photo.big { aspect-ratio: 4 / 3; }
+  /* Фото товару квадратне, як і самі фото: у 4:3 воно вписувалось із білими полями з боків. */
+  .photo.big { aspect-ratio: 1; }
   .accordion { padding: 0 var(--s4); }
   .accordion summary { min-height: 52px; display: flex; align-items: center; font-size: 16px; }
   .specs div { padding: var(--s3) 0; font-size: 15px; }
@@ -492,9 +508,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .side-nav { scrollbar-width: none; }
   .side-nav a, .side-nav .link-btn { min-height: 48px; }
   .stages li { font-size: 14px; }
-  .site-footer { padding: var(--s5) 0 calc(var(--s5) + 68px + env(safe-area-inset-bottom)); }
-  .footer-row nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s4); width: 100%; }
-  .footer-row nav a { display: flex; align-items: center; min-height: 44px; font-size: 15px; }
+  .site-footer { padding: var(--s6) 0 calc(var(--s5) + 68px + env(safe-area-inset-bottom)); }
+  /* Телефон/планшет: бренд на всю ширину, «Покупцям» і «Документи» поруч, контакти під ними;
+     кожне посилання — рядок 44px під палець. */
+  .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5) var(--s4); }
+  .footer-brand, .footer-contacts { grid-column: 1 / -1; }
+  .footer-grid > nav, .footer-contacts { gap: 0; }
+  .footer-grid a { display: flex; align-items: center; min-height: 44px; font-size: 15px; }
+  .footer-contacts .muted { padding: var(--s2) 0; }
   .drawer { padding: var(--s4); }
   .drawer-head { position: sticky; top: 0; z-index: 1; background: var(--surface); margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--soft); }
   .age .btn { min-height: 52px; }
