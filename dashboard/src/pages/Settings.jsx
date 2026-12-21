@@ -194,6 +194,8 @@ const FIELDS = [
       { key: 'support_hours', label: 'Графік підтримки', hint: 'Пн–Пт 10:00–19:00' },
       { key: 'instagram_url', label: 'Instagram', hint: 'https://instagram.com/…' },
       { key: 'telegram_channel_url', label: 'Telegram-канал', hint: 'https://t.me/…' },
+      { key: 'site_bot_id', label: 'Бот для сайту', choices: 'site_bot_options',
+        hint: 'Куди ведуть усі посилання сайту на Telegram: «Написати в Telegram», контакти, Mini App. У списку — основний і увімкнені додаткові боти. Якщо обраного бота вимкнуть, сайт веде на основного' },
       { key: 'site_festive_enabled', label: 'Новорічний ефект (сніг)', bool: true,
         hint: 'Легкий сніг на сайті й у Telegram Mini App у святковий період. Не заважає кліками й вимикається для відвідувачів, які в системі обрали «менше анімації»' },
       { key: 'site_festive_from', label: 'Сніг з', placeholder: '06.12', hint: 'ДД.ММ, за часовою зоною магазину' },
@@ -747,6 +749,17 @@ export default function Settings() {
         onChange={(value) => setForm((f) => ({ ...f, [item.key]: value }))}
       />
     )
+    if (item.choices) {
+      const options = form[item.choices] || []
+      const value = Number(form[item.key] || 0)
+      return (
+        <select className="input" aria-label={item.label} value={String(value)}
+          onChange={(e) => setForm((f) => ({ ...f, [item.key]: Number(e.target.value) }))}>
+          {!options.some((o) => o.id === value) && <option value={String(value)}>Бот недоступний — сайт веде на основного</option>}
+          {options.map((o) => <option key={o.id} value={String(o.id)}>{o.label}</option>)}
+        </select>
+      )
+    }
     if (item.bool) return (
       <label className="settings-switch">
         <input

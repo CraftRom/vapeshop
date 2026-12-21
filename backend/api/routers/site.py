@@ -43,9 +43,10 @@ def site_name(shop) -> str:
 
 
 def _site_config(shop) -> dict:
-    from shop.links import chat_link, app_link
+    from shop.links import site_links
     try:
-        bot_url, miniapp_url = chat_link(), app_link()
+        # Бот для посилань сайту обирається в панелі (Налаштування → Сайт).
+        bot_url, miniapp_url = site_links(shop.site_bot_id)
     except Exception:  # бот ще не налаштований — сайт працює без посилань
         bot_url = miniapp_url = ""
     return {
@@ -80,6 +81,8 @@ def _site_config(shop) -> dict:
 @public.get("/site-config")
 async def site_config(response: Response, repo: Repository = Depends(get_repo)):
     response.headers["Cache-Control"] = "public, max-age=60"
+    from shop import bots
+    await bots.refresh(repo)
     return _site_config(await get_shop_settings(repo))
 
 

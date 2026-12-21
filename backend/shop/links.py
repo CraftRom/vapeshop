@@ -83,3 +83,40 @@ def chat_link(start_param: str | None = None) -> str:
 def share_link(url: str, text: str = "Раджу цей магазин") -> str:
     """Нативний діалог «поділитися» Telegram."""
     return f"https://t.me/share/url?url={quote(canonical_button_url(url), safe='')}&text={quote(text)}"
+
+
+def site_bot_profile(bot_id: int | None):
+    """Бот, на який ведуть посилання сайту, або None — основний.
+
+    Обраний у налаштуваннях бот могли вимкнути чи видалити: тоді сайт не
+    лишається з мертвим посиланням, а веде на основного.
+    """
+    from shop import bots
+
+    if not bot_id:
+        return None
+    profile = bots.profile_for_id(int(bot_id))
+    if profile is None or profile.primary or not profile.enabled or not profile.name:
+        return None
+    return profile
+
+
+def site_links(bot_id: int | None) -> tuple[str, str]:
+    """(чат із ботом, Mini App) для сайту — за налаштуванням «Бот для сайту»."""
+    profile = site_bot_profile(bot_id)
+    if profile is None:
+        return chat_link(), app_link()
+    return f"https://t.me/{profile.name}", profile.app_url()
+
+
+def site_bot_options() -> list[dict]:
+    """Варіанти для панелі: основний і увімкнені додаткові боти."""
+    from shop import bots
+
+    main = bots.primary()
+    options = [{"id": 0, "label": f"Основний бот @{main.name}" if main.name else "Основний бот"}]
+    for profile in bots.extras():
+        if profile.enabled and profile.name and profile.bot_id != main.bot_id:
+            title = (profile.title or "").strip()
+            options.append({"id": profile.bot_id, "label": f"{title} @{profile.name}" if title else f"@{profile.name}"})
+    return options

@@ -890,6 +890,7 @@ class ShopSettingsIn(BaseModel):
     support_hours: str | None = Field(None, max_length=200)
     instagram_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
     telegram_channel_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
+    site_bot_id: int | None = Field(None, ge=0, le=10**12)
     site_festive_enabled: bool | None = None
     site_festive_from: str | None = Field(None, max_length=5)
     site_festive_to: str | None = Field(None, max_length=5)
@@ -1037,6 +1038,9 @@ class ShopSettingsOut(BaseModel):
     support_hours: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
+    site_bot_id: int = 0
+    # Варіанти для вибору бота сайту: основний і увімкнені додаткові.
+    site_bot_options: list[dict] = []
     site_festive_enabled: bool = True
     site_festive_from: str = "06.12"
     site_festive_to: str = "06.01"

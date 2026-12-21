@@ -161,6 +161,8 @@ class ShopSettings:
     support_hours: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
+    # Бот для посилань сайту: 0 — основний, інакше bot_id додаткового бота.
+    site_bot_id: int = 0
     # Новорічний ефект сайту (сніг): проміжок «ДД.ММ», може переходити через
     # Новий рік (06.12 → 06.01). Дата — за часовою зоною магазину.
     site_festive_enabled: bool = True
