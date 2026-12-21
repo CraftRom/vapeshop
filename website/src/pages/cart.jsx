@@ -201,7 +201,6 @@ function validate(form, delivery) {
   if (!PHONE.test(form.contact_phone.replace(/[\s()-]/g, ''))) errors.contact_phone = 'Номер у форматі 0XX XXX XX XX'
   if (!form.city.trim()) errors.city = 'Вкажіть населений пункт'
   if (!form.address.trim()) errors.address = form.delivery_method === 'courier' ? 'Вкажіть адресу доставки' : 'Оберіть відділення або поштомат'
-  if (!form.terms_accepted) errors.terms_accepted = 'Потрібна згода з умовами'
   if (!form.age_confirmed) errors.age_confirmed = 'Підтвердьте вік'
   if (form.delivery_method === 'courier' && !delivery?.courier_enabled) errors.address = 'Курʼєрська доставка недоступна'
   return errors
@@ -220,7 +219,7 @@ function Field({ id, label, error, hint, children }) {
 
 const EMPTY = { contact_surname: '', contact_name: '', contact_patronymic: '', contact_phone: '', city: '', address: '',
   delivery_method: 'warehouse', delivery_city_ref: '', delivery_warehouse_ref: '', payment_method: 'cod', comment: '',
-  promo_code: '', terms_accepted: false, age_confirmed: false }
+  promo_code: '', age_confirmed: false }
 
 export function Checkout() {
   const cart = useStore(cartStore)
@@ -238,6 +237,9 @@ export function Checkout() {
   const [citySettlement, setCitySettlement] = useState(draft?.settlement || '')
   const [cityOpen, setCityOpen] = useState(false)
   const [whOpen, setWhOpen] = useState(false)
+  // Обране відділення з довідника: тип (поштомат) і CityRef для розрахунку доставки.
+  const [pickedWh, setPickedWh] = useState(null)
+  const [shipping, setShipping] = useState(null)
   const keyRef = useRef(sessionStorage.getItem('vapora.checkout-key') || newKey())
   const delivery = config.data?.delivery
   const { data: defaults } = useLoad(async () => {
@@ -307,8 +309,26 @@ export function Checkout() {
   function pickWarehouse(w) {
     set('address', w.label); set('delivery_warehouse_ref', w.city_ref || form.delivery_city_ref ? w.ref : '')
     if (w.city_ref && !form.delivery_city_ref) set('delivery_city_ref', w.city_ref)
+    setPickedWh(w)
     setWhOpen(false)
   }
+  // Попередній розрахунок доставки тим самим серверним кодом, що й у Mini App.
+  // Платять його перевізникові, тож у суму замовлення він не входить.
+  const priceCityRef = (pickedWh && pickedWh.ref === form.delivery_warehouse_ref && pickedWh.city_ref) || form.delivery_city_ref
+  useEffect(() => {
+    if (!priceCityRef || !items.length || !delivery?.novaposhta_enabled) { setShipping(null); return undefined }
+    let alive = true
+    const timer = setTimeout(() => {
+      api('/api/web/delivery/price', { method: 'POST', body: { items, city_ref: priceCityRef, settlement_ref: citySettlement,
+        method: form.delivery_method, payment_method: form.payment_method } })
+        .then((data) => alive && setShipping(data))
+        .catch(() => alive && setShipping(null))
+    }, 300)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [priceCityRef, citySettlement, form.delivery_method, form.payment_method, JSON.stringify(items), delivery?.novaposhta_enabled])
+  // Післяплату в поштоматі можна лише онлайн до відкриття комірки — кажемо про це до замовлення, а не біля поштомата.
+  const postomatCod = form.delivery_method === 'warehouse' && form.payment_method === 'cod' &&
+    (Boolean(pickedWh?.is_postomat && pickedWh.ref === form.delivery_warehouse_ref) || /поштомат/i.test(form.address))
   const cityKeys = useListKeys(cities.items, cityOpen, setCityOpen, pickCity)
   const whKeys = useListKeys(warehouses.items, whOpen, setWhOpen, pickWarehouse)
   // Телефон перевіряємо, щойно покупець вийшов з поля, а не лише на «Підтвердити».
@@ -331,7 +351,8 @@ export function Checkout() {
     }
     if (!quote || promo !== quote.appliedCode) { await requote(); return }
     setSending(true); setFailure('')
-    const body = { ...form, contact_patronymic: form.contact_patronymic || null, comment: form.comment || null,
+    // Згода з офертою — текстом над кнопкою, як у Mini App: натискання «Підтвердити» і є згодою.
+    const body = { ...form, terms_accepted: true, contact_patronymic: form.contact_patronymic || null, comment: form.comment || null,
       promo_code: promo || null, delivery_city_ref: form.delivery_city_ref || null,
       delivery_warehouse_ref: form.delivery_method === 'warehouse' ? form.delivery_warehouse_ref || null : null,
       checkout_key: keyRef.current, quote_token: quote.quote_token,
@@ -382,9 +403,13 @@ export function Checkout() {
       <dl>
         <div><dt>Товари</dt><dd>{uah(quote.subtotal)}</dd></div>
         {Number(quote.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(quote.discount)}</dd></div>}
-        <div><dt>Доставка</dt><dd>{quote.shipping_offers?.[0]?.earned ? '0 грн' : 'за тарифами НП'}</dd></div>
+        <div><dt>Доставка</dt><dd>{quote.shipping_offers?.[0]?.earned ? '0 грн' : shipping?.cost ? `≈ ${uah(shipping.cost)}` : shipping?.cost_from > 0 ? `від ${uah(shipping.cost_from)}` : 'за тарифами НП'}</dd></div>
+        {!quote.shipping_offers?.[0]?.earned && shipping?.redelivery > 0 && <div><dt>Комісія за післяплату</dt><dd>≈ {uah(shipping.redelivery)}</dd></div>}
       </dl>
       <p className="total">Разом <strong>{uah(quote.total)}</strong></p>
+      {!quote.shipping_offers?.[0]?.earned && shipping && (shipping.cost || shipping.cost_from > 0) && (
+        <p className="fine shipping-note">{shipping.source === 'novaposhta' ? `Попередній розрахунок Нової пошти за вагою ${String(shipping.weight).replace('.', ',')} кг.` : 'Приблизна вартість.'} Доставку оплачуєте перевізнику окремо, у суму вона не входить.</p>
+      )}
     </>
   )
   // Відкрите поле промокоду відправляє частину покупців шукати код — тож спершу лише посилання.
@@ -469,14 +494,17 @@ export function Checkout() {
               ))}
             </div>
             <p className="fine">{form.payment_method === 'cod' ? `Оплата під час отримання. Комісія перевізника: ${codFee(delivery) || 'за тарифами'}.` : 'Реквізити для переказу зʼявляться після оформлення; відправляємо після зарахування.'}</p>
+            {postomatCod && (
+              <p className="notice postomat-cod" role="status">
+                У поштоматі післяплата доступна, але оплатити замовлення потрібно онлайн у застосунку Нової пошти або NovaPay <strong>до відкриття комірки</strong>. Готівку поштомат не приймає.
+              </p>
+            )}
             <Field id="comment" label="Коментар до замовлення (необовʼязково)"><textarea id="comment" rows="2" maxLength={500} value={form.comment} onChange={(e) => set('comment', e.target.value)} /></Field>
           </fieldset>
           <fieldset id="review">
             <legend>Перевірка</legend>
             <label className={`check ${errors.age_confirmed ? 'invalid' : ''}`}><input id="age_confirmed" type="checkbox" checked={form.age_confirmed} onChange={(e) => set('age_confirmed', e.target.checked)} {...err('age_confirmed')} /> Мені виповнилося {config.data?.min_age || 18} років</label>
             {errors.age_confirmed && <span className="error" id="age_confirmed-error" role="alert">{errors.age_confirmed}</span>}
-            <label className={`check ${errors.terms_accepted ? 'invalid' : ''}`}><input id="terms_accepted" type="checkbox" checked={form.terms_accepted} onChange={(e) => set('terms_accepted', e.target.checked)} {...err('terms_accepted')} /> <span>Погоджуюсь з <Link to="/offer">публічною офертою</Link> і <Link to="/privacy">політикою конфіденційності</Link></span></label>
-            {errors.terms_accepted && <span className="error" id="terms_accepted-error" role="alert">{errors.terms_accepted}</span>}
           </fieldset>
           {narrow && (
             <section className="summary inline-summary" aria-label="Підсумок замовлення" aria-live="polite">
@@ -486,6 +514,8 @@ export function Checkout() {
             </section>
           )}
           {failure && <div className="notice warn" role="alert" id="checkout-failure">{failure}</div>}
+          {/* Згода з офертою — умова укладення договору (ст. 633 ЦК України), тож текст стоїть саме перед кнопкою. */}
+          <p className="fine legal-consent">Натискаючи «Підтвердити замовлення», ви приймаєте умови <Link to="/offer">публічної оферти</Link> і погоджуєтесь на <Link to="/privacy">обробку персональних даних</Link>. <Link to="/returns">Умови повернення та обміну</Link>.</p>
           <button className="btn primary block" type="submit" disabled={sending || !quote}>{sending ? 'Оформлюємо…' : quoteError ? 'Перевірте підсумок' : quote && promo !== quote.appliedCode ? 'Перерахувати суму' : quote ? `Підтвердити замовлення на ${uah(quote.total)}` : 'Розраховуємо…'}</button>
         </form>
         {!narrow && <aside className="card summary" aria-label="Підсумок замовлення" aria-live="polite">

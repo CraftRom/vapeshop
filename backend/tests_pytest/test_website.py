@@ -967,3 +967,49 @@ def test_site_nginx_limits_the_client_log_like_the_miniapp_one(tmp_path):
     site = out.split("server_name shop.example.com;", 1)[1].split("\nserver {", 1)[0]
     block = site.split("location = /api/public/client-log {", 1)[1].split("}", 1)[0]
     assert "client_max_body_size 16k;" in block and "limit_req zone=storefront_log burst=10 nodelay;" in block
+
+
+@pytest.mark.asyncio
+async def test_delivery_price_uses_catalog_prices_not_the_request(env, monkeypatch):
+    """Сайт показує ту саму оцінку доставки, що й Mini App, із сумою з каталогу."""
+    from types import SimpleNamespace
+    from shop.services import delivery_estimate, novaposhta as np
+    shop = SimpleNamespace(delivery_weight_per_item=0.5, delivery_cost_from=Decimal('70'),
+                           volume_discount_enabled=False, volume_discount_min=Decimal('0'),
+                           volume_discount_percent=0, novaposhta_api_key='k', novaposhta_sender_city='Київ',
+                           delivery_courier_enabled=False)
+
+    async def settings_stub(repo):
+        return shop
+    monkeypatch.setattr(website_shop, 'get_shop_settings', settings_stub)
+    seen = {}
+
+    async def city(key, name):
+        return 'sender-ref'
+
+    async def price(key, sender, recipient, to_door, declared, weight, cash_on_delivery=0):
+        seen.update(declared=declared, weight=weight, cod=cash_on_delivery, recipient=recipient)
+        return np.Price(cost=95.0, redelivery=32.0, weight=weight)
+    monkeypatch.setattr(delivery_estimate.np, 'city_ref_by_name', city)
+    monkeypatch.setattr(delivery_estimate.np, 'document_price', price)
+
+    body = {'items': [{'product_id': 1, 'qty': 2}, {'product_id': 3, 'qty': 4}],
+            'city_ref': 'c-kyiv', 'payment_method': 'cod'}
+    data = (await env.post('/api/web/delivery/price', json=body)).json()
+    assert data == {**data, 'source': 'novaposhta', 'cost': 95.0, 'redelivery': 32.0, 'approximate': True}
+    # Знятий товар (id 3) не входить ні в суму, ні у вагу.
+    assert seen == {'declared': 1200.0, 'weight': 1.0, 'cod': 1200.0, 'recipient': 'c-kyiv'}
+
+    # Без CityRef — лише «від» із налаштувань, запиту до перевізника немає.
+    seen.clear()
+    data = (await env.post('/api/web/delivery/price', json={**body, 'city_ref': '', 'settlement_ref': 's'})).json()
+    assert data['source'] == 'settings' and data['cost'] is None and data['cost_from'] == 70.0 and not seen
+
+    # Збій Нової пошти не ламає оформлення.
+    async def broken(*args, **kwargs):
+        raise np.NovaPoshtaError('down')
+    monkeypatch.setattr(delivery_estimate.np, 'document_price', broken)
+    assert (await env.post('/api/web/delivery/price', json=body)).json()['source'] == 'settings'
+
+    bad = await env.post('/api/web/delivery/price', json={**body, 'payment_method': 'bitcoin'})
+    assert bad.status_code == 422

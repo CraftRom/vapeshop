@@ -17,6 +17,7 @@ import logging
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from urllib.parse import urlsplit
 
 import httpx
@@ -31,6 +32,7 @@ from api.webapp_auth import InitDataError, parse_any_init_data
 from shop import models as m
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
+from shop.services import delivery_estimate
 from shop.services import novaposhta as np
 from shop.services import shop_service as svc
 from shop.services.attribution import clean_attribution
@@ -713,3 +715,35 @@ async def delivery_warehouses(city_ref: str = Query("", max_length=64), settleme
     return {"items": [{"ref": x.ref, "label": x.label, "number": x.number, "short": x.short,
                        "is_postomat": x.is_postomat, "city_ref": x.city_ref} for x in result["items"]],
             "manual": False, "page": page, "has_more": result["has_more"]}
+
+
+class DeliveryPriceIn(BaseModel):
+    items: list[CartLineIn] = Field(min_length=1, max_length=30)
+    city_ref: str = Field("", max_length=64)
+    settlement_ref: str = Field("", max_length=64)
+    method: str = Field("warehouse", pattern=r"^(warehouse|courier)$")
+    payment_method: str = Field("card", pattern=r"^(card|cod)$")
+
+
+@router.post("/delivery/price")
+async def delivery_price(data: DeliveryPriceIn, repo: Repository = Depends(get_repo)):
+    """Той самий попередній розрахунок доставки, що й у Mini App.
+
+    Кошик сайту живе в браузері, тож сума береться з цін каталогу для
+    товарів, які сайт справді продає, а не з запиту. Профіль і запис не
+    потрібні: це довідка, як ``/cart/check``. Повторні запити з тими самими
+    параметрами віддає кеш розрахунку Нової пошти.
+    """
+    shop = await get_shop_settings(repo)
+    found = {p.id: p for p in await repo.products_by_ids([line.product_id for line in data.items])}
+    subtotal = Decimal(0)
+    quantity = 0
+    for line in data.items:
+        p = found.get(line.product_id)
+        if not (p and p.published_in("site") and p.price and p.price > 0):
+            continue
+        subtotal += Decimal(p.price) * line.qty
+        quantity += line.qty
+    return await delivery_estimate.estimate(shop, subtotal, quantity, city_ref=data.city_ref,
+                                            settlement_ref=data.settlement_ref, method=data.method,
+                                            payment_method=data.payment_method)
