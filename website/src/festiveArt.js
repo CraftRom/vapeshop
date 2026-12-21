@@ -36,5 +36,13 @@ const ball = svg(
   + "<rect x='5.3' y='10.4' width='5.4' height='4.1' rx='.9' fill='url(#c)'/><path d='M6.6 10.8v3.3M8 10.8v3.3M9.4 10.8v3.3' stroke='#7a5512' stroke-opacity='.45' stroke-width='.45'/>",
   '0 0 16 30')
 
+// Сніжинка для нижньої навігації: шість променів з гілочками, холодний блакитно-сірий —
+// видно на білому, але тихо.
+const flake = svg(
+  "<g stroke='#8fa9c4' stroke-width='1.1' stroke-linecap='round' fill='none'>"
+  + [0, 60, 120].map((a) => `<path transform='rotate(${a} 6 6)' d='M6 .8V11.2M4.4 2.2 6 3.6 7.6 2.2M4.4 9.8 6 8.4 7.6 9.8'/>`).join('')
+  + '</g>',
+  '0 0 12 12')
+
 /** CSS-змінні для Snow.css. */
-export const FESTIVE_ART = { '--snow-cap': cap, '--snow-cap-light': capLight, '--snow-drift': drift, '--snow-ball': ball }
+export const FESTIVE_ART = { '--snow-cap': cap, '--snow-cap-light': capLight, '--snow-drift': drift, '--snow-ball': ball, '--snow-flake': flake }

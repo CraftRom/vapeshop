@@ -44,8 +44,10 @@
    товщина снігу»: сніг найтовщий посередині й сходить нанівець на закругленні.
    Нижній край — хвиляста лінія з бурульками. */
 .festive { --snow-edge: drop-shadow(0 1px 1.5px rgba(60, 90, 130, .18)); }
-.festive :is(.primary, .secondary) { position: relative; }
-.festive :is(.primary, .secondary)::before, .festive .store-card-media::after {
+/* «Оформити» в нижній панелі — головна кнопка без класу .primary; «Видалити» в кошику —
+   вторинна. Плитки категорій — картки, як фото товарів. */
+.festive :is(.primary, .secondary, .bar > button, .cart-remove) { position: relative; }
+.festive :is(.primary, .secondary, .bar > button, .cart-remove, .category-tile)::before, .festive .store-card-media::after {
   --snow-r: var(--radius-sm); --snow-t: 6px;
   content: ""; position: absolute; pointer-events: none; z-index: 1;
   /* Рівно по ширині кнопки: заокруглення снігу (радіус кнопки вшир, «радіус + товщина»
@@ -58,6 +60,10 @@
 }
 /* Фото картки: сніг над фото, але під позначками знижки, «Новинка» і сердечком. */
 .festive .store-card-media::after { --snow-r: 14px; }
+.festive .category-tile::before { --snow-r: 14px; }
+.festive .category-tile:nth-child(even)::before { background-position: 41px 0; }
+/* Позначка вибраної плитки — над снігом і трохи нижче бурульок. */
+.festive .category-tile-check { z-index: 2; top: 12px; }
 .festive :is(.store-card-badges, .store-card-save) { z-index: 2; }
 /* Позначки й сердечко сходять нижче снігу, щоб не лежати на бурульках. */
 .festive .store-card-badges { top: 16px; }
@@ -65,10 +71,10 @@
 .festive .secondary + .secondary::before, .festive .secondary + .primary::before { background-position: 27px 0; }
 .festive .store-card:nth-child(even) .store-card-media::after { background-position: 41px 0; }
 .festive .store-card:nth-child(3n) .store-card-media::after { background-position: 17px 0; }
-.festive :is(.primary, .secondary):disabled::before { opacity: .6; }
+.festive :is(.primary, .secondary, .bar > button, .cart-remove):disabled::before { opacity: .6; }
 
 /* --- кулька на головних кнопках: висить на нитці з-під снігу й ледь погойдується --- */
-.festive .primary::after {
+.festive :is(.primary, .bar > button)::after {
   content: ""; position: absolute; pointer-events: none; z-index: 0;
   /* Одразу за заокругленням кута, де сніг уже рівний: нитку видно з-під бурульок. */
   right: calc(var(--radius-sm) + 2px); top: 0; width: 16px; height: 30px;
@@ -79,10 +85,12 @@
 /* Місце під кульку: кнопки на всю ширину з текстом посередині, тож поля симетричні —
    текст лишається по центру й не дістає до кульки на жодному розмірі. */
 .festive .primary { padding-left: 34px; padding-right: 34px; }
+/* Кнопка панелі вузька, текст ліворуч від кульки: місце лише праворуч. */
+.festive .bar > button { padding-right: 34px; }
 /* Кулька не гойдається безкінечно (це відволікає): після появи екрана затухаючи хитається
    й завмирає; від дотику до кнопки — знову легенько гойднеться. */
-.snow-off .primary::after { animation: none; }
-.festive .primary:active::after { animation: ball-nudge 1.8s cubic-bezier(.2, 0, 0, 1) both; }
+.snow-off :is(.primary, .bar > button)::after { animation: none; }
+.festive :is(.primary, .bar > button):active::after { animation: ball-nudge 1.8s cubic-bezier(.2, 0, 0, 1) both; }
 @keyframes ball-settle { 0% { transform: rotate(7deg); } 30% { transform: rotate(-4.5deg); } 55% { transform: rotate(2.5deg); } 78% { transform: rotate(-1deg); } 100% { transform: rotate(0); } }
 @keyframes ball-nudge { 0% { transform: rotate(0); } 18% { transform: rotate(6deg); } 42% { transform: rotate(-4deg); } 66% { transform: rotate(2deg); } 86% { transform: rotate(-.6deg); } 100% { transform: rotate(0); } }
 
