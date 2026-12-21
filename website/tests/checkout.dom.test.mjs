@@ -14,7 +14,6 @@ function fill(app) {
   type(app.window, $('city'), 'Київ')
   type(app.window, $('address'), 'Відділення №1')
   $('age_confirmed').click()
-  $('terms_accepted').click()
 }
 
 test('checkout validates the form before any order request', async () => {
@@ -22,19 +21,23 @@ test('checkout validates the form before any order request', async () => {
   try {
     await waitFor(() => byText(app.document, 'button', 'Підтвердити замовлення'))
     assert.equal(app.document.querySelector('.steps'), null, 'псевдокроків-якорів більше немає')
+    // Оферта — текстом над кнопкою, як у Mini App, без окремої галочки.
+    assert.equal(app.document.getElementById('terms_accepted'), null)
+    const consent = app.document.querySelector('.legal-consent')
+    assert.ok(consent && [...consent.querySelectorAll('a')].map((a) => a.getAttribute('href')).join() === '/offer,/privacy,/returns')
     byText(app.document, 'button', 'Підтвердити замовлення').click()
     await waitFor(() => app.document.querySelector('[aria-invalid="true"]'))
     assert.equal(app.document.activeElement.id, 'contact_surname')
     assert.ok(!app.calls.some((c) => c.url.pathname === '/api/web/checkout'))
     // Воронка дізнається лише назви полів з помилкою — по одному разу на вкладку, без вмісту.
     const errors = () => app.calls.filter((c) => c.url.pathname === '/api/public/funnel' && c.body.step === 'field_error')
-    await waitFor(() => errors().length === 7)
-    assert.deepEqual(errors().map((c) => c.body.field).sort(), ['address', 'age', 'city', 'name', 'phone', 'surname', 'terms'])
+    await waitFor(() => errors().length === 6)
+    assert.deepEqual(errors().map((c) => c.body.field).sort(), ['address', 'age', 'city', 'name', 'phone', 'surname'])
     assert.ok(errors().every((c) => c.body.channel === 'site' && Object.keys(c.body).sort().join() === 'channel,field,step,visitor'))
     type(app.window, app.document.getElementById('contact_phone'), '123')
     byText(app.document, 'button', 'Підтвердити замовлення').click()
     await new Promise((r) => setTimeout(r, 30))
-    assert.equal(errors().length, 7, 'повтор помилки того самого поля не надсилається')
+    assert.equal(errors().length, 6, 'повтор помилки того самого поля не надсилається')
   } finally { app.close() }
 })
 

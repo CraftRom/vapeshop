@@ -283,6 +283,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 /* Телефон: підсумок усередині форми, перед кнопкою «Підтвердити» */
 .inline-summary { border-top: 1px solid var(--line); padding-top: var(--s4); }
 .inline-summary h2 { font-size: 18px; }
+.legal-consent { margin: var(--s2) 0 var(--s3); }
+.postomat-cod { margin-top: var(--s3); }
+.shipping-note { margin-top: var(--s2); }
 
 /* ---------- кошик */
 .lines { list-style: none; margin: 0; padding: 0; }
