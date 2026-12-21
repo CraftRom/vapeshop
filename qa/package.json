@@ -24,6 +24,7 @@
     "test:a11y": "QA_BROWSER_SUITE=a11y bash run-browser.sh",
     "test:vitals": "QA_BROWSER_SUITE=vitals bash run-browser.sh",
     "test:visual": "QA_BROWSER_SUITE=visual bash run-browser.sh",
+    "test:festive": "QA_BROWSER_SUITE=festive bash run-browser.sh",
     "test:visual:update": "QA_VISUAL_UPDATE=1 QA_BROWSER_SUITE=visual bash run-browser.sh"
   },
   "devDependencies": {

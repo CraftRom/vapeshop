@@ -58,6 +58,8 @@
   filter: var(--snow-edge);
 }
 .festive .btn.small::before { --snow-t: 4px; }
+/* Білі кнопки: світла шапка й блідий край — інакше холодна тінь виглядає як сірий бруд на рамці. */
+.festive .btn:not(.primary)::before { background-image: var(--snow-cap-light); border-top-color: rgba(198, 214, 230, .9); }
 .festive .product::before { --snow-r: var(--r); --snow-t: 6px; height: calc(var(--r) + 18px); }
 /* Сусідні шапки не однакові: зсуваємо візерунок країв. */
 .festive .btn + .btn::before { background-position: 27px 0; }

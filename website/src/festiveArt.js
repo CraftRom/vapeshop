@@ -7,13 +7,21 @@ const svg = (body, box, extra = '') => `url("data:image/svg+xml,${encodeURICompo
 
 // Нижній край снігу на кнопці: хвиляста лінія з бурульками; плитка 64×18 безшовна.
 const EDGE = '9 C6 10.2 9 8.4 13 9.6 S18 13.8 20.5 12.6 23 9 28 9.6 34 11.2 38 10.2 43 8.4 47 9.2 49.5 15.5 52 14.6 54 10 58 9.2 62 9 64 9'
-const cap = svg(
-  "<defs><linearGradient id='g' x2='0' y2='1'><stop offset='.3' stop-color='#fff'/><stop offset='.7' stop-color='#f1f6fb'/><stop offset='1' stop-color='#d3e1ef'/></linearGradient></defs>"
-  + `<path d='M0 0L0 ${EDGE} L64 0Z' fill='url(#g)'/><path d='M0 ${EDGE}' fill='none' stroke='#adc3da' stroke-width='.9'/>`,
+const capArt = (mid, low, line) => svg(
+  `<defs><linearGradient id='g' x2='0' y2='1'><stop offset='.3' stop-color='#fff'/><stop offset='.7' stop-color='${mid}'/><stop offset='1' stop-color='${low}'/></linearGradient></defs>`
+  + `<path d='M0 0L0 ${EDGE} L64 0Z' fill='url(#g)'/><path d='M0 ${EDGE}' fill='none' stroke='${line}' stroke-width='.9'/>`,
   '0 0 64 18', "width='64' height='18'")
+// На темній головній кнопці — обʼємна шапка з холодною тінню.
+const cap = capArt('#f1f6fb', '#d3e1ef', '#adc3da')
+// На білих кнопках та сама тінь читалася як сірий бруд: тут тінь і контур ледь помітні.
+const capLight = capArt('#f7fafd', '#e6eef6', '#c6d6e6')
 
+// Замет над підвалом: плитка 240×22 повторюється вшир. Контур — лише по верхній хвилі
+// (окремий відкритий шлях): контур замкненої фігури малював би вертикальні риски на краях
+// плитки, і на кожному стику повтору було б видно шов.
+const WAVE = 'M0 15C14 9 26 7 40 10 54 4 76 3 92 9 104 6 118 6 128 11 144 3 170 2 186 9 200 5 222 6 240 15'
 const drift = svg(
-  "<path d='M0 22V15C14 9 26 7 40 10 54 4 76 3 92 9 104 6 118 6 128 11 144 3 170 2 186 9 200 5 222 6 240 15V22Z' fill='#fff' stroke='#bccee1' stroke-width='1' vector-effect='non-scaling-stroke'/>",
+  `<path d='${WAVE}V22H0Z' fill='#fff'/><path d='${WAVE}' fill='none' stroke='#bccee1' stroke-width='1' vector-effect='non-scaling-stroke'/>`,
   '0 0 240 22', "preserveAspectRatio='none'")
 
 // Ялинкова кулька на нитці: нитка виходить з-під снігу, вушко й рифлений тримач
@@ -29,4 +37,4 @@ const ball = svg(
   '0 0 16 30')
 
 /** CSS-змінні для Snow.css. */
-export const FESTIVE_ART = { '--snow-cap': cap, '--snow-drift': drift, '--snow-ball': ball }
+export const FESTIVE_ART = { '--snow-cap': cap, '--snow-cap-light': capLight, '--snow-drift': drift, '--snow-ball': ball }
