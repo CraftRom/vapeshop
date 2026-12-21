@@ -98,7 +98,7 @@ jobs:
           npm run build --prefix miniapp
           npm run build --prefix website
       - name: Full browser regression
-        run: QA_BROWSER_SUITE=visual QA_VISUAL_EMIT=1 bash qa/run-browser.sh
+        run: bash qa/run-browser.sh
       - name: QA logs
         if: always()
         uses: actions/upload-artifact@v7
