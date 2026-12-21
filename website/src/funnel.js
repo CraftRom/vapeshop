@@ -43,19 +43,35 @@ export function visitSource(href = location.href, referrer = document.referrer) 
   } catch { return '' }
 }
 
-export function track(step) {
-  if (!STEPS.includes(step) || optedOut()) return false
+/** Надсилає подію один раз на вкладку: key — що саме вже надіслано (крок або «помилка поля»). */
+function send(key, payload) {
+  if (optedOut()) return false
   const store = storage()
   if (!store) return false
   try {
     const sent = JSON.parse(store.getItem(SENT_KEY) || '[]')
-    if (sent.includes(step)) return false
-    const body = JSON.stringify({ step, visitor: visitor(store), source: step === 'visit' ? visitSource() : '' })
-    store.setItem(SENT_KEY, JSON.stringify([...sent, step]))
+    if (sent.includes(key)) return false
+    const body = JSON.stringify({ ...payload, channel: 'site', visitor: visitor(store) })
+    store.setItem(SENT_KEY, JSON.stringify([...sent, key]))
     const blob = new Blob([body], { type: 'application/json' })
     if (!(navigator.sendBeacon && navigator.sendBeacon('/api/public/funnel', blob))) {
       fetch('/api/public/funnel', { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'application/json' } }).catch(() => {})
     }
     return true
   } catch { return false }
+}
+
+export function track(step) {
+  if (!STEPS.includes(step)) return false
+  return send(step, { step, source: step === 'visit' ? visitSource() : '' })
+}
+
+// Поля форми оформлення → спільні з Mini App назви для звіту (лише назва поля, без вмісту).
+const FIELDS = { contact_surname: 'surname', contact_name: 'name', contact_phone: 'phone', city: 'city',
+  address: 'address', age_confirmed: 'age', terms_accepted: 'terms' }
+
+/** Поля, на яких покупець отримав помилку під час оформлення: кожне — раз на вкладку. */
+export function trackFieldErrors(ids) {
+  return ids.map((id) => FIELDS[id]).filter(Boolean)
+    .map((field) => send(`field_error:${field}`, { step: 'field_error', field }))
 }

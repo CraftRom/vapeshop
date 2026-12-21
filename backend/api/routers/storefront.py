@@ -72,14 +72,19 @@ class FunnelIn(BaseModel):
     step: str = Field(max_length=16)
     visitor: str = Field(max_length=64)
     source: str = Field("", max_length=40)
+    # site — сайт, miniapp — Mini App у Telegram. Старі клієнти сайту поля не шлють.
+    channel: str = Field("site", max_length=8)
+    # Для field_error — назва поля зі списку growth.CHECKOUT_FIELDS, без вмісту.
+    field: str = Field("", max_length=24)
 
 
 @public.post("/funnel", status_code=204)
 async def funnel(data: FunnelIn, repo: Repository = Depends(get_repo)):
     """Анонімний крок воронки: без cookies, IP і даних покупця."""
-    if data.step not in growth.FUNNEL_STEPS:
+    known = data.step in growth.FUNNEL_STEPS or (data.step == growth.FIELD_ERROR and data.field in growth.CHECKOUT_FIELDS)
+    if not known or data.channel not in growth.FUNNEL_CHANNELS:
         raise HTTPException(422, "Невідомий крок")
-    await growth.record_step(repo.s, data.step, data.visitor, data.source)
+    await growth.record_step(repo.s, data.step, data.visitor, data.source, channel=data.channel, field=data.field)
     return Response(status_code=204)
 
 
@@ -211,12 +216,15 @@ async def delete_review(review_id: int, repo: Repository = Depends(get_repo)):
 
 
 @admin.get("/funnel", dependencies=[Depends(require_admin)])
-async def funnel_report(days: int = Query(30, ge=1, le=366), repo: Repository = Depends(get_repo)):
+async def funnel_report(days: int = Query(30, ge=1, le=366), channel: str = Query("site", pattern="^(site|miniapp)$"),
+                        repo: Repository = Depends(get_repo)):
     until = datetime.now(timezone.utc).date()
-    report = await growth.funnel_report(repo.s, until - timedelta(days=days - 1), until)
-    # Справжні замовлення з сайту за той самий період — звірка з кроком «purchase».
+    report = await growth.funnel_report(repo.s, until - timedelta(days=days - 1), until, channel)
+    # Справжні замовлення каналу за той самий період — звірка з кроком «purchase».
     since = datetime.combine(until - timedelta(days=days - 1), datetime.min.time(), tzinfo=timezone.utc)
-    site_orders = await repo.s.scalar(
+    raw_channel = next(raw for raw, name in growth.ORDER_CHANNELS.items() if name == channel)
+    orders = await repo.s.scalar(
         select(func.count(m.Order.id)).where(
-            m.Order.created_at >= since, m.Order.attribution["channel"].as_string() == m.WEBSITE_CHANNEL))
-    return {**report, "site_orders": int(site_orders or 0)}
+            m.Order.created_at >= since, m.Order.attribution["channel"].as_string() == raw_channel))
+    payments = await growth.payment_report(repo.s, since, datetime.now(timezone.utc) + timedelta(minutes=1))
+    return {**report, "orders": int(orders or 0), "payments": payments}

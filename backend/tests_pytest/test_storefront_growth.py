@@ -210,6 +210,51 @@ async def test_funnel_is_anonymous_deduplicated_and_reported(env, staff):
 
 
 @pytest.mark.asyncio
+async def test_funnel_separates_channels_and_counts_field_errors_by_name_only(env, staff):
+    tab = 'tab-' + 'c' * 20
+    for step in ('visit', 'begin_checkout'):
+        assert (await env.post('/api/public/funnel', json={'step': step, 'visitor': tab, 'channel': 'miniapp'})).status_code == 204
+    # Той самий id вкладки на сайті — окремий візит іншого каналу.
+    assert (await env.post('/api/public/funnel', json={'step': 'visit', 'visitor': tab})).status_code == 204
+    for field in ('phone', 'phone', 'city'):
+        assert (await env.post('/api/public/funnel', json={'step': 'field_error', 'visitor': tab, 'channel': 'miniapp', 'field': field})).status_code == 204
+    # Невідоме поле, вміст замість назви чи невідомий канал — відмова.
+    for bad in ({'field': '0671234567'}, {'field': ''}, {'field': 'phone', 'channel': 'ios'}):
+        body = {'step': 'field_error', 'visitor': tab, 'channel': 'miniapp', **bad}
+        assert (await env.post('/api/public/funnel', json=body)).status_code == 422
+    rows = (await env.session.scalars(select(m.SiteFunnelEvent))).all()
+    assert sorted((r.channel, r.step, r.detail) for r in rows) == [
+        ('miniapp', 'begin_checkout', ''), ('miniapp', 'field_error', 'city'), ('miniapp', 'field_error', 'phone'),
+        ('miniapp', 'visit', ''), ('site', 'visit', '')]
+    for i, (channel, method, status) in enumerate([
+        ('telegram_miniapp', 'card', m.OrderStatus.DONE), ('telegram_miniapp', 'card', m.OrderStatus.CANCELLED),
+        ('telegram_miniapp', 'cod', m.OrderStatus.SHIPPED), ('elfar_website', 'cod', m.OrderStatus.NEW),
+        ('telegram_bot', 'cod', m.OrderStatus.DONE)]):
+        row = order(40 + i, 3, [1], status=status, days=1)
+        row.payment_method, row.attribution = method, {'channel': channel}
+        env.session.add(row)
+    await env.session.commit()
+    report = (await env.get('/api/storefront/funnel?days=7&channel=miniapp', headers=staff)).json()
+    assert report['channel'] == 'miniapp' and [s['visits'] for s in report['steps']] == [1, 0, 0, 1, 0]
+    # Повтор помилки того самого поля в тій самій вкладці за день не рахується.
+    assert sorted(report['field_errors'], key=lambda e: e['field']) == [
+        {'field': 'city', 'label': 'Населений пункт', 'visits': 1, 'of_checkout': 100.0},
+        {'field': 'phone', 'label': 'Телефон', 'visits': 1, 'of_checkout': 100.0},
+    ]
+    assert report['orders'] == 3
+    payments = {(p['channel'], p['payment_method']): p for p in report['payments']}
+    # Замовлення з бота в звіт каналів не потрапляють.
+    assert set(payments) == {('miniapp', 'card'), ('miniapp', 'cod'), ('site', 'cod')}
+    assert payments[('miniapp', 'card')] == {'channel': 'miniapp', 'payment_method': 'card', 'label': 'Переказ на картку',
+                                             'orders': 2, 'completed': 1, 'cancelled': 1, 'in_progress': 0, 'completion': 50.0}
+    assert payments[('miniapp', 'cod')]['completion'] == 100.0
+    assert payments[('site', 'cod')]['in_progress'] == 1 and payments[('site', 'cod')]['completion'] is None
+    site = (await env.get('/api/storefront/funnel?days=7', headers=staff)).json()
+    assert site['channel'] == 'site' and site['steps'][0]['visits'] == 1 and site['field_errors'] == [] and site['orders'] == 1
+    assert (await env.get('/api/storefront/funnel?channel=ios', headers=staff)).status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_page_html_before_javascript_lists_products_for_crawlers(env):
     from shop.services import seo
     category = await seo.body_for(env.repo, '/catalog/1-ridyny')

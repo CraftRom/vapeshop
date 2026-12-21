@@ -20,3 +20,5 @@
 .funnel-table th, .funnel-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
 .funnel-table th:first-child, .funnel-table td:first-child { text-align: left; }
 @media (max-width: 640px) { .funnel-step { grid-template-columns: minmax(0, 1fr) auto; } .funnel-bar { grid-column: 1 / -1; grid-row: 2; } }
+.funnel-filters { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.funnel-page .card { overflow-x: auto; }

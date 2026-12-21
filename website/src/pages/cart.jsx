@@ -6,7 +6,7 @@ import {
 } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
 import { useLeaving } from '../motion.js'
-import { track } from '../funnel.js'
+import { track, trackFieldErrors } from '../funnel.js'
 const AlsoBought = lazy(() => import('../growth.jsx').then((m) => ({ default: m.AlsoBought }), () => ({ default: () => null })))
 
 // ------------------------------------------------------------------ кошик
@@ -248,6 +248,7 @@ export function Checkout() {
     const found = validate(form, delivery)
     setErrors(found)
     if (Object.keys(found).length) {
+      trackFieldErrors(Object.keys(found))
       document.getElementById(Object.keys(found)[0])?.focus()
       return
     }

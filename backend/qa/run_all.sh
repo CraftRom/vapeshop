@@ -95,6 +95,7 @@ run_node() {
 echo
 echo "Вітрина"
 run_node attribution tests/attribution.mjs
+run_node funnel tests/funnel.mjs
 run_node cart-response tests/cart-response.mjs
 run_node catalog-order tests/catalog-order.mjs
 run_node wishlist-state tests/wishlist-state.mjs
@@ -145,6 +146,7 @@ run_node commerce-dom tests/commerce.dom.mjs dashboard
 run_node orders-attention tests/orders-attention.dom.mjs dashboard
 run_node catalog-import tests/catalog-import.dom.mjs dashboard
 run_node backups-ui tests/backups.dom.mjs dashboard
+run_node funnel-ui tests/funnel.dom.mjs dashboard
 run_node instructions-ui tests/instructions.dom.mjs dashboard
 run_node env-manager-ui tests/env-manager.dom.mjs dashboard
 run_node bots-ui tests/bots.dom.mjs dashboard

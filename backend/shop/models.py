@@ -1003,17 +1003,21 @@ class ProductReview(Base):
 
 
 class SiteFunnelEvent(Base):
-    """Крок воронки сайту: один рядок на день, крок і анонімний візит.
+    """Крок воронки сайту або Mini App: один рядок на день, канал, крок і анонімний візит.
 
     visitor — хеш випадкового id вкладки (sessionStorage), без cookies й без
     звʼязку з покупцем; повтор того самого кроку в той самий день не рахується.
+    channel — site | miniapp. detail — назва поля для кроку field_error
+    (лише назва, ніколи не вміст), для інших кроків порожньо.
     """
     __tablename__ = "site_funnel_events"
-    __table_args__ = (UniqueConstraint("day", "step", "visitor", name="uq_site_funnel_key"),
-                      Index("ix_site_funnel_day_step", "day", "step"))
+    __table_args__ = (UniqueConstraint("day", "channel", "step", "visitor", "detail", name="uq_site_funnel_event"),
+                      Index("ix_site_funnel_day_channel_step", "day", "channel", "step"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     day: Mapped[date] = mapped_column(Date, nullable=False)
     step: Mapped[str] = mapped_column(String(16), nullable=False)
     visitor: Mapped[str] = mapped_column(String(32), nullable=False)
     source: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
+    channel: Mapped[str] = mapped_column(String(8), nullable=False, default="site", server_default="site")
+    detail: Mapped[str] = mapped_column(String(24), nullable=False, default="", server_default="")

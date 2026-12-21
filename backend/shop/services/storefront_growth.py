@@ -177,8 +177,18 @@ async def approved_reviews(session, product_id: int, *, offset=0, limit=10) -> l
 # ------------------------------------------------------------------ воронка
 
 FUNNEL_STEPS = ("visit", "view_item", "add_to_cart", "begin_checkout", "purchase")
-FUNNEL_LABELS = {"visit": "Відвідали сайт", "view_item": "Переглянули товар", "add_to_cart": "Додали в кошик",
+FUNNEL_LABELS = {"visit": "Відвідали", "view_item": "Переглянули товар", "add_to_cart": "Додали в кошик",
                  "begin_checkout": "Почали оформлення", "purchase": "Оформили замовлення"}
+FUNNEL_CHANNELS = ("site", "miniapp")
+# Помилка поля на оформленні: лише назва поля зі списку, ніколи не вміст.
+# Назви спільні для сайту й Mini App, щоб звіт порівнював однакове.
+FIELD_ERROR = "field_error"
+CHECKOUT_FIELDS = {"surname": "Прізвище", "name": "Імʼя", "phone": "Телефон", "city": "Населений пункт",
+                   "address": "Відділення або адреса", "street": "Вулиця", "house": "Будинок",
+                   "age": "Підтвердження віку", "terms": "Згода з офертою"}
+# Канал замовлення в attribution.channel → канал воронки.
+ORDER_CHANNELS = {m.WEBSITE_CHANNEL: "site", "telegram_miniapp": "miniapp"}
+PAYMENT_LABELS = {"cod": "Накладений платіж", "card": "Переказ на картку"}
 _VISITOR = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 _SOURCE = re.compile(r"^[a-z0-9._-]{1,40}$")
 
@@ -196,19 +206,28 @@ def clean_source(raw: str) -> str:
     return value if _SOURCE.fullmatch(value) else ""
 
 
-async def record_step(session, step: str, raw_visitor: str, source: str = "", *, day: date | None = None) -> bool:
-    """Записує крок воронки; повтор того самого кроку за день ігнорується."""
-    if step not in FUNNEL_STEPS:
+async def record_step(session, step: str, raw_visitor: str, source: str = "", *, day: date | None = None,
+                      channel: str = "site", field: str = "") -> bool:
+    """Записує крок воронки; повтор того самого кроку (і поля) за день ігнорується."""
+    if channel not in FUNNEL_CHANNELS:
         return False
+    if step == FIELD_ERROR:
+        if field not in CHECKOUT_FIELDS:
+            return False
+    elif step not in FUNNEL_STEPS:
+        return False
+    else:
+        field = ""
     day = day or datetime.now(UTC).date()
     visitor = visitor_key(raw_visitor, day)
     if not visitor:
         return False
     exists = await session.scalar(select(m.SiteFunnelEvent.id).where(
-        m.SiteFunnelEvent.day == day, m.SiteFunnelEvent.step == step, m.SiteFunnelEvent.visitor == visitor))
+        m.SiteFunnelEvent.day == day, m.SiteFunnelEvent.channel == channel, m.SiteFunnelEvent.step == step,
+        m.SiteFunnelEvent.visitor == visitor, m.SiteFunnelEvent.detail == field))
     if exists:
         return False
-    session.add(m.SiteFunnelEvent(day=day, step=step, visitor=visitor,
+    session.add(m.SiteFunnelEvent(day=day, step=step, visitor=visitor, channel=channel, detail=field,
                                   source=clean_source(source) if step == "visit" else ""))
     try:
         await session.commit()
@@ -218,11 +237,13 @@ async def record_step(session, step: str, raw_visitor: str, source: str = "", *,
     return True
 
 
-async def funnel_report(session, since: date, until: date) -> dict:
-    """Кроки з кількістю візитів, конверсією від першого кроку й від попереднього."""
+async def funnel_report(session, since: date, until: date, channel: str = "site") -> dict:
+    """Кроки з кількістю візитів, конверсією від першого кроку й від попереднього,
+    джерела, дні й поля, на яких покупці отримували помилку."""
+    scope = (m.SiteFunnelEvent.day >= since, m.SiteFunnelEvent.day <= until, m.SiteFunnelEvent.channel == channel)
     rows = (await session.execute(
         select(m.SiteFunnelEvent.day, m.SiteFunnelEvent.step, func.count(m.SiteFunnelEvent.id))
-        .where(m.SiteFunnelEvent.day >= since, m.SiteFunnelEvent.day <= until)
+        .where(*scope, m.SiteFunnelEvent.step.in_(FUNNEL_STEPS))
         .group_by(m.SiteFunnelEvent.day, m.SiteFunnelEvent.step))).all()
     totals: Counter = Counter()
     days: dict[str, dict] = {}
@@ -231,10 +252,16 @@ async def funnel_report(session, since: date, until: date) -> dict:
         days.setdefault(day.isoformat(), {s: 0 for s in FUNNEL_STEPS})[step] = int(count)
     sources = (await session.execute(
         select(m.SiteFunnelEvent.source, func.count(m.SiteFunnelEvent.id))
-        .where(m.SiteFunnelEvent.day >= since, m.SiteFunnelEvent.day <= until, m.SiteFunnelEvent.step == "visit")
+        .where(*scope, m.SiteFunnelEvent.step == "visit")
         .group_by(m.SiteFunnelEvent.source)
         .order_by(func.count(m.SiteFunnelEvent.id).desc()).limit(12))).all()
+    errors = (await session.execute(
+        select(m.SiteFunnelEvent.detail, func.count(m.SiteFunnelEvent.id))
+        .where(*scope, m.SiteFunnelEvent.step == FIELD_ERROR)
+        .group_by(m.SiteFunnelEvent.detail)
+        .order_by(func.count(m.SiteFunnelEvent.id).desc()))).all()
     first = totals[FUNNEL_STEPS[0]]
+    started = totals["begin_checkout"]
     steps, previous = [], None
     for step in FUNNEL_STEPS:
         value = totals[step]
@@ -242,6 +269,40 @@ async def funnel_report(session, since: date, until: date) -> dict:
                       "of_first": round(value * 100 / first, 1) if first else None,
                       "of_previous": round(value * 100 / previous, 1) if previous else None})
         previous = value
-    return {"from": since.isoformat(), "to": until.isoformat(), "steps": steps,
+    return {"from": since.isoformat(), "to": until.isoformat(), "channel": channel, "steps": steps,
             "days": [{"day": d, **v} for d, v in sorted(days.items())],
-            "sources": [{"source": s or "direct", "visits": int(c)} for s, c in sources]}
+            "sources": [{"source": s or "direct", "visits": int(c)} for s, c in sources],
+            # Частка тих, хто почав оформлення й хоч раз отримав помилку цього поля.
+            "field_errors": [{"field": f, "label": CHECKOUT_FIELDS.get(f, f), "visits": int(c),
+                              "of_checkout": round(int(c) * 100 / started, 1) if started else None}
+                             for f, c in errors]}
+
+
+async def payment_report(session, since: datetime, until: datetime) -> list[dict]:
+    """Замовлення за каналом і способом оплати: скільки оформили, скільки скасовано,
+    скільки дійшло до оплати або відправлення. Відповідає на питання, який спосіб
+    оплати частіше доводить до продажу (а не лише до натискання «Підтвердити»)."""
+    channel = m.Order.attribution["channel"].as_string()
+    done = (m.OrderStatus.PAID, m.OrderStatus.SHIPPED, m.OrderStatus.DONE)
+    rows = (await session.execute(
+        select(channel, m.Order.payment_method, m.Order.status, func.count(m.Order.id))
+        .where(m.Order.created_at >= since, m.Order.created_at < until, channel.in_(ORDER_CHANNELS))
+        .group_by(channel, m.Order.payment_method, m.Order.status))).all()
+    table: dict[tuple, Counter] = {}
+    for raw_channel, method, status, count in rows:
+        key = (ORDER_CHANNELS[raw_channel], method or "")
+        bucket = table.setdefault(key, Counter())
+        bucket["orders"] += int(count)
+        if status == m.OrderStatus.CANCELLED:
+            bucket["cancelled"] += int(count)
+        elif status in done:
+            bucket["completed"] += int(count)
+    result = []
+    for (chan, method), c in sorted(table.items(), key=lambda kv: (FUNNEL_CHANNELS.index(kv[0][0]), -kv[1]["orders"])):
+        closed = c["completed"] + c["cancelled"]
+        result.append({"channel": chan, "payment_method": method, "label": PAYMENT_LABELS.get(method, method or "не вказано"),
+                       "orders": c["orders"], "completed": c["completed"], "cancelled": c["cancelled"],
+                       "in_progress": c["orders"] - closed,
+                       # Частка доведених до продажу серед уже закритих (без тих, що ще в роботі).
+                       "completion": round(c["completed"] * 100 / closed, 1) if closed else None})
+    return result
