@@ -775,6 +775,19 @@ class ShopSettingsIn(BaseModel):
     # нічого. Тому похідні поля відкидаємо мовчки й поіменно.
     model_config = ConfigDict(extra="forbid")
 
+    @field_validator("shipping_weekdays", "shipping_weekend", mode="after")
+    @classmethod
+    def _shipping_slots(cls, value):
+        """Проміжки відправок: «11:00–12:00, 18:00–19:00» (дефіс теж годиться)."""
+        from shop.services.schedule import normalize_slots
+        return normalize_slots(value)
+
+    @field_validator("shipping_cutoff_weekdays", "shipping_cutoff_weekend", mode="after")
+    @classmethod
+    def _shipping_cutoff(cls, value):
+        from shop.services.schedule import normalize_cutoff
+        return normalize_cutoff(value)
+
     @field_validator("salesdrive_status_map", "salesdrive_payment_map",
                      "salesdrive_shipping_map", mode="after")
     @classmethod
@@ -889,6 +902,11 @@ class ShopSettingsIn(BaseModel):
     site_hero_title: str | None = Field(None, max_length=120)
     site_hero_text: str | None = Field(None, max_length=400)
     support_hours: str | None = Field(None, max_length=200)
+    support_hours_2: str | None = Field(None, max_length=200)
+    shipping_weekdays: str | None = Field(None, max_length=120)
+    shipping_weekend: str | None = Field(None, max_length=120)
+    shipping_cutoff_weekdays: str | None = Field(None, max_length=10)
+    shipping_cutoff_weekend: str | None = Field(None, max_length=10)
     instagram_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
     telegram_channel_url: str | None = Field(None, max_length=255, pattern=r"^$|^https://")
     site_bot_id: int | None = Field(None, ge=0, le=10**12)
@@ -1037,6 +1055,11 @@ class ShopSettingsOut(BaseModel):
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""
+    support_hours_2: str = ""
+    shipping_weekdays: str = ""
+    shipping_weekend: str = ""
+    shipping_cutoff_weekdays: str = ""
+    shipping_cutoff_weekend: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
     site_bot_id: int = 0

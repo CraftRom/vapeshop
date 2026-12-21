@@ -20,6 +20,8 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
+from shop.services.schedule import support_lines
+
 MAX_BODY = 60000
 KEYS = ("offer", "privacy", "terms", "returns", "delivery", "payment", "about")
 TITLES = {
@@ -199,7 +201,7 @@ def seller_values(shop) -> dict:
         "SHOP_NAME": (getattr(shop, "site_name", "") or "").strip() or "Vapora", "MIN_AGE": str(shop.min_age), "CURRENCY": shop.currency,
         "DELIVERY_COST_FROM": str(shop.delivery_cost_from), "DELIVERY_DAYS": shop.delivery_days,
         "COD_PERCENT": _number(shop.cod_commission_percent), "COD_FIXED": _number(shop.cod_commission_fixed),
-        "SUPPORT_HOURS": shop.support_hours,
+        "SUPPORT_HOURS": "; ".join(support_lines(shop)),
     }
 
 

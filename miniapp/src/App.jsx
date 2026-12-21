@@ -21,6 +21,7 @@ import { SavePicker, WishlistPage, Wishlists, isSaved } from './screens/Wishlist
 import { Profile } from './screens/Profile'
 import { OrderSuccess } from './screens/OrderSuccess'
 import { StoreNavigation } from './StoreNavigation'
+import { ShippingSchedule } from './schedule.jsx'
 import {
   applyTheme, backButton, getInitData, hideMainButton, initDataSource, isTelegramContext,
   launchParamNames, notify, onThemeChange, ready, startTarget, waitForInitData,
@@ -955,7 +956,9 @@ initData: ${getInitData() ? `${getInitData().length} символів` : 'пор
       {tab === 'chat' && (
         supportOpen ? <SupportCenter backRef={supportBack} rooms={supportRooms.current} onBack={()=>setSupportOpen(false)} /> : chatOrder
           ? <ChatRoom key={chatOrder.id} config={config} order={chatOrder} onBack={() => setChatOrder(null)} onSupport={()=>setSupportOpen(true)} />
-          : <><button className="secondary support-entry" onClick={()=>setSupportOpen(true)}>Загальна підтримка</button><ResourceStatus resource={activeResource} label="Доступні чати" />
+          : <><button className="secondary support-entry" onClick={()=>setSupportOpen(true)}>Загальна підтримка</button>
+              {config?.support_hours?.length > 0 && <p className="hint support-hours"><span className="support-hours-label">Графік підтримки:</span>{config.support_hours.map((line) => <span key={line}>{line}</span>)}</p>}
+              <ShippingSchedule shipping={config?.shipping} className="shipping-card" /><ResourceStatus resource={activeResource} label="Доступні чати" />
               {activeOrders && <ChatList config={config} orders={activeOrders} onOpen={setChatOrder} />}</>
       )}
       {tab === 'profile' && (

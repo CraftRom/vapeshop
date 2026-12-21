@@ -159,6 +159,11 @@ class ShopSettings:
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""
+    support_hours_2: str = ""
+    shipping_weekdays: str = ""
+    shipping_weekend: str = ""
+    shipping_cutoff_weekdays: str = ""
+    shipping_cutoff_weekend: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
     # Бот для посилань сайту: 0 — основний, інакше bot_id додаткового бота.

@@ -3,6 +3,7 @@ import { Link, useRoute, usePageMeta } from '../router.jsx'
 import { api, date, useConfig, useLoad } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, NotFound, Photo, Text, headingId } from '../ui.jsx'
 import { PostCard } from './shop.jsx'
+import { ShippingSchedule } from '../schedule.jsx'
 
 // ------------------------------------------------------------------ блог
 
@@ -89,6 +90,7 @@ const LABELS = { delivery: 'Доставка', payment: 'Оплата', returns:
 /** Спільний шаблон довідкових і юридичних сторінок (тексти — з панелі «Документи»). */
 export function DocPage({ docKey }) {
   const doc = useLoad(() => api(`/api/public/pages/${docKey}`), [docKey])
+  const config = useConfig()
   usePageMeta(doc.data?.title || LABELS[docKey])
   const siblings = GROUPS[docKey] || []
   return (
@@ -99,6 +101,7 @@ export function DocPage({ docKey }) {
         <article className="card article">
           <h1>{doc.data.title}</h1>
           {doc.data.legal && !doc.data.seller_ready && <p className="notice warn">Реквізити продавця ще заповнюються. Перед покупкою уточніть їх у менеджера.</p>}
+          {docKey === 'delivery' && <ShippingSchedule shipping={config.data?.shipping} />}
           <Text>{doc.data.body}</Text>
           {doc.data.updated_at && <p className="fine">Оновлено {date(doc.data.updated_at)}</p>}
         </article>
@@ -129,7 +132,7 @@ export function Contacts() {
             <dl className="specs plain">
               {c.phone && <div><dt>Телефон</dt><dd><a href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>{c.phone}</a></dd></div>}
               {c.email && <div><dt>Пошта</dt><dd><a href={`mailto:${c.email}`}>{c.email}</a></dd></div>}
-              {c.hours && <div><dt>Графік</dt><dd>{c.hours}</dd></div>}
+              {(c.hours_lines?.length || c.hours) && <div><dt>Графік підтримки</dt><dd>{(c.hours_lines || [c.hours]).map((line, i) => <span key={line} className="hours-line">{i > 0 && <br />}{line}</span>)}</dd></div>}
               {c.address && <div><dt>Адреса для листування</dt><dd>{c.address}</dd></div>}
             </dl>
             <div className="hero-actions">
@@ -138,6 +141,7 @@ export function Contacts() {
             </div>
             {(c.instagram || c.telegram_channel) && <p className="fine">Ми в мережах: {c.instagram && <a href={c.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>}{c.instagram && c.telegram_channel && ' · '}{c.telegram_channel && <a href={c.telegram_channel} target="_blank" rel="noopener noreferrer">Telegram-канал</a>}</p>}
           </section>
+          {config.data?.shipping && <ShippingSchedule shipping={config.data.shipping} className="card" />}
           <section className="card accordion" aria-labelledby="faq-title">
             <h2 id="faq-title">Часті питання</h2>
             {faq.map(([qq, a]) => <details key={qq}><summary>{qq}</summary><p>{a}</p></details>)}

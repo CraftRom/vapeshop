@@ -501,7 +501,7 @@ export function Footer() {
           {c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>{c.phone}</a>}
           {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
           {c.bot && <a href={c.bot} target="_blank" rel="noopener noreferrer">Telegram</a>}
-          {c.hours && <span className="muted">{c.hours}</span>}
+          {(c.hours_lines || (c.hours ? [c.hours] : [])).map((line) => <span key={line} className="muted">{line}</span>)}
           <Link to="/contacts">Усі контакти</Link>
         </div>
       </div>

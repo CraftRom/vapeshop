@@ -611,3 +611,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   body:has(.checkout-form) .site-footer { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
   body:has(.sticky-buy) .site-footer { padding-bottom: calc(var(--s5) + 68px + 64px + env(safe-area-inset-bottom)); }
 }
+
+/* Відправки замовлень (Налаштування → Сайт), schedule.jsx */
+.shipping-schedule { margin: 0 0 var(--s4); }
+.shipping-schedule-title { margin-top: 0; }
+.shipping-day-title { margin: var(--s3) 0 var(--s1); font-weight: 600; }
+.shipping-day ul { margin: 0; padding-left: 1.25em; }
+.shipping-day li { margin: 2px 0; }
+.shipping-cutoff { margin: var(--s3) 0 0; }
