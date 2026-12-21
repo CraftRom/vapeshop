@@ -516,8 +516,11 @@ export function Footer() {
 export function BottomNav() {
   const cart = useStore(cartStore)
   const favorites = useStore(favoritesStore)
+  const { path } = useRoute()
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
   const bump = useBump(count)
+  // На оформленні — без зайвих виходів: шапка й крихти лишаються, нижня панель ні.
+  if (path === '/checkout') return null
   return (
     <nav className="bottom-nav" aria-label="Швидка навігація">
       <Link to="/"><Icon name="home" size={24} /><span>Головна</span></Link>
