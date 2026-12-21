@@ -277,8 +277,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .notice { padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: var(--soft); border: 1px solid var(--line); }
 .notice.warn { background: var(--warn-bg); border-color: #FCD34D; color: #451A03; }
 .notice ul { margin: var(--s2) 0 0; padding-left: var(--s5); }
-.steps .chip { pointer-events: auto; }
 .promo { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s3) 0; }
+.promo-toggle { margin: var(--s2) 0 var(--s3); }
+.options li.active { background: var(--soft); outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Телефон: підсумок усередині форми, перед кнопкою «Підтвердити» */
+.inline-summary { border-top: 1px solid var(--line); padding-top: var(--s4); }
+.inline-summary h2 { font-size: 18px; }
 
 /* ---------- кошик */
 .lines { list-style: none; margin: 0; padding: 0; }
@@ -296,6 +300,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .total strong { font-size: 22px; }
 .mini-lines { list-style: none; padding: 0; margin: 0 0 var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
 .mini-lines li { display: flex; justify-content: space-between; gap: var(--s3); font-size: 14px; }
+.mini-lines li > span:last-child { white-space: nowrap; flex-shrink: 0; }
 .row-link { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 48px; color: var(--text); text-decoration: none; font-weight: 600; transition: color var(--t-hover) var(--ease); }
 .rows .row-link + .row-link { border-top: 1px solid var(--soft); }
 .row-link:hover { color: var(--accent); }
@@ -599,5 +604,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .sticky-buy .price s { font-size: 13px; }
   .sticky-buy .btn { flex: none; min-height: var(--h); padding: 0 var(--s5); }
   /* панель не закриває кінець сторінки: підвал на сторінці товару отримує її висоту знизу */
+  /* оформлення без нижньої панелі: підвалу не потрібен відступ під неї */
+  body:has(.checkout-form) .site-footer { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
   body:has(.sticky-buy) .site-footer { padding-bottom: calc(var(--s5) + 68px + 64px + env(safe-area-inset-bottom)); }
 }

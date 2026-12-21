@@ -21,7 +21,7 @@ test('checkout validates the form before any order request', async () => {
   const app = mount({ path: '/checkout', storage: cart, routes: (url) => url.pathname === '/api/web/checkout/quote' ? response(QUOTE) : null })
   try {
     await waitFor(() => byText(app.document, 'button', 'Підтвердити замовлення'))
-    assert.equal(app.document.querySelectorAll('.steps .chip').length, 4)
+    assert.equal(app.document.querySelector('.steps'), null, 'псевдокроків-якорів більше немає')
     byText(app.document, 'button', 'Підтвердити замовлення').click()
     await waitFor(() => app.document.querySelector('[aria-invalid="true"]'))
     assert.equal(app.document.activeElement.id, 'contact_surname')
@@ -190,6 +190,9 @@ test('a rejected promo can be corrected on the same checkout page', async () => 
   try {
     const input = () => app.document.querySelector('#promo')
     await waitFor(() => byText(app.document, 'button', 'Підтвердити замовлення'))
+    assert.equal(input(), null, 'поле промокоду сховане за посиланням')
+    byText(app.document, 'button', 'Маю промокод').click()
+    await waitFor(() => input())
     type(app.window, input(), 'BAD')
     byText(app.document, 'button', 'Застосувати').click()
     await waitFor(() => app.document.querySelector('.summary [role=alert]'))
