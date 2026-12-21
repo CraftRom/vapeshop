@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useSyncExternalStore } from 'react'
+import { useMemo, useRef, useState, useEffect, useSyncExternalStore } from 'react'
 import { useConfig } from './core.js'
 import { FESTIVE_ART } from './festiveArt.js'
 import './Snow.css'
@@ -30,6 +30,34 @@ function useMedia(query) {
     return () => list.removeEventListener?.('change', update)
   }, [query])
   return matches
+}
+
+/**
+ * Сніг падає через Web Animations API з готовими числами, а не через CSS @keyframes зі
+ * змінними (var(--drift) тощо): такі keyframes Chrome перераховує в основному потоці
+ * кожного кадру, і на слабкому телефоні це сповільнювало відгук на дотик. Погойдування —
+ * на справжньому елементі <b>, а не на ::before: анімація псевдоелемента теж не йде
+ * повністю на композитор. Параметри — ті самі CSS-змінні в style кожної сніжинки.
+ */
+function useFalling(layer, flakes, show) {
+  useEffect(() => {
+    if (!show) return undefined
+    const running = []
+    layer.current?.querySelectorAll(':scope > i').forEach((flake, i) => {
+      const f = flakes[i]
+      const disk = flake.firstElementChild
+      if (!f || !disk || typeof flake.animate !== 'function') return
+      const loop = { delay: parseFloat(f['--delay']) * 1000, iterations: Infinity }
+      running.push(flake.animate(
+        [{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(${f['--drift']}, calc(60vh + 24px), 0)` }],
+        { ...loop, duration: parseFloat(f['--duration']) * 1000, easing: 'linear' }))
+      const amp = f['--amp']
+      running.push(disk.animate(
+        [{ transform: `translate3d(-${amp}, 0, 0) scale(.94)` }, { transform: 'translate3d(0, 0, 0) scale(1.04)' }, { transform: `translate3d(${amp}, 0, 0) scale(.94)` }],
+        { ...loop, duration: parseFloat(f['--sway']) * 1000, direction: 'alternate', easing: 'ease-in-out' }))
+    })
+    return () => running.forEach((animation) => animation.cancel())
+  }, [layer, flakes, show])
 }
 
 /**
@@ -82,9 +110,12 @@ export function Snow() {
       for (const name of Object.keys(FESTIVE_ART)) root.style.removeProperty(name)
     }
   }, [festive])
-  if (!festive || reduced || off) return null
+  const layer = useRef(null)
+  const show = festive && !reduced && !off
+  useFalling(layer, flakes, show)
+  if (!show) return null
   return <>
-    <div className="snow" aria-hidden="true">{flakes.map((style, i) => <i key={i} style={style} />)}</div>
+    <div className="snow" aria-hidden="true" ref={layer}>{flakes.map((style, i) => <i key={i} style={style}><b /></i>)}</div>
     <ButtonFlurry />
   </>
 }

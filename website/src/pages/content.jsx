@@ -22,7 +22,7 @@ export function Blog() {
     <>
       <Breadcrumbs items={[{ label: 'Блог' }]} />
       <h1>Блог</h1>
-      <form className="search-page" role="search" onSubmit={(e) => { e.preventDefault(); nav({ q: draft.trim() }) }}>
+      <form className="search-page" role="search" aria-label="Пошук у блозі" onSubmit={(e) => { e.preventDefault(); nav({ q: draft.trim() }) }}>
         <label className="sr-only" htmlFor="blog-q">Пошук статей</label>
         <input id="blog-q" type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Пошук статей" />
         <button className="btn" type="submit">Знайти</button>

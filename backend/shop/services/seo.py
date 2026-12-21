@@ -192,9 +192,11 @@ class Context:
 _MEDIA = re.compile(r"^/media/((?:(?:products|categories|blog|broadcasts|promo|site|other)/)?[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$", re.I)
 PHOTO_WIDTHS = (320, 480, 640, 960, 1600)
 BIG_PHOTO_SIZES = "(max-width: 900px) calc(100vw - 24px), min(calc(100vw - 512px), 930px)"
+# Фото картки в сітці товарів (SIZES[''] в ui.jsx) — для першої картки категорії.
+CARD_PHOTO_SIZES = "(max-width: 900px) calc(50vw - 40px), (max-width: 1200px) calc(33vw - 50px), min(calc(25vw - 50px), 310px)"
 
 
-def preload_photo(src: str) -> str:
+def preload_photo(src: str, sizes: str = BIG_PHOTO_SIZES) -> str:
     """<link rel=preload> для фото першого екрана: браузер почне качати його ще до JS."""
     if not src:
         return ""
@@ -203,7 +205,7 @@ def preload_photo(src: str) -> str:
         base = "/api/public/media/" + media.group(1)
         srcset = ", ".join(f"{base}?w={w} {w}w" for w in PHOTO_WIDTHS)
         return (f'<link rel="preload" as="image" href="{e(base + "?w=960")}" imagesrcset="{e(srcset)}" '
-                f'imagesizes="{e(BIG_PHOTO_SIZES)}" fetchpriority="high" />')
+                f'imagesizes="{e(sizes)}" fetchpriority="high" />')
     if src.startswith("/") and not src.startswith("//"):
         return f'<link rel="preload" as="image" href="{e(src)}" fetchpriority="high" />'
     return ""  # чужий хост: preload без preconnect мало що дає, а CSP може його не пустити
@@ -215,7 +217,7 @@ def render(meta: dict, ctx: Context) -> str:
             f'<meta name="description" content="{e(meta["description"])}" />',
             '<meta name="robots" content="noindex, follow" />' if meta.get("noindex") else
             '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />']
-    if preload := preload_photo(meta.get("preload_image", "")):
+    if preload := preload_photo(meta.get("preload_image", ""), meta.get("preload_sizes", BIG_PHOTO_SIZES)):
         tags.append(preload)
     if ctx.verification:
         tags.append(f'<meta name="google-site-verification" content="{e(ctx.verification)}" />')
@@ -418,6 +420,17 @@ def _plural(n: int, one: str, few: str, many: str) -> str:
     return one if n % 10 == 1 else few if 2 <= n % 10 <= 4 else many
 
 
+def _first_card_preload(products) -> dict:
+    """Preload фото першої картки сітки — лише якщо в неї є фото (інакше LCP — текст).
+
+    Перша картка — як у Listing (website/src/pages/shop.jsx): за замовчуванням товари в
+    наявності йдуть першими, порядок усередині — як у каталозі.
+    """
+    first = next((p for p in products if int(p.stock or 0) > 0), products[0] if products else None)
+    photo = _photo(first) if first else ""
+    return {"preload_image": photo, "preload_sizes": CARD_PHOTO_SIZES} if photo else {}
+
+
 def _category_meta(category, ctx: Context, products=()) -> dict:
     """Категорія — CollectionPage зі списком товарів (як сторінка бренду в ACCORD)."""
     path = category_path(category)
@@ -428,6 +441,8 @@ def _category_meta(category, ctx: Context, products=()) -> dict:
     return {"title": ctx.title(category.seo_title or category.name), "og_title": category.name,
             "description": _text(description, DESCRIPTION_LIMIT), "canonical": path,
             "image": next((_photo(p) for p in products if _photo(p)), ""),
+            # Фото першої картки — LCP на телефоні: без preload браузер знаходить його лише після JS.
+            **_first_card_preload(products),
             "json_ld": _collection(ctx, path, category.name, products,
                                    [("Головна", "/"), ("Каталог", "/catalog"), (category.name, path)])}
 
@@ -443,6 +458,7 @@ def _subcategory_meta(category, sub, ctx: Context, products=()) -> dict:
     return {"title": ctx.title(title), "og_title": sub.name,
             "description": _text(description, DESCRIPTION_LIMIT), "canonical": path,
             "image": next((_photo(p) for p in products if _photo(p)), ""),
+            **_first_card_preload(products),
             "json_ld": _collection(ctx, path, sub.name, products,
                                    [("Головна", "/"), ("Каталог", "/catalog"),
                                     (category.name, category_path(category)), (sub.name, path)])}

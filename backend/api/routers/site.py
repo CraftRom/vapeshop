@@ -298,7 +298,7 @@ async def _media_response(relative: str, w: int | None):
     path = media_store.path_of(relative)
     if path is None:
         raise HTTPException(404, "Фото немає")
-    headers = {"Cache-Control": "public, max-age=2592000, immutable", "X-Content-Type-Options": "nosniff"}
+    headers = {"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
     if w is not None:
         if w not in image_variants.WIDTHS:
             raise HTTPException(422, "Ширина: " + ", ".join(map(str, image_variants.WIDTHS)))

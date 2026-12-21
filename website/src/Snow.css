@@ -13,30 +13,19 @@
   -webkit-mask-image: linear-gradient(to bottom, #000 66.6%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 66.6%, transparent 100%);
 }
-/* <i> падає вниз, його ::before погойдується вбік і ледь «дихає» — незалежні анімації
-   transform, як справжня сніжинка. Розмір, швидкість і прозорість залежать від «глибини»:
-   дальні дрібні й повільні, ближні — більші, швидші й ширше погойдуються. */
+/* <i> падає вниз, а <b> у ньому погойдується вбік і ледь «дихає» — незалежні рухи, як у
+   справжньої сніжинки. Анімації запускає Snow.jsx (useFalling) через Web Animations API.
+   Розмір і прозорість залежать від «глибини»: дальні дрібні й бліді, ближні — більші. */
 .snow i {
   --size: calc(var(--flake) * var(--k));
   position: absolute; top: -12px; left: var(--x); width: var(--size); height: var(--size);
   opacity: var(--opacity); will-change: transform;
-  animation: snow-fall var(--duration) linear var(--delay) infinite;
 }
-.snow i::before {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
+.snow b {
+  position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle at 42% 38%, #FFFFFF 0 40%, rgba(255, 255, 255, .92) 58%, rgba(236, 243, 250, .6) 74%, rgba(236, 243, 250, 0) 76%);
   box-shadow: 0 0 calc(var(--size) * .5) rgba(86, 118, 158, .32), 0 1px 2px rgba(86, 118, 158, .22);
   will-change: transform;
-  animation: snow-sway var(--sway) ease-in-out var(--delay) infinite alternate;
-}
-@keyframes snow-fall {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(var(--drift), calc(60vh + 24px), 0); }
-}
-@keyframes snow-sway {
-  0% { transform: translate3d(calc(var(--amp) * -1), 0, 0) scale(.94); }
-  50% { transform: translate3d(0, 0, 0) scale(1.04); }
-  100% { transform: translate3d(var(--amp), 0, 0) scale(.94); }
 }
 
 /* --- сніг на кнопках і картках: лежить по формі елемента ---

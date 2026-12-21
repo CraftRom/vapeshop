@@ -216,7 +216,9 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
   )
   return (
     <section className="listing" aria-label={title || 'Товари'}>
-      {title && <h2>{title}</h2>}
+      {/* Заголовки карток — h3: без h2 над ними (категорія, пошук) порядок заголовків рветься
+          для читачів екрана. Видимий заголовок там зайвий — його дає h1 сторінки. */}
+      {title ? <h2>{title}</h2> : <h2 className="sr-only">Товари</h2>}
       {subcategories.length > 0 && (
         <div className="chips" role="group" aria-label="Підкатегорії">
           {subHref ? <>
@@ -274,7 +276,7 @@ export function Search() {
     <>
       <Breadcrumbs items={[{ label: 'Пошук' }]} />
       <h1>Пошук</h1>
-      <form className="search-page" role="search" onSubmit={submit}>
+      <form className="search-page" role="search" aria-label="Пошук товарів" onSubmit={submit}>
         <label htmlFor="search-page-q" className="sr-only">Назва, категорія або артикул</label>
         <input id="search-page-q" type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Назва, категорія або артикул" autoFocus={!q} />
         <button className="btn primary" type="submit">Знайти</button>

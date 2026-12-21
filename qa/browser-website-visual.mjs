@@ -14,7 +14,7 @@
 import { chromium } from 'playwright'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ORIGIN, ROOT, products, serveSite } from './website-fixture.mjs'
+import { ORIGIN, ROOT, config, products, serveSite } from './website-fixture.mjs'
 
 const HERE = new URL('./', import.meta.url).pathname
 const BASELINE = join(HERE, 'visual', 'website')
@@ -52,6 +52,10 @@ const PAGES = [
   ['product', '/product/3-pozytsiia-3'],
   ['cart', '/cart', cart],
   ['checkout', '/checkout', cart],
+  // Новорічний режим: шапки снігу, кульки, замет над підвалом, сніжинка в навігації. Падаючого
+  // снігу на знімку немає (reducedMotion: reduce) — він випадковий і рухається.
+  ['home-festive', '/', null, { festive: true }],
+  ['product-festive', '/product/3-pozytsiia-3', null, { festive: true }],
 ]
 const VIEWPORTS = [
   ['desktop', { viewport: { width: 1280, height: 800 } }],
@@ -93,7 +97,7 @@ async function compare(page, actual, expected) {
 try {
   const blank = await (await browser.newContext()).newPage()
   for (const [vname, device] of VIEWPORTS) {
-    for (const [name, path, lines] of PAGES) {
+    for (const [name, path, lines, siteConfig] of PAGES) {
       const label = `${name}-${vname}`
       const context = await browser.newContext({ ...device, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'uk-UA', timezoneId: 'Europe/Kyiv', colorScheme: 'light', bypassCSP: true })
       await context.addInitScript((cartLines) => {
@@ -106,7 +110,7 @@ try {
       await page.clock.setFixedTime(new Date('2026-12-15T12:00:00+02:00'))
       const errors = []
       page.on('pageerror', (error) => errors.push(error.message))
-      await serveSite(context, { head, files })
+      await serveSite(context, { head, files, overrides: siteConfig ? { '/api/public/site-config': { ...config, ...siteConfig } } : {} })
       await page.goto(ORIGIN + path, { waitUntil: 'networkidle' })
       await page.evaluate(async () => {
         await document.fonts.ready

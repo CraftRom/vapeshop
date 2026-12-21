@@ -71,7 +71,12 @@ test('falling snow stays in the top of the screen: full to 40 %, melting by 60 %
   const css = readdirSync(assets).filter((n) => n.endsWith('.css')).map((n) => readFileSync(new URL(n, assets), 'utf8')).join('')
   assert.match(css, /\.snow\{[^}]*height:60vh/)
   assert.match(css, /\.snow\{[^}]*mask-image:linear-gradient\((to bottom,)?#000 66\.6%,(transparent|#0000)( 100%)?\)/)
-  assert.match(css, /translate3d\(var\(--drift\), ?calc\(60vh \+ 24px\), ?0\)/)
+  // Падіння — через Web Animations API (Snow.jsx, useFalling) на всю висоту шару, а не CSS
+  // @keyframes зі змінними: такі Chrome перераховує в основному потоці кожного кадру.
+  assert.doesNotMatch(css, /@keyframes snow-(fall|sway)/)
+  const { readFileSync: read } = await import('node:fs')
+  const jsx = read(new URL('../src/Snow.jsx', import.meta.url), 'utf8')
+  assert.match(jsx, /translate3d\(\$\{f\['--drift'\]\}, calc\(60vh \+ 24px\), 0\)/)
   // Розмір сніжинки — від розміру екрана, а не фіксовані пікселі.
   assert.match(css, /--flake:clamp\(/)
 })

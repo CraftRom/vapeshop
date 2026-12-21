@@ -369,7 +369,7 @@ function SearchBox({ compact = false }) {
   }
   const showHistory = open && !q.trim() && history.length > 0
   return (
-    <form className={`search ${compact ? 'compact' : ''}`} role="search" onSubmit={submit} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+    <form className={`search ${compact ? 'compact' : ''}`} role="search" aria-label="Пошук у каталозі" onSubmit={submit} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
       <Icon name="search" size={18} />
       <label className="sr-only" htmlFor={listId + '-input'}>Пошук у каталозі</label>
       <input id={listId + '-input'} type="search" placeholder="Пошук у каталозі" value={q} autoComplete="off"
