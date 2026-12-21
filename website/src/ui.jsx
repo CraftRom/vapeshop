@@ -465,19 +465,40 @@ export function Header() {
 export function Footer() {
   const config = useConfig()
   const name = config.data?.shop_name || 'Vapora'
+  const c = config.data?.contacts || {}
+  const age = config.data?.min_age || 18
   return (
     <footer className="site-footer">
-      <div className="wrap footer-row">
-        <strong>{name}</strong>
-        <nav aria-label="Довідка">
-          <Link to="/contacts">Контакти</Link>
+      <div className="wrap footer-grid">
+        <div className="footer-brand">
+          <strong className="footer-logo">{name}</strong>
+          <p className="muted">Оригінальна продукція з доставкою Новою поштою по Україні.</p>
+          <p className="footer-age">{age}+ · продаж лише повнолітнім</p>
+        </div>
+        <nav aria-label="Покупцям">
+          <h2 className="footer-title">Покупцям</h2>
           <Link to="/delivery">Доставка</Link>
+          <Link to="/payment">Оплата</Link>
           <Link to="/returns">Повернення</Link>
+          <Link to="/about">Про магазин</Link>
+        </nav>
+        <nav aria-label="Документи">
+          <h2 className="footer-title">Документи</h2>
           <Link to="/offer">Оферта</Link>
           <Link to="/terms">Умови</Link>
           <Link to="/privacy">Конфіденційність</Link>
         </nav>
-        <span className="muted">{config.data?.min_age || 18}+ · продаж лише повнолітнім</span>
+        <div className="footer-contacts">
+          <h2 className="footer-title">Контакти</h2>
+          {c.phone && <a href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>{c.phone}</a>}
+          {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
+          {c.bot && <a href={c.bot} target="_blank" rel="noopener noreferrer">Telegram</a>}
+          {c.hours && <span className="muted">{c.hours}</span>}
+          <Link to="/contacts">Усі контакти</Link>
+        </div>
+      </div>
+      <div className="wrap footer-bottom">
+        <span className="muted">© {new Date().getFullYear()} {name}</span>
         <SnowToggle />
       </div>
     </footer>

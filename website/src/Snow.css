@@ -69,7 +69,7 @@
 /* Вкладки й фільтри-«таблетки» (.chip): сніг по півкруглих краях, дрібніший — бурульки не
    дістають до тексту низької (36px) кнопки. Активна вкладка темна — на ній обʼємна шапка,
    на білих — світла, як на білих кнопках. */
-.festive .chip::before { --snow-r: 18px; --snow-t: 4px; background-image: var(--snow-cap-light); background-size: 48px 13.5px; border-top-color: rgba(198, 214, 230, .9); }
+.festive .chip::before { --snow-r: calc(var(--h-sm) / 2); --snow-t: 4px; background-image: var(--snow-cap-light); background-size: 48px 13.5px; border-top-color: rgba(198, 214, 230, .9); }
 .festive .chip:is([aria-pressed="true"], [aria-current="page"])::before { background-image: var(--snow-cap); border-top-color: rgba(159, 184, 210, .85); }
 .festive .chip + .chip::before { background-position: 19px 0; }
 .festive .chip:nth-child(3n)::before { background-position: 33px 0; }
