@@ -49,6 +49,26 @@ THROTTLE_RETRIES = 2
 THROTTLE_MAX_DELAY = 1.5
 _THROTTLE = re.compile(r"to+ many requests", re.I)
 _THROTTLE_AFTER = re.compile(r"after\s+([0-9]+(?:\.[0-9]+)?)\s*sec", re.I)
+# Відмова через сам ключ (прострочений, недійсний). Таке не минає саме:
+# у грудні ключ пролежав простроченим кілька днів, і про це ніхто не знав,
+# бо в журналі це лише warning.
+_KEY_PROBLEM = re.compile(r"api\s*key|apikey|ключ", re.I)
+KEY_ALERT_INTERVAL = 6 * 3600
+_key_alert_at: float | None = None
+
+
+def _alert_key_problem(detail: str) -> None:
+    """Раз на 6 годин пише адміністраторам, що Нова пошта не приймає ключ."""
+    global _key_alert_at
+    now = time.monotonic()
+    if _key_alert_at is not None and now - _key_alert_at < KEY_ALERT_INTERVAL:
+        return
+    _key_alert_at = now
+    from shop import alerts
+    alerts.notify(
+        f"Нова пошта не приймає API-ключ: {detail}. Пошук міст і відділень не працює. "
+        "Новий ключ: кабінет Нової пошти → Налаштування → Безпека, далі панель → "
+        "Налаштування → Доставка.", "novaposhta-key", icon="🔴")
 # Скільки різних запитів тримаємо. Кожен набраний рядок — окремий ключ,
 # тож без межі кеш ріс би разом із фантазією покупців.
 CACHE_MAX_ENTRIES = 512
@@ -144,6 +164,8 @@ def reset_cache() -> None:
     _disk_cache("")
     _locks.clear()
     _provider_unavailable_until.clear()
+    global _key_alert_at
+    _key_alert_at = None
 
 
 def _cached(key: str, *, allow_stale: bool = False):
@@ -250,6 +272,8 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         # текст перевізника: він відрізняє «ключ недійсний» від
         # «перевищено ліміт», а це різні дії адміністратора.
         log.warning("novaposhta.rejected %s.%s: %s", model, method, detail)
+        if _KEY_PROBLEM.search(detail):
+            _alert_key_problem(detail)
         raise NovaPoshtaRejected(f"Нова пошта відмовила: {detail}")
 
     result = data.get('data')
@@ -325,11 +349,17 @@ def _int(value) -> int:
         return 0
 
 
+# Окремий змонтований каталог: контейнер api працює з read_only, і файл
+# у самому /data не створюється (OperationalError на кожному запиті).
+def _cache_file():
+    return DATA_ROOT / "cache" / "novaposhta.sqlite3"
+
+
 def _disk_cache(key: str, value: dict | None = None):
     """Спільний кеш довідника. Помилка диска не блокує оформлення."""
     try:
-        DATA_ROOT.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(DATA_ROOT / "novaposhta.sqlite3", timeout=0.5)) as db, db:
+        _cache_file().parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(_cache_file(), timeout=0.5)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS addresses "
                        "(id TEXT PRIMARY KEY, saved REAL NOT NULL, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS warehouse_cities "
@@ -373,11 +403,11 @@ def _disk_cache(key: str, value: dict | None = None):
                        "(SELECT rowid FROM addresses ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                        (4096,))
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
-        log.warning("novaposhta.disk_cache_error %s", type(exc).__name__)
+        log.warning("novaposhta.disk_cache_error %s: %s (%s)", type(exc).__name__, exc, _cache_file().parent)
 
 
 def _warehouse_city(scope: str, ref: str) -> str | None:
-    path = DATA_ROOT / "novaposhta.sqlite3"
+    path = _cache_file()
     try:
         if not path.is_file():
             return None
@@ -386,7 +416,7 @@ def _warehouse_city(scope: str, ref: str) -> str | None:
                              (scope, ref, time.time() - STALE_CACHE_SECONDS)).fetchone()
             return row[0] if row else None
     except (OSError, sqlite3.Error) as exc:
-        log.warning("novaposhta.warehouse_city_cache_error %s", type(exc).__name__)
+        log.warning("novaposhta.warehouse_city_cache_error %s: %s", type(exc).__name__, exc)
         return None
 
 

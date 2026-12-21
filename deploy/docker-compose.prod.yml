@@ -96,13 +96,13 @@ services:
     command:
       - |
         set -eu
-        for d in logs backups jobs heartbeats media; do
+        for d in logs backups jobs heartbeats media cache; do
           [ -d "/data/$$d" ] || continue
           chown "$${APP_UID}:$${APP_GID}" "/data/$$d"
           chmod u+rwx "/data/$$d"
         done
         # Невеликі каталоги стану: файли всередині теж мають належати застосунку.
-        chown -R "$${APP_UID}:$${APP_GID}" /data/jobs /data/heartbeats
+        chown -R "$${APP_UID}:$${APP_GID}" /data/jobs /data/heartbeats /data/cache
         # ENV, змінені з панелі, містять секрети: каталоги 700, файли 600.
         # Root тут без DAC-capabilities (лише CHOWN/FOWNER) і закритий каталог
         # застосунку не прочитає. Тому спершу відкриваємо його на читання
@@ -125,6 +125,7 @@ services:
       - ./data/heartbeats:/data/heartbeats
       - ./data/media:/data/media
       - ./data/env:/data/env
+      - ./data/cache:/data/cache
     restart: "no"
     network_mode: none
     logging: *default-logging
@@ -143,6 +144,9 @@ services:
       - ./data/jobs:/data/jobs
       # ENV із панелі: пише лише API, решта процесів читає (shop/env_store.py)
       - ./data/env:/data/env
+      # Кеш, який можна втратити: довідник Нової пошти (shop/services/novaposhta.py).
+      # Контейнер read_only, тож без окремого каталогу файл кешу не створюється.
+      - ./data/cache:/data/cache
     build: *backend-build
     restart: always
     command: >
