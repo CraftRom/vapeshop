@@ -161,6 +161,8 @@ class ShopSettings:
     support_hours: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
+    # Бот для посилань сайту: 0 — основний, інакше bot_id додаткового бота.
+    site_bot_id: int = 0
     # Новорічний ефект сайту (сніг): проміжок «ДД.ММ», може переходити через
     # Новий рік (06.12 → 06.01). Дата — за часовою зоною магазину.
     site_festive_enabled: bool = True
@@ -264,6 +266,15 @@ class ShopSettings:
             log_retention_days=settings.log_retention_days,
             broadcast_chunk=settings.broadcast_chunk,
         )
+
+    @property
+    def site_bot_options(self) -> list[dict]:
+        """Боти, яких можна вибрати для посилань сайту (основний і увімкнені).
+
+        Похідне поле: список береться з реєстру ботів, а не зберігається.
+        """
+        from shop.links import site_bot_options
+        return site_bot_options()
 
     @property
     def novaposhta_connected(self) -> bool:

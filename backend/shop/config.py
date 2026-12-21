@@ -275,6 +275,9 @@ class Settings(BaseSettings):
     support_hours: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
+    # Бот, на який ведуть посилання сайту («Написати в Telegram», Mini App):
+    # 0 — основний, інакше Telegram id одного з підключених додаткових ботів.
+    site_bot_id: int = 0
 
     @model_validator(mode="before")
     @classmethod

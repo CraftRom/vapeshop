@@ -92,6 +92,12 @@ def sample(name: str, field):
         return 21
     if name == "admin_ids":
         return "111,222"
+    # Бот для сайту приймається лише з-поміж підключених і увімкнених,
+    # а в цьому наборі реєстр ботів порожній. 0 — «основний бот», тож
+    # перевіряється збереження й читання назад; вибір додаткового бота
+    # і відмову для невідомого перевіряє tests_pytest/test_site_bot.py.
+    if name == "site_bot_id":
+        return 0
     if name == "admin_chat_id":
         return -1001234567890
     if "Decimal" in annotation:

@@ -70,7 +70,8 @@ def _out(shop) -> ShopSettingsOut:
     """
     stored = {f.name: getattr(shop, f.name) for f in fields(shop)}
     for flag in ("novaposhta_connected", "salesdrive_form_connected",
-                 "salesdrive_api_connected", "salesdrive_webhook_connected"):
+                 "salesdrive_api_connected", "salesdrive_webhook_connected",
+                 "site_bot_options"):
         stored[flag] = getattr(shop, flag)
     return ShopSettingsOut(**{
         key: value for key, value in stored.items()
@@ -80,6 +81,8 @@ def _out(shop) -> ShopSettingsOut:
 
 @router.get("", response_model=ShopSettingsOut)
 async def read_settings(repo: Repository = Depends(get_repo)):
+    from shop import bots
+    await bots.refresh(repo)
     return _out(await get_shop_settings(repo))
 
 
@@ -130,6 +133,15 @@ async def write_settings(
                 "Менеджер може змінювати лише бонуси, реферальну програму та знижку від суми. "
                 f"Поза доступом: {', '.join(forbidden)}",
             )
+
+    if payload.get("site_bot_id"):
+        # Лише основний (0) або підключений і увімкнений додатковий бот:
+        # інакше сайт тихо вів би на основного, а панель показувала б інше.
+        from shop import bots
+        from shop.links import site_bot_options
+        await bots.refresh(repo)
+        if payload["site_bot_id"] not in {o["id"] for o in site_bot_options()}:
+            raise HTTPException(422, "Такого увімкненого бота немає серед підключених")
 
     saved = await save_shop_settings(repo, payload)
     # Самі назви полів, без значень: серед налаштувань є токен бота й
