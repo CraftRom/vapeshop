@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { track } from '../funnel.js'
 import { RatingLine, similarProducts, useReviews } from '../rating.jsx'
 // Відгуки й «З цим купують» — нижче першого екрана; якщо шматок не завантажився, блок просто не показується.
@@ -6,10 +6,10 @@ const AlsoBought = lazy(() => import('../growth.jsx').then((m) => ({ default: m.
 const Reviews = lazy(() => import('../growth.jsx').then((m) => ({ default: m.Reviews }), () => ({ default: () => null })))
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
-  availability, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
+  availability, categoryCovers, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
   searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
-import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, NotFound, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text } from '../ui.jsx'
+import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, NotFound, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text, responsive } from '../ui.jsx'
 import { addAndShow } from '../motion.js'
 
 // ------------------------------------------------------------------ головна
@@ -35,21 +35,14 @@ export function Home() {
   const shownCategories = catalog.data ? catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).length : 0
   useEffect(() => { if (catalog.data) homeCategories.write(shownCategories) }, [catalog.data, shownCategories])
   const featured = useMemo(() => [...products].sort((a, b) => (b.is_new + b.is_sale) - (a.is_new + a.is_sale)).filter((p) => p.stock > 0).slice(0, 8), [products])
+  const covers = useMemo(() => categoryCovers(catalog.data), [catalog.data])
   return (
     <>
-      <section className="card hero">
-        <div>
-          <p className="eyebrow">{config.data?.shop_name || 'Vapora'} · {config.data?.min_age || 18}+</p>
-          <h1>{config.data?.hero_title || 'Каталог магазину'}</h1>
-          <p className="muted">{config.data?.hero_text || 'Огляд доступних розділів та інформація про магазин.'}</p>
-          <div className="hero-actions"><Link className="btn primary" to="/catalog">Перейти до каталогу</Link><Link className="btn" to="/delivery">Доставка й оплата</Link></div>
-        </div>
-        <div className="hero-art" aria-hidden="true"><span>{config.data?.shop_name || 'Vapora'}</span></div>
-      </section>
+      <Hero config={config.data} products={products} featured={featured} ready={Boolean(catalog.data)} />
       <section aria-labelledby="home-categories">
         <div className="section-head"><h2 id="home-categories">Категорії</h2><Link to="/catalog">Усі <Icon name="chevron" size={16} /></Link></div>
         {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <div className="grid categories">{Array.from({ length: homeCategories.read() }, (_, i) => <div key={i} className="card category skeleton"><div className="sk line" /></div>)}</div>
-          : <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).map((c) => <CategoryTile key={c.id} category={c} />)}</div>}
+          : <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).slice(0, 12).map((c) => <CategoryTile key={c.id} category={c} cover={covers.get(c.id)} />)}</div>}
       </section>
       <section aria-labelledby="home-products">
         <div className="section-head"><h2 id="home-products">Асортимент</h2><Link to="/catalog">Увесь каталог <Icon name="chevron" size={16} /></Link></div>
@@ -63,6 +56,40 @@ export function Home() {
       )}
     </>
   )
+}
+
+/** Перший екран: пропозиція магазину (заголовок і текст — з налаштувань «Сайт»), три факти
+ *  з налаштувань і каталогу та колаж зі справжніх фото товарів замість назви на сірому тлі.
+ *  Кожен рядок має місце й до завантаження даних, тож нічого не підстрибує (CLS). */
+function Hero({ config, products, featured, ready }) {
+  const delivery = config?.delivery
+  const inStock = products.filter((p) => p.stock > 0).length
+  const shots = featured.filter((p) => p.photo).slice(0, 3)
+  return (
+    <section className="card hero">
+      <div>
+        <p className="eyebrow">{config?.shop_name || 'Vapora'} · {config?.min_age || 18}+</p>
+        <h1>{config?.hero_title || 'Каталог магазину'}</h1>
+        <p className="muted">{config?.hero_text || 'Огляд доступних розділів та інформація про магазин.'}</p>
+        <ul className="hero-perks">
+          <li><Icon name="truck" size={20} /><span>{delivery?.courier_enabled && !delivery?.novaposhta_enabled ? 'Курʼєрська доставка' : 'Нова пошта по Україні'}{delivery?.days ? `: ${delivery.days}` : ''}</span></li>
+          <li><Icon name="cash" size={20} /><span>Оплата при отриманні або на картку</span></li>
+          <li><Icon name="check" size={20} /><span>{ready && inStock ? `${inStock} ${plural(inStock, 'позиція', 'позиції', 'позицій')} у наявності` : 'Актуальна наявність'}</span></li>
+        </ul>
+        <div className="hero-actions"><Link className="btn primary" to="/catalog">Перейти до каталогу</Link><Link className="btn" to="/delivery">Доставка й оплата</Link></div>
+      </div>
+      <div className={`hero-art${shots.length ? ' shots' : ''}`} aria-hidden="true">
+        {shots.length ? shots.map((p) => <HeroShot key={p.id} product={p} />) : <span>{config?.shop_name || 'Vapora'}</span>}
+      </div>
+    </section>
+  )
+}
+
+function HeroShot({ product }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return null
+  // lazy: на телефоні колаж прихований (display: none), і фото тоді не завантажуються зовсім.
+  return <div className="shot"><img {...responsive(product.photo, 'thumb')} sizes="240px" alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>
 }
 
 export function PostCard({ post }) {
@@ -81,13 +108,14 @@ export function PostCard({ post }) {
 export function Catalog() {
   const catalog = useCatalog()
   usePageMeta('Каталог', 'Категорії та всі позиції магазину Vapora')
+  const covers = useMemo(() => categoryCovers(catalog.data), [catalog.data])
   return (
     <>
       <Breadcrumbs items={[{ label: 'Каталог' }]} />
       <h1>Каталог</h1>
       {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <SkeletonGrid /> : (
         <>
-          <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).map((c) => <CategoryTile key={c.id} category={c} />)}</div>
+          <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).map((c) => <CategoryTile key={c.id} category={c} cover={covers.get(c.id)} />)}</div>
           <Listing title="Усі позиції" products={catalog.data.products} subcategories={[]} />
         </>
       )}
@@ -306,6 +334,7 @@ export function Product({ part }) {
   const config = useConfig()
   const favorites = useStore(favoritesStore)
   const [qty, setQty] = useState(1)
+  const buyButton = useRef(null)
   const p = item.data
   const reviews = useReviews(id)
   const together = useLoad(() => api(`/api/public/related?ids=${id}`), [id])
@@ -345,7 +374,7 @@ export function Product({ part }) {
                 <output aria-live="polite">{qty}</output>
                 <button type="button" onClick={() => setQty(Math.min(p.stock, qty + 1))} disabled={qty >= p.stock} aria-label="Збільшити кількість"><Icon name="plus" size={16} /></button>
               </div>
-              <button className="btn primary grow" onClick={(event) => addAndShow(p, qty, event.currentTarget)}>Додати в кошик</button>
+              <button ref={buyButton} className="btn primary grow" onClick={(event) => addAndShow(p, qty, event.currentTarget)}>Додати в кошик</button>
             </div>
           ) : <StockAlert product={p} autoOpen={params.get('notify') === '1'} />}
           <button className={`btn block ${liked ? 'on' : ''}`} aria-pressed={liked} onClick={() => toggleFavorite(p.id)}><Icon name="heart" filled={liked} size={18} /> {liked ? 'В обраному' : 'Додати в обране'}</button>
@@ -371,7 +400,42 @@ export function Product({ part }) {
       <Suspense fallback={null}>{together.data && <AlsoBought ids={[p.id]} data={together.data} />}</Suspense>
       {related.length > 0 && <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} /></section>}
       <Suspense fallback={null}><Reviews reviews={reviews} /></Suspense>
+      {p.stock > 0 && <StickyBuy product={p} qty={qty} target={buyButton} />}
     </>
+  )
+}
+
+/** Телефон: коли основна кнопка «Додати в кошик» пішла за верхній край екрана, над нижньою
+ *  навігацією виїжджає панель «назва · ціна · У кошик» (та сама кількість). Поки основна кнопка
+ *  видна або ще нижче, панелі немає: дві однакові кнопки на екрані плутають. На ПК блок покупки
+ *  й так поруч із фото, тому панель лише для ≤ 900 px (styles.css). */
+function StickyBuy({ product, qty, target }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    // Прокрутка, а не IntersectionObserver: різкий жест перекидає кнопку з-під нижнього краю
+    // одразу за верхній, обидва стани «не видно», і спостерігач мовчить. Перевірка — раз на кадр.
+    let frame = 0
+    const check = () => {
+      frame = 0
+      const el = target.current
+      // Кнопка під липкою шапкою вже не видна: межа — нижній край шапки.
+      const header = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0
+      setShown(Boolean(el) && el.getBoundingClientRect().bottom < header)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(check) }
+    check()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); cancelAnimationFrame(frame) }
+  }, [target, product.id])
+  return (
+    <div className={`sticky-buy${shown ? ' shown' : ''}`} inert={shown ? undefined : ''} aria-hidden={!shown}>
+      <div className="sticky-buy-text">
+        <span className="sticky-buy-name">{product.name}</span>
+        <span className="price">{uah(product.price)}{product.old_price && <s>{uah(product.old_price)}</s>}</span>
+      </div>
+      <button className="btn primary" onClick={(event) => addAndShow(product, qty, event.currentTarget)}>У кошик{qty > 1 ? ` · ${qty}` : ''}</button>
+    </div>
   )
 }
 

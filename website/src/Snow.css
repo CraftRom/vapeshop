@@ -104,6 +104,13 @@
   background: var(--snow-drift) 0 100% / 240px 22px repeat-x; filter: var(--snow-edge);
 }
 
+/* --- святковий варіант першого екрана: зимове світло-блакитне тло колажу й замет під фото --- */
+.festive .hero-art.shots { background: radial-gradient(ellipse at 50% 45%, #FFFFFF 0, #EDF3F9 50%, #DCE7F2 100%); }
+.festive .hero-art.shots::after {
+  content: ""; position: absolute; pointer-events: none; z-index: 2; left: 0; right: 0; bottom: 0; height: 22px;
+  background: var(--snow-drift) 0 100% / 240px 22px repeat-x; filter: var(--snow-edge);
+}
+
 /* --- під мишкою з кнопки сиплеться сніжок (ButtonFlurry у Snow.jsx) ---
    Кожна сніжинка — у власній «доріжці» на всю висоту кнопки з маскою: зʼявляється з-під
    шапки (~12px), від своєї --fade (40–60 %) поступово тане й зникає на 90 % висоти. */
@@ -126,4 +133,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .snow, .btn-flurry { display: none; } }
-@media print { .snow, .btn-flurry, .festive .chip::before, .festive .category::before, .festive .filters::before, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .site-footer::before { display: none; } }
+@media print { .snow, .btn-flurry, .festive .chip::before, .festive .category::before, .festive .filters::before, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .site-footer::before, .festive .hero-art::after { display: none; } }

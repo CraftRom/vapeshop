@@ -23,6 +23,9 @@ const PATHS = {
   filter: 'M4 6h16M7 12h10M10 18h4',
   minus: 'M6 12h12', plus: 'M12 6v12M6 12h12',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  truck: 'M3 6h11v10H3zM14 9h4l3 3.5V16h-7M7 18.5a1.5 1.5 0 1 0 0-.01M17 18.5a1.5 1.5 0 1 0 0-.01',
+  cash: 'M3 7h18v10H3zM12 12a2 2 0 1 0 0-.01M6.5 10v4M17.5 10v4',
+  check: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Zm-3.2 9 2.2 2.2 4.2-4.4',
 }
 export function Icon({ name, size = 20, filled = false }) {
   return (
@@ -341,10 +344,15 @@ export function ProductGrid({ products, priority = 0 }) {
   return <div className="grid products">{products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < priority} />)}</div>
 }
 
-export function CategoryTile({ category }) {
+/** cover — товар категорії, чиє фото стає її значком (categoryCovers у core.js); без фото — перша літера. */
+export function CategoryTile({ category, cover }) {
+  const [broken, setBroken] = useState(false)
+  const photo = cover?.photo && !broken ? responsive(cover.photo, 'thumb') : null
   return (
     <Link to={categoryPath(category)} className="card category">
-      <span className="category-mark" aria-hidden="true">{category.name.slice(0, 1)}</span>
+      {photo
+        ? <span className="category-mark photo-mark" aria-hidden="true"><img {...photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></span>
+        : <span className="category-mark" aria-hidden="true">{category.name.slice(0, 1)}</span>}
       <span className="category-name">{category.name}</span>
       <span className="meta">{category.count} {category.count === 1 ? 'позиція' : category.count > 1 && category.count < 5 ? 'позиції' : 'позицій'}</span>
     </Link>
