@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, AUTH_FAILURE_EVENT, consumeOrderEvents } from './api'
 import { clientLog } from './logger'
 import { backgroundSyncPlan, realtimeSyncPlan } from './syncPlan'
-import { trackVisit } from './attribution'
+import { acquisition, trackVisit } from './attribution'
+import { track } from './funnel'
 import { horizontalWheel, trackViewport } from './scroll'
 import { AgeGate, Catalog } from './screens/Catalog'
 import { Cart, Checkout } from './screens/Checkout'
@@ -244,6 +245,7 @@ export default function App() {
       .then((value) => {
         setConfig(value)
         trackVisit(api)
+        track('visit', acquisition().source)
         clientLog('storefront.open.ok', {
           message: 'Вітрина успішно отримала конфігурацію',
           once: 'open-ok',
@@ -577,6 +579,7 @@ export default function App() {
   const changeCart = useCallback(
     async (productId, delta, opts = {}) => {
       if (checkoutPreparingRef.current) return
+      if (delta > 0 && !opts.clear && !opts.remove) track('add_to_cart')
       if (opts.clear || opts.remove) {
         // Очищення теж стає в ту саму чергу, що й +/- . Інакше сценарій
         // «натиснув + і відразу очистити» запускав POST /cart та DELETE
@@ -901,6 +904,7 @@ initData: ${getInitData() ? `${getInitData().length} символів` : 'пор
             checkoutDraftRef.current = null
             checkoutSubmittingRef.current = false
             setCompletedOrder(order)
+            track('purchase')
             setCheckingOut(false)
             refresh().catch(() => {})
           }}

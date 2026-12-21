@@ -95,6 +95,7 @@ run_node() {
 echo
 echo "Вітрина"
 run_node attribution tests/attribution.mjs
+run_node funnel tests/funnel.mjs
 run_node cart-response tests/cart-response.mjs
 run_node catalog-order tests/catalog-order.mjs
 run_node wishlist-state tests/wishlist-state.mjs

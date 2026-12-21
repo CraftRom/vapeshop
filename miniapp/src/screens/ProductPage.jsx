@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { track } from '../funnel'
 import { api } from '../api'
 import { Photo } from '../photo'
 import { StoreIcon } from '../StoreIcon'
@@ -18,6 +19,7 @@ export function ProductPage({ config, product, cart, onCartChange, onBack, onCar
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [shareStatus, setShareStatus] = useState('')
+  useEffect(() => { track('view_item') }, [product.id])
   const [opening, setOpening] = useState(false)
   const changing = useRef(false)
   const hero = useRef(null)

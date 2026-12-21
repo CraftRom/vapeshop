@@ -497,7 +497,7 @@ export const api = {
     reviews: (params) => request('/storefront/reviews', { params }),
     moderate: (id, body) => request(`/storefront/reviews/${id}`, { method: 'PATCH', body }),
     removeReview: (id) => request(`/storefront/reviews/${id}`, { method: 'DELETE' }),
-    funnel: (days = 30) => request('/storefront/funnel', { params: { days } }),
+    funnel: (days = 30, channel = 'site') => request('/storefront/funnel', { params: { days, channel } }),
   },
 
   blog: {

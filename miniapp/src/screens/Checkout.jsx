@@ -35,6 +35,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api'
 import { acquisition, trackVisit } from '../attribution'
+import { track, trackFieldErrors } from '../funnel'
 import { clientLog } from '../logger'
 import { money } from '../money'
 import { cartLineProblem } from '../cartAvailability'
@@ -230,6 +231,7 @@ function Requirement({ optional = false }) {
 
 export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initialDraft, onDraftChange, onSubmittingChange }) {
   const submittingRef = useRef(false)
+  useEffect(() => { track('begin_checkout') }, [])
   const pendingPayload = useRef(initialDraft?.pendingPayload || null)
   const [replayPending, setReplayPending] = useState(Boolean(initialDraft?.replayPending))
   const checkoutKey = useRef(initialDraft?.checkoutKey || (
@@ -660,6 +662,8 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       setTouched((t) => ({
         ...t, ...Object.fromEntries(REQUIRED.map(([key]) => [key, true])),
       }))
+      trackFieldErrors([...missing.map(([key]) => key),
+        ...(!toWarehouse && !street.trim() ? ['street'] : []), ...(!toWarehouse && !house.trim() ? ['house'] : [])])
       setError('')
       const id = !toWarehouse && (!street.trim() || !house.trim())
         ? (!street.trim() ? 'street' : 'house')
@@ -677,6 +681,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     const phoneProblem = phoneError(form.contact_phone)
     if (!replayPending && phoneProblem) {
       setTouched((t) => ({ ...t, contact_phone: true }))
+      trackFieldErrors(['contact_phone'])
       setError(`Телефон: ${phoneProblem.toLowerCase()}`)
       const node = document.getElementById('phone')
       if (node) node.scrollIntoView({ behavior: 'smooth', block: 'center' })
