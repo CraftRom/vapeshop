@@ -70,10 +70,9 @@ def _out(shop) -> ShopSettingsOut:
     """
     stored = {f.name: getattr(shop, f.name) for f in fields(shop)}
     for flag in ("novaposhta_connected", "salesdrive_form_connected",
-                 "salesdrive_api_connected", "salesdrive_webhook_connected"):
+                 "salesdrive_api_connected", "salesdrive_webhook_connected",
+                 "site_bot_options"):
         stored[flag] = getattr(shop, flag)
-    from shop.links import site_bot_options
-    stored["site_bot_options"] = site_bot_options()
     return ShopSettingsOut(**{
         key: value for key, value in stored.items()
         if key in ShopSettingsOut.model_fields

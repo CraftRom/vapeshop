@@ -268,6 +268,15 @@ class ShopSettings:
         )
 
     @property
+    def site_bot_options(self) -> list[dict]:
+        """Боти, яких можна вибрати для посилань сайту (основний і увімкнені).
+
+        Похідне поле: список береться з реєстру ботів, а не зберігається.
+        """
+        from shop.links import site_bot_options
+        return site_bot_options()
+
+    @property
     def novaposhta_connected(self) -> bool:
         """Чи заданий ключ. Саме це, а не сам ключ, бачить панель.
 

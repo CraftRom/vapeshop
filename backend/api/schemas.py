@@ -759,6 +759,7 @@ class TopProduct(BaseModel):
 DERIVED_FIELDS = {
     "novaposhta_connected", "salesdrive_form_connected",
     "salesdrive_api_connected", "salesdrive_webhook_connected",
+    "site_bot_options",
 }
 
 
