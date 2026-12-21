@@ -26,6 +26,7 @@ from shop.entities import OrderStatus, User
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo, open_repo
 from shop.services import delivery_estimate
+from shop.services import storefront_growth
 from shop.services import novaposhta as np
 from shop.services import order_chat as svc_chat
 from shop.services import order_business as order_business
@@ -208,6 +209,9 @@ class ShopConfigOut(BaseModel):
     # Новорічне оформлення: ті самі налаштування й період, що й для сайту
     # (ShopSettings.site_festive_*), за часом магазину.
     festive: bool = False
+    # Типовий спосіб оплати на оформленні — за звітом «Спосіб оплати»
+    # (storefront_growth.preferred_payment), без даних — накладений платіж.
+    default_payment_method: str = "cod"
 
 
 class CartLineOut(BaseModel):
@@ -391,8 +395,19 @@ async def create_website_link_code(
 # ------------------------------------------------------------------ вітрина
 
 
-def _config(shop, user) -> ShopConfigOut:
+async def _preferred_payment(repo) -> str:
+    # Типовий спосіб оплати — підказка, а не умова: збій звіту не має
+    # ламати відкриття вітрини.
+    try:
+        return await storefront_growth.preferred_payment(repo.s, "miniapp")
+    except Exception:  # noqa: BLE001
+        log.warning("preferred payment unavailable", exc_info=True)
+        return storefront_growth.DEFAULT_PAYMENT
+
+
+def _config(shop, user, default_payment_method: str = "cod") -> ShopConfigOut:
     return ShopConfigOut(
+        default_payment_method=default_payment_method,
         shop_name=bots.shop_name(shop.shop_name), currency=shop.currency, min_age=shop.min_age,
         age_confirmed=user.age_confirmed,
         referral_enabled=shop.referral_enabled,
@@ -423,7 +438,7 @@ async def config(
     user: User = Depends(require_webapp_user), repo: Repository = Depends(get_repo)
 ):
     shop = await get_shop_settings(repo)
-    return _config(shop, user)
+    return _config(shop, user, await _preferred_payment(repo))
 
 
 class BootstrapOut(BaseModel):
@@ -452,7 +467,7 @@ async def bootstrap(
     До підтвердження віку віддаємо лише конфіг: каталог за бар'єром 18+.
     """
     shop = await get_shop_settings(repo)
-    config = _config(shop, user)
+    config = _config(shop, user, await _preferred_payment(repo))
     if not user.age_confirmed:
         return BootstrapOut(config=config)
 

@@ -306,3 +306,45 @@ async def payment_report(session, since: datetime, until: datetime) -> list[dict
                        # Частка доведених до продажу серед уже закритих (без тих, що ще в роботі).
                        "completion": round(c["completed"] * 100 / closed, 1) if closed else None})
     return result
+
+
+# --------------------------------------------------- типовий спосіб оплати
+
+# Без даних типовим лишається накладений платіж: його не треба робити
+# заздалегідь, і так само стоїть на сайті. Переказ на картку — найважчий
+# для покупця шлях (скопіювати картку, переказати, чекати підтвердження).
+DEFAULT_PAYMENT = "cod"
+# Скільки закритих замовлень кожного способу треба, щоб довіряти порівнянню.
+PAYMENT_MIN_CLOSED = 20
+PAYMENT_WINDOW_DAYS = 90
+PAYMENT_CACHE_SECONDS = 3600
+_payment_cache: dict[str, tuple[float, str]] = {}
+
+
+async def preferred_payment(session, channel: str = "miniapp", *, now: datetime | None = None) -> str:
+    """Типовий спосіб оплати каналу: той, що частіше доводить до продажу.
+
+    Порівнюємо частку замовлень, доведених до оплати чи відправлення, серед
+    закритих за останні 90 днів (звіт «Спосіб оплати» в панелі). Поки в
+    одного зі способів менше ``PAYMENT_MIN_CLOSED`` закритих замовлень,
+    висновку немає й лишається ``DEFAULT_PAYMENT``. Результат кешується на
+    годину: конфіг вітрини запитують на кожне відкриття.
+    """
+    hit = _payment_cache.get(channel)
+    if hit and time.monotonic() - hit[0] < PAYMENT_CACHE_SECONDS and now is None:
+        return hit[1]
+    until = now or datetime.now(timezone.utc)
+    rows = {row["payment_method"]: row for row in await payment_report(
+        session, until - timedelta(days=PAYMENT_WINDOW_DAYS), until) if row["channel"] == channel}
+    choice = DEFAULT_PAYMENT
+    closed = {k: r["completed"] + r["cancelled"] for k, r in rows.items()}
+    if all(closed.get(k, 0) >= PAYMENT_MIN_CLOSED for k in ("cod", "card")):
+        if rows["card"]["completion"] > rows["cod"]["completion"]:
+            choice = "card"
+    if now is None:
+        _payment_cache[channel] = (time.monotonic(), choice)
+    return choice
+
+
+def reset_payment_cache() -> None:
+    _payment_cache.clear()
