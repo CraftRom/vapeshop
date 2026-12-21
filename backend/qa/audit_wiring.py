@@ -229,6 +229,12 @@ _env_rw = sorted(_svc for _svc, _spec in _compose["services"].items()
                  if v.startswith("./data/env:") and not v.endswith(":ro"))
 check(_env_rw == ["api", "data-init"],
       "ENV із панелі пише лише API (і data-init виставляє права); решта — :ro", _env_rw)
+# Кеш довідника Нової пошти пише api, а контейнер read_only: без цього
+# тому файл кешу не створювався, і кожен запит писав disk_cache_error.
+check("./data/cache" in _mounts["api"]
+      and "./data/cache:/data/cache" in (_compose["services"]["data-init"]["volumes"] or []),
+      "api має записуваний каталог кешу, data-init віддає його застосунку", _mounts["api"])
+check("./data/cache" in read("deploy/deploy.sh"), "deploy.sh створює ./data/cache від імені власника")
 # Планувальник виконує відкладені розсилки й повтори після 429, а фото
 # розсилки читає з диска (broadcast_media). Без каталогу кожен отримувач
 # отримував «failed». Тож медіа йому потрібні, але лише на читання.
