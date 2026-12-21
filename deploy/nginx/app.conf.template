@@ -200,7 +200,7 @@ server {
     location /media/ {
         alias /data/media/;
         access_log off;
-        expires 30d;
+        expires 1y;
         add_header Cache-Control "public, immutable";
         # Каталог зі сховищем не має віддавати нічого, крім картинок,
         # навіть якщо туди щось потрапить іншим шляхом.

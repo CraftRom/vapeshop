@@ -82,7 +82,7 @@ server {{
     location /media/ {{
         alias /data/media/;
         access_log off;
-        expires 30d;
+        expires 1y;
         disable_symlinks on;
         if ($uri !~* "^/media/(?:(?:products|categories|blog|broadcasts|promo|site|other)/)?[A-Za-z0-9_-]+\\.(jpg|jpeg|png|gif|webp)$") {{ return 404; }}
         add_header Cache-Control "public, immutable";

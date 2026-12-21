@@ -917,6 +917,22 @@ async def test_product_head_preloads_its_main_photo(env, monkeypatch):
     assert 'rel="preload"' not in await seo.head_for(repo, '/catalog')
 
 
+def test_category_preloads_the_photo_of_its_first_card_with_card_sizes():
+    """Категорія: preload фото першої картки (товари в наявності першими, як у Listing) з sizes сітки."""
+    from pathlib import Path
+    from types import SimpleNamespace as P
+    from shop.services import seo
+    ui = (Path(__file__).resolve().parents[2] / 'website/src/ui.jsx').read_text(encoding='utf-8')
+    assert f"'': '{seo.CARD_PHOTO_SIZES}'" in ui
+    shop = lambda **kw: P(id=kw.get('id', 1), stock=kw.get('stock', 1), photo_url=kw.get('photo', ''), photo_file_id=None)
+    out, first = shop(id=1, stock=0, photo='/media/products/a_1.jpg'), shop(id=2, photo='/media/products/b_2.jpg')
+    meta = seo._first_card_preload([out, first])
+    assert meta == {"preload_image": "/media/products/b_2.jpg", "preload_sizes": seo.CARD_PHOTO_SIZES}
+    assert seo._first_card_preload([shop(photo='')]) == {} and seo._first_card_preload([]) == {}
+    link = seo.preload_photo(meta["preload_image"], meta["preload_sizes"])
+    assert 'imagesizes="(max-width: 900px) calc(50vw - 40px)' in link
+
+
 @pytest.mark.asyncio
 async def test_site_js_errors_land_in_the_storefront_log_with_server_side_context(env, monkeypatch):
     from shop import client_logging

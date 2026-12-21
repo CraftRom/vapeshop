@@ -3,11 +3,14 @@
 //    Internet, WebView): інакше підвал і картки темніють, а білий сніг світиться над ними;
 //  - замет над підвалом без вертикальних швів на стиках плиток;
 //  - на телефоні під підвалом немає смуги сірого тла (місце під нижню навігацію — у підвалі);
-//  - сніг на всіх кнопкоподібних елементах сайту й Mini App (світла й темна тема Telegram).
+//  - сніг на всіх кнопкоподібних елементах сайту й Mini App (світла й темна тема Telegram);
+//  - кулька й бурульки не заходять на текст кнопок на ширинах 320–1440;
+//  - зі снігом на «слабкому телефоні» (CPU ×4) анімація така ж плавна, а відгук на дотик —
+//    не більш як на 100 мс повільніший, ніж без снігу.
 //
 //   QA_BROWSER_SUITE=festive bash qa/run-browser.sh
 import { chromium } from 'playwright'
-import { serveSite, config, ORIGIN, ROOT } from './website-fixture.mjs'
+import { serveSite, config, ORIGIN, ROOT, products } from './website-fixture.mjs'
 import { pageFixture } from './paged-fixture.mjs'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -91,6 +94,79 @@ try {
       check(flake, `${name}: сніжинка біля активного розділу нижньої навігації`)
     }
     await context.close()
+  }
+
+  // Звичайний браузер (без примусової темної теми) для вимірів геометрії й швидкодії.
+  const plain = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {}) })
+  try {
+    // Кулька й бурульки не заходять на текст жодної кнопки чи вкладки на ширинах 320–1440.
+    // Текст — рамки текстових вузлів (без .sr-only); верх літер — середина рядка мінус пів кегля
+    // плюс ~0.28 кегля (верх великих літер у Inter). Бурулька — найглибша точка плитки (15.5 з 18),
+    // кулька — нижні 17/30 малюнка (над ними лише нитка).
+    const geometry = () => [...document.querySelectorAll('.btn, .chip')].filter((el) => el.offsetParent && el.getBoundingClientRect().width).map((el) => {
+      const r = el.getBoundingClientRect()
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const rects = []
+      for (let n; (n = walker.nextNode());) if (n.textContent.trim() && !n.parentElement.closest('.sr-only')) { const range = document.createRange(); range.selectNodeContents(n); rects.push(...range.getClientRects()) }
+      if (!rects.length) return null
+      const text = { left: Math.min(...rects.map((x) => x.left)), right: Math.max(...rects.map((x) => x.right)), top: Math.min(...rects.map((x) => x.top)), bottom: Math.max(...rects.map((x) => x.bottom)) }
+      const size = parseFloat(getComputedStyle(el).fontSize)
+      const capTop = text.top + (text.bottom - text.top - size) / 2 + size * 0.28
+      const cap = getComputedStyle(el, '::before')
+      const icicle = r.top + parseFloat(cap.top) + parseFloat(cap.backgroundSize.split(' ')[1]) * 15.5 / 18
+      const after = getComputedStyle(el, '::after')
+      let ball = false
+      if (after.content !== 'none' && after.backgroundImage.startsWith('url(')) {
+        const w = parseFloat(after.width), h = parseFloat(after.height), left = r.right - parseFloat(after.right) - w, top = r.top + parseFloat(after.top)
+        ball = left - 2 < text.right && left + w > text.left && top + h * 13 / 30 < text.bottom && top + h > capTop
+      }
+      return { label: `«${el.textContent.trim().slice(0, 24)}»`, icicle: capTop - icicle >= 2, ball: !ball }
+    }).filter(Boolean)
+    const lines = [products[2]].map((p) => ({ product_id: p.id, qty: 1, price: p.price, name: p.name }))
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      const touch = width < 900
+      const context = await plain.newContext({ viewport: { width, height: 900 }, isMobile: touch, hasTouch: touch, reducedMotion: 'reduce' })
+      await context.addInitScript((items) => { localStorage.setItem('vapora.age-confirmed', 'true'); localStorage.setItem('vapora.cart', JSON.stringify(items)) }, lines)
+      await serveSite(context, { overrides: { '/api/public/site-config': { ...config, festive: true } } })
+      const page = await context.newPage()
+      const bad = []
+      for (const path of ['/', '/catalog/1-ridyny', '/product/3-pozytsiia-3', '/cart', '/delivery']) {
+        await page.goto(ORIGIN + path, { waitUntil: 'networkidle' })
+        for (const item of await page.evaluate(geometry)) {
+          if (!item.icicle) bad.push(`${path} ${item.label} бурульки`)
+          if (!item.ball) bad.push(`${path} ${item.label} кулька`)
+        }
+      }
+      check(bad.length === 0, `${width}px: кулька й сніг не заходять на текст кнопок ${bad.slice(0, 4).join('; ')}`)
+      await context.close()
+    }
+
+    // «Слабкий телефон» (CPU ×4): зі снігом анімація така ж плавна, а відгук на дотик лише трохи
+    // повільніший, ніж без снігу. Порівнюємо з тією самою сторінкою без снігу на тій самій машині:
+    // абсолютні цифри залежать від машини CI, а різниця — від снігу.
+    const measure = async (festive) => {
+      const context = await plain.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+      await context.addInitScript(() => localStorage.setItem('vapora.age-confirmed', 'true'))
+      await serveSite(context, { overrides: { '/api/public/site-config': { ...config, festive } } })
+      const page = await context.newPage()
+      await page.goto(ORIGIN + '/catalog/1-ridyny', { waitUntil: 'networkidle' })
+      if (festive) await page.locator('.snow i').first().waitFor({ state: 'attached' })
+      await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
+      await page.evaluate(() => { window.__inp = 0; new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.interactionId) window.__inp = Math.max(window.__inp, e.duration) }).observe({ type: 'event', durationThreshold: 16, buffered: true }) })
+      const fps = await page.evaluate(() => new Promise((resolve) => { let frames = 0; const end = performance.now() + 3000; const tick = (now) => { frames++; if (now < end) requestAnimationFrame(tick); else resolve(frames / 3) }; requestAnimationFrame(tick) }))
+      for (let i = 0; i < 3; i++) { await page.locator('.filters summary').tap(); await page.waitForTimeout(300) }
+      await page.waitForTimeout(300)
+      const inp = await page.evaluate(() => window.__inp)
+      await context.close()
+      return { fps, inp }
+    }
+    const without = await measure(false)
+    const snow = await measure(true)
+    console.log(`INFO телефон, CPU ×4: без снігу ${without.fps.toFixed(0)} кадрів/с, INP ${without.inp} мс; зі снігом ${snow.fps.toFixed(0)} кадрів/с, INP ${snow.inp} мс`)
+    check(snow.fps >= without.fps * 0.8, `телефон, CPU ×4: сніг не гальмує анімацію (${snow.fps.toFixed(0)} проти ${without.fps.toFixed(0)} кадрів/с без снігу, допуск −20 %)`)
+    check(snow.inp > 0 && snow.inp - without.inp <= 100, `телефон, CPU ×4: сніг додає до відгуку на дотик ${snow.inp - without.inp} мс (допуск 100 мс)`)
+  } finally {
+    await plain.close()
   }
 
   // Mini App (dev-сервер з qa/run-browser.sh): у сезон сніг на тих самих ролях, що й на сайті —
