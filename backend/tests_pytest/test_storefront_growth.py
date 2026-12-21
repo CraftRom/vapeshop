@@ -281,3 +281,32 @@ def test_site_shell_and_nginx_insert_page_html_and_limit_funnel():
     assert 'location = /__seo_body' in site and 'proxy_pass $api_backend/api/public/seo/body;' in site
     funnel = site[site.index('location = /api/public/funnel'):][:400]
     assert 'client_max_body_size 1k;' in funnel and 'limit_req zone=storefront_log' in funnel
+
+
+@pytest.mark.asyncio
+async def test_preferred_payment_follows_closed_orders_and_defaults_to_cod(env):
+    """Типовий спосіб оплати Mini App — за даними, без даних — накладений платіж."""
+    growth.reset_payment_cache()
+    now = datetime.now(timezone.utc)
+    assert await growth.preferred_payment(env.session, 'miniapp', now=now) == 'cod'
+
+    def add(start, count, method, status, channel='telegram_miniapp', days=1):
+        for i in range(count):
+            row = order(start + i, 3, [1], status=status, days=days)
+            row.payment_method, row.attribution = method, {'channel': channel}
+            env.session.add(row)
+    # Картка доходить до продажу частіше, але закритих замовлень замало — висновку ще немає.
+    add(100, 19, 'card', m.OrderStatus.DONE)
+    add(200, 20, 'cod', m.OrderStatus.DONE)
+    add(300, 10, 'cod', m.OrderStatus.CANCELLED)
+    await env.session.commit()
+    assert await growth.preferred_payment(env.session, 'miniapp', now=now) == 'cod'
+    # Ще одне закрите — порівняння можливе, і картка (100%) краща за накладений (≈67%).
+    add(400, 1, 'card', m.OrderStatus.SHIPPED)
+    # Замовлення в роботі, інших каналів і старші за 90 днів не враховуються.
+    add(500, 30, 'card', m.OrderStatus.NEW)
+    add(600, 30, 'cod', m.OrderStatus.DONE, channel='elfar_website')
+    add(700, 30, 'cod', m.OrderStatus.DONE, days=120)
+    await env.session.commit()
+    assert await growth.preferred_payment(env.session, 'miniapp', now=now) == 'card'
+    assert await growth.preferred_payment(env.session, 'site', now=now) == 'cod'

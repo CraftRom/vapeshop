@@ -365,7 +365,7 @@ export function onThemeChange(handler) {
 }
 
 /** Головна кнопка Telegram — нативний спосіб показати основну дію. */
-export function mainButton({ text, visible = true, loading = false, onClick }) {
+export function mainButton({ text, visible = true, loading = false, disabled = false, onClick }) {
   const b = webApp()?.MainButton
   if (!b) return () => {}
   if (!visible) {
@@ -375,11 +375,17 @@ export function mainButton({ text, visible = true, loading = false, onClick }) {
   b.setText(text)
   b.show()
   loading ? b.showProgress(true) : b.hideProgress()
+  disabled ? b.disable?.() : b.enable?.()
   if (onClick) {
     b.onClick(onClick)
     return () => b.offClick(onClick)
   }
   return () => {}
+}
+
+/** Чи є нативна головна кнопка: лише всередині Telegram. */
+export function hasMainButton() {
+  return Boolean(webApp()?.MainButton)
 }
 
 export function hideMainButton() {

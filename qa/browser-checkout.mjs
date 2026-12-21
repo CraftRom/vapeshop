@@ -7,21 +7,29 @@ let checks = 0
 const check = (condition, label) => { assert.ok(condition, label); checks++; console.log(`PASS ${label}`) }
 const tokens = ['a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64)]
 
-async function setup(width = 390, directory = false, hasTouch = false) {
+async function setup(width = 390, directory = false, hasTouch = false, nativeButton = false, defaultPayment = undefined) {
   const context = await browser.newContext({ hasTouch, viewport: { width, height: 820 } })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   const state = { quoteFail: false, checkoutMode: 'success', checkoutCalls: [], quoteCalls: [], updated: false, committed: false, slowOld: false, delays: false, alert: '' }
-  await page.addInitScript(() => {
-    window.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A123%7D&auth_date=1&hash=test', platform: 'tdesktop', initDataUnsafe: { user: { id: 123 } }, ready() {}, expand() {}, disableVerticalSwipes() {}, onEvent() {}, offEvent() {}, close() { window.__checkoutClosed = true }, showAlert(text, callback) { window.__checkoutAlert = text; callback?.() } } }
-  })
+  await page.addInitScript((native) => {
+    // Нативна кнопка Telegram: запамʼятовуємо текст, стан і обробник, щоб «натиснути» її з тесту.
+    const MainButton = native ? { text: '', visible: false, progress: false, active: true, handlers: [],
+      setText(t) { this.text = t }, show() { this.visible = true }, hide() { this.visible = false },
+      showProgress() { this.progress = true }, hideProgress() { this.progress = false },
+      enable() { this.active = true }, disable() { this.active = false },
+      onClick(f) { this.handlers.push(f) }, offClick(f) { this.handlers = this.handlers.filter((h) => h !== f) } } : undefined
+    window.__haptics = []
+    const HapticFeedback = native ? { impactOccurred(s) { window.__haptics.push(s) }, notificationOccurred(s) { window.__haptics.push(s) } } : undefined
+    window.Telegram = { WebApp: { MainButton, HapticFeedback, initData: 'user=%7B%22id%22%3A123%7D&auth_date=1&hash=test', platform: 'tdesktop', initDataUnsafe: { user: { id: 123 } }, ready() {}, expand() {}, disableVerticalSwipes() {}, onEvent() {}, offEvent() {}, close() { window.__checkoutClosed = true }, showAlert(text, callback) { window.__checkoutAlert = text; callback?.() } } }
+  }, nativeButton)
   await page.route('https://telegram.org/**', (route) => route.fulfill({ body: '' }))
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     const method = route.request().method()
     let data = []
-    if (path.endsWith('/config')) data = { novaposhta_enabled: directory, age_confirmed: true, currency: 'грн', bonus_enabled: true, bonus_max_percent: '30', volume_discount_enabled: true, volume_discount_min: '100', volume_discount_percent: '10', referral_enabled: false }
+    if (path.endsWith('/config')) data = { ...(defaultPayment ? { default_payment_method: defaultPayment } : {}), novaposhta_enabled: directory, age_confirmed: true, currency: 'грн', bonus_enabled: true, bonus_max_percent: '30', volume_discount_enabled: true, volume_discount_min: '100', volume_discount_percent: '10', referral_enabled: false }
     else if (path.endsWith('/delivery/cities')) data = { items: [{ label: 'с. Зелене', settlement_ref: 's1', warehouses: 1 }] }
     else if (path.endsWith('/delivery/warehouses')) {
       state.directoryQuery = new URL(route.request().url()).searchParams
@@ -165,6 +173,29 @@ try {
     check(manual ? !sent.delivery_city_ref && !sent.delivery_warehouse_ref
       : sent.delivery_city_ref === 'c1' && sent.delivery_warehouse_ref === 'w1',
     manual ? 'ручна адреса не передає SettlementRef замість CityRef' : 'місто для села отримано з відділення')
+    await context.close()
+  }
+  // Етап 4 аудиту: кнопка Telegram «Підтвердити · сума», склад замовлення, типова оплата з сервера.
+  for (const defaultPayment of [undefined, 'card']) {
+    const { page, context, state, errors } = await setup(390, false, false, true, defaultPayment)
+    const button = () => page.evaluate(() => { const b = window.Telegram.WebApp.MainButton; return { text: b.text, visible: b.visible, active: b.active, progress: b.progress, handlers: b.handlers.length } })
+    await page.waitForFunction(() => window.Telegram.WebApp.MainButton.text.startsWith('Підтвердити'))
+    const shown = await button()
+    check(shown.visible && shown.active && shown.text === 'Підтвердити · 179,91 грн' && shown.handlers === 1, 'кнопка Telegram показує суму й має один обробник')
+    check(await page.locator('.checkout-submit').count() === 0, 'у Telegram немає другої кнопки «Підтвердити» внизу форми')
+    check(/Товар × 1\s*199,90 грн/.test(await page.locator('.summary-lines').innerText()), 'склад замовлення видно в підсумку')
+    const pressed = await page.getByRole('group', { name: 'Спосіб оплати' }).locator('[aria-pressed="true"]').innerText()
+    check(defaultPayment === 'card' ? /карт/i.test(pressed) : /Накладений/.test(pressed), `типова оплата: ${defaultPayment || 'без даних — накладений платіж'}`)
+    await page.locator('#name').fill('Дмитро')
+    await page.locator('#phone').fill('0671234567')
+    await page.evaluate(() => window.Telegram.WebApp.MainButton.handlers.at(-1)())
+    await page.locator('.order-success').waitFor()
+    check(state.checkoutCalls.length === 1 && state.checkoutCalls[0].payment_method === (defaultPayment || 'cod'), 'кнопка Telegram оформлює замовлення з обраною оплатою')
+    const haptics = await page.evaluate(() => window.__haptics)
+    check(haptics.includes('medium') && haptics.includes('success'), 'натискання й успіх мають тактильний відгук')
+    const after = await button()
+    check(!after.visible && after.handlers === 0, 'після оформлення кнопка Telegram прихована й без обробників')
+    check(errors.length === 0, `кнопка Telegram без помилок JS ${errors.join('; ')}`)
     await context.close()
   }
 } finally { await browser.close() }

@@ -31,7 +31,7 @@ export function phoneError(value) {
   return ''
 }
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from '../api'
 import { acquisition, trackVisit } from '../attribution'
@@ -41,7 +41,7 @@ import { money } from '../money'
 import { cartLineProblem } from '../cartAvailability'
 import { Field } from '../fields'
 import {
-  canRequestContact, haptic, notify, requestContact,
+  canRequestContact, haptic, hasMainButton, hideMainButton, mainButton, notify, requestContact,
 } from '../telegram'
 
 import ShippingOffers from '../ShippingOffers'
@@ -209,7 +209,7 @@ const EMPTY_FORM = {
   delivery_city_ref: '',
   address: '',
   delivery_warehouse_ref: '',
-  payment_method: 'card',
+  payment_method: 'cod',
   comment: '',
   promo_code: '',
   use_bonus: false,
@@ -223,10 +223,11 @@ function directoryUnavailable(err) {
   return err?.status === 503 || err?.status === 504 || err?.name === 'TimeoutError'
 }
 
-function Requirement({ optional = false }) {
-  return optional
-    ? <span className="field-requirement optional">Необовʼязково</span>
-    : <span className="field-requirement required"><span aria-hidden="true">*</span> Обовʼязково</span>
+// Позначаємо лише необовʼязкові поля, як на сайті: «Обовʼязково» біля
+// кожного другого поля плюс легенда зверху були шумом. Обовʼязковість
+// для читачів екрана передає aria-required на самих полях.
+function Requirement() {
+  return <span className="field-requirement optional">Необовʼязково</span>
 }
 
 export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initialDraft, onDraftChange, onSubmittingChange }) {
@@ -238,7 +239,9 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     globalThis.crypto?.randomUUID?.().replace(/-/g, '')
       || `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`
   ))
-  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, ...(initialDraft?.form || {}) }))
+  // Типовий спосіб оплати — той, що за звітом частіше доводить до продажу (сервер, без даних — накладений).
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM,
+    payment_method: config?.default_payment_method === 'card' ? 'card' : 'cod', ...(initialDraft?.form || {}) }))
   const [promo, setPromo] = useState(initialDraft?.promo || null)
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -738,6 +741,21 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     }
   }
 
+  // Кнопка Telegram унизу екрана: «Підтвердити · сума» завжди на виду, хоч
+  // би де в довгій формі був покупець. Поза Telegram лишається кнопка внизу форми.
+  const submitRef = useRef(submit)
+  submitRef.current = submit
+  const nativeButton = hasMainButton()
+  const onMainButton = useCallback(() => { haptic('medium'); submitRef.current() }, [])
+  const mainText = busy ? 'Оформлюємо…' : replayPending ? 'Перевірити замовлення'
+    : quoteReady ? `Підтвердити · ${money(total)} ${checkoutCurrency}` : 'Розраховуємо суму…'
+  const mainDisabled = busy || (!quoteReady && !replayPending)
+  useEffect(() => {
+    if (!nativeButton) return undefined
+    return mainButton({ text: mainText, loading: busy, disabled: mainDisabled, onClick: onMainButton })
+  }, [nativeButton, mainText, busy, mainDisabled, onMainButton])
+  useEffect(() => () => hideMainButton(), [])
+
   // Обовʼязкове поле, яке лишили порожнім. Один помічник на всі — інакше
   // підсвітка з часом розійдеться: у телефона вона була, у решти ні.
   const blank = (key) => touched[key] && !form[key].trim()
@@ -757,10 +775,6 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       <div className="head checkout-head">
         <h1>Оформлення</h1>
         <p>Куди доставити й на кого оформити</p>
-        <div className="checkout-required-legend" aria-label="Позначення полів">
-          <Requirement />
-          <span className="faint">Інші поля можна пропустити</span>
-        </div>
       </div>
 
       {error && <div className="banner warn">{error}</div>}
@@ -769,12 +783,12 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           покупець: хто отримує, куди везти, як платити. Суцільна стрічка з
           дванадцяти полів читалась як анкета, і пропущене поле губилось. */}
       <section className="form-section" aria-labelledby="sec-recipient">
-        <h2 className="form-section-title" id="sec-recipient"><span>Отримувач</span><Requirement /></h2>
+        <h2 className="form-section-title" id="sec-recipient"><span>Отримувач</span></h2>
 
       {/* Перевізники вимагають повне ПІБ, тож питаємо трьома полями:
           одним рядком люди вписують його в довільному порядку */}
       <div className="field">
-        <label htmlFor="surname"><span>Прізвище</span><Requirement /></label>
+        <label htmlFor="surname"><span>Прізвище</span></label>
         <Field id="surname" className={cls('contact_surname')} required aria-required="true"
                value={form.contact_surname}
                onChange={set('contact_surname')} autoComplete="family-name" />
@@ -782,7 +796,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       </div>
 
       <div className="field">
-        <label htmlFor="name"><span>Імʼя</span><Requirement /></label>
+        <label htmlFor="name"><span>Імʼя</span></label>
         <Field id="name" className={cls('contact_name')} required aria-required="true" value={form.contact_name}
                onChange={set('contact_name')} autoComplete="given-name" />
         {hint('contact_name')}
@@ -790,14 +804,14 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
 
       <div className="field">
         <label htmlFor="patronymic">
-          <span>По батькові</span><Requirement optional />
+          <span>По батькові</span><Requirement />
         </label>
         <Field id="patronymic" value={form.contact_patronymic}
                onChange={set('contact_patronymic')} autoComplete="additional-name" />
       </div>
 
       <div className="field">
-        <label htmlFor="phone"><span>Телефон</span><Requirement /></label>
+        <label htmlFor="phone"><span>Телефон</span></label>
         {/* Єдине поле, яке Telegram уміє заповнити сам. Кнопку ставимо
             перед полем: набирати тринадцять цифр із помилкою в одній —
             найдорожча дія у формі, а тут вона зводиться до підтвердження
@@ -839,7 +853,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       </section>
 
       <section className="form-section" aria-labelledby="sec-delivery">
-        <h2 className="form-section-title" id="sec-delivery"><span>Доставка</span><Requirement /></h2>
+        <h2 className="form-section-title" id="sec-delivery"><span>Доставка</span></h2>
 
       {courier && (
         <>
@@ -861,7 +875,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       )}
 
       <div className="field combo">
-        <label htmlFor="city"><span>Населений пункт</span><Requirement /></label>
+        <label htmlFor="city"><span>Населений пункт</span></label>
         <Field
           id="city"
           required
@@ -919,7 +933,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           setTouched(t => ({ ...t, address: true }))
         }
       }}>
-        <label htmlFor="address"><span>Відділення або поштомат</span><Requirement /></label>
+        <label htmlFor="address"><span>Відділення або поштомат</span></label>
         <Field id="address" required aria-required="true" className={cls('address')}
           value={form.address} onChange={(e) => changeAddress(e.target.value)}
           onFocus={() => setPointsOpen(true)}
@@ -959,7 +973,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       ) : (
         <div className="courier-fields">
           <div className="field combo">
-            <label htmlFor="street"><span>Вулиця</span><Requirement /></label>
+            <label htmlFor="street"><span>Вулиця</span></label>
             <Field id="street" required aria-required="true" className={`input ${touched.address && !street.trim() ? 'bad' : ''}`}
               value={street} onChange={(e) => { setCourierAddress(e.target.value, house, apartment); setStreetOpen(true) }}
               onFocus={() => setStreetOpen(true)} autoComplete="street-address" placeholder="Назва вулиці" />
@@ -974,7 +988,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           </div>
           <div className="courier-row">
             <div className="field">
-              <label htmlFor="house"><span>Будинок</span><Requirement /></label>
+              <label htmlFor="house"><span>Будинок</span></label>
               <Field id="house" value={house} required aria-required="true"
                 className={`input ${touched.address && !house.trim() ? 'bad' : ''}`}
                 onChange={(e) => setCourierAddress(street, e.target.value, apartment)}
@@ -982,7 +996,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
               {touched.address && !house.trim() && <p className="field-error">Вкажіть будинок</p>}
             </div>
             <div className="field">
-              <label htmlFor="apartment"><span>Квартира</span><Requirement optional /></label>
+              <label htmlFor="apartment"><span>Квартира</span><Requirement /></label>
               <Field id="apartment" value={apartment} onChange={(e) => setCourierAddress(street, house, e.target.value)}
                 placeholder="За потреби" />
             </div>
@@ -992,7 +1006,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       </section>
 
       <section className="form-section" aria-labelledby="sec-payment">
-        <h2 className="form-section-title" id="sec-payment"><span>Оплата</span><Requirement /></h2>
+        <h2 className="form-section-title" id="sec-payment"><span>Оплата</span></h2>
 
       <div className="choice" role="group" aria-label="Спосіб оплати">
         <button
@@ -1017,7 +1031,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       )}
 
       <div className="field">
-        <label htmlFor="promo"><span>Промокод</span><Requirement optional /></label>
+        <label htmlFor="promo"><span>Промокод</span><Requirement /></label>
         <div className="inline-field">
           <Field
             id="promo"
@@ -1059,7 +1073,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       <section className="form-section">
       <div className="field">
         <label htmlFor="comment">
-          <span>Коментар</span><Requirement optional />
+          <span>Коментар</span><Requirement />
         </label>
         <Field
           multiline
@@ -1077,6 +1091,17 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
             {quoteState.error || 'Оновлюємо суму замовлення…'}
             {quoteState.error && <button className="secondary" onClick={() => setQuoteRetry((value) => value + 1)}>Повторити розрахунок</button>}
           </div>
+        )}
+        {/* Склад замовлення: перевірити, що саме замовляєш, без повернення в кошик. */}
+        {cart?.lines?.length > 0 && (
+          <ul className="summary-lines" aria-label="Склад замовлення">
+            {cart.lines.map((line) => (
+              <li key={line.product_id} className="row-between num">
+                <span className="summary-line-name">{line.name} × {line.qty}</span>
+                <span className="summary-line-sum">{money(line.line_total)} {checkoutCurrency}</span>
+              </li>
+            ))}
+          </ul>
         )}
         <div className="row-between num">
           <span className="hint">Товари</span>
@@ -1162,7 +1187,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
         </button>.
       </p>
 
-      <div className="checkout-submit">
+      {!nativeButton && <div className="checkout-submit">
         <button
           className="primary"
           onClick={submit}
@@ -1170,7 +1195,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
         >
           {busy ? 'Оформлюємо…' : replayPending ? 'Перевірити замовлення' : 'Підтвердити замовлення'}
         </button>
-      </div>
+      </div>}
     </>
   )
 }
