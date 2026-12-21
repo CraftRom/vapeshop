@@ -26,6 +26,7 @@ from shop.entities import OrderStatus, User
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo, open_repo
 from shop.services import delivery_estimate
+from shop.services import schedule
 from shop.services import storefront_growth
 from shop.services import novaposhta as np
 from shop.services import order_chat as svc_chat
@@ -212,6 +213,9 @@ class ShopConfigOut(BaseModel):
     # Типовий спосіб оплати на оформленні — за звітом «Спосіб оплати»
     # (storefront_growth.preferred_payment), без даних — накладений платіж.
     default_payment_method: str = "cod"
+    # Графік підтримки (рядки) і відправок — ті самі, що на сайті.
+    support_hours: list[str] = []
+    shipping: dict | None = None
 
 
 class CartLineOut(BaseModel):
@@ -430,6 +434,8 @@ def _config(shop, user, default_payment_method: str = "cod") -> ShopConfigOut:
         },
         site_url=shop.site_origin,
         festive=shop.festive_now(),
+        support_hours=schedule.support_lines(shop),
+        shipping=schedule.shipping(shop),
     )
 
 

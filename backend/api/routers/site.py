@@ -24,6 +24,7 @@ from shop import security_log as security
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 from shop.services import legal
+from shop.services.schedule import shipping as shipping_schedule, support_lines
 from shop.services.shop_settings import get_shop_settings
 
 log = logging.getLogger(__name__)
@@ -61,10 +62,12 @@ def _site_config(shop) -> dict:
         "hero_text": shop.site_hero_text or "Огляд доступних розділів та інформація про магазин.",
         "contacts": {
             "phone": shop.seller_phone, "email": shop.seller_email, "address": shop.seller_address,
-            "hours": shop.support_hours, "instagram": shop.instagram_url,
+            "hours": " · ".join(support_lines(shop)), "hours_lines": support_lines(shop),
+            "instagram": shop.instagram_url,
             "telegram_channel": shop.telegram_channel_url, "bot": bot_url, "miniapp": miniapp_url,
         },
         "seller": {"name": shop.seller_name, "code": shop.seller_code},
+        "shipping": shipping_schedule(shop),
         "delivery": {
             "cost_from": shop.delivery_cost_from, "days": shop.delivery_days,
             "cod_percent": str(shop.cod_commission_percent), "cod_fixed": str(shop.cod_commission_fixed),

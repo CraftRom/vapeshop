@@ -45,6 +45,7 @@ import {
 } from '../telegram'
 
 import ShippingOffers from '../ShippingOffers'
+import { cutoffText } from '../schedule.jsx'
 
 export function Cart({ config, cart, onCartChange, quantityPending = {}, quantityInFlight = new Set(), quantityErrors = {}, onQuantityRefresh, checkoutPending = false, onBrowse }) {
   const [error, setError] = useState('')
@@ -1003,6 +1004,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
           </div>
         </div>
       )}
+      {cutoffText(config?.shipping) && <p className="hint shipping-cutoff">{cutoffText(config?.shipping)}</p>}
       </section>
 
       <section className="form-section" aria-labelledby="sec-payment">

@@ -273,6 +273,14 @@ class Settings(BaseSettings):
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""
+    # Другий рядок графіка (зазвичай вихідні): «Сб–Нд: 10:00–18:00».
+    support_hours_2: str = ""
+    # Відправки замовлень: проміжки через кому й час, до якого підтверджене
+    # замовлення їде того ж дня (shop/services/schedule.py).
+    shipping_weekdays: str = ""
+    shipping_weekend: str = ""
+    shipping_cutoff_weekdays: str = ""
+    shipping_cutoff_weekend: str = ""
     instagram_url: str = ""
     telegram_channel_url: str = ""
     # Бот, на який ведуть посилання сайту («Написати в Telegram», Mini App):

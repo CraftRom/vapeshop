@@ -2271,3 +2271,14 @@ input, textarea, select {
 .summary-lines li{gap:12px;font-size:13px}
 .summary-line-name{min-width:0;overflow-wrap:anywhere}
 .summary-line-sum{white-space:nowrap;flex-shrink:0}
+
+/* Графік підтримки й відправок у вкладці «Чати» (schedule.jsx) */
+.support-hours { display: flex; flex-direction: column; gap: 2px; margin: -8px 0 16px; }
+.support-hours-label { font-weight: 600; }
+.shipping-schedule { margin: 0 0 16px; }
+.shipping-card { padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.shipping-schedule-title { margin: 0 0 4px; font-size: 16px; }
+.shipping-day-title { margin: 10px 0 2px; font-weight: 600; }
+.shipping-day ul { margin: 0; padding-left: 1.25em; }
+.shipping-day li { margin: 2px 0; }
+.shipping-cutoff { margin: 10px 0 0; }

@@ -98,6 +98,11 @@ def sample(name: str, field):
     # і відмову для невідомого перевіряє tests_pytest/test_site_bot.py.
     if name == "site_bot_id":
         return 0
+    # Відправки: проміжки й час у вигляді, до якого їх зводить сервер.
+    if name in ("shipping_weekdays", "shipping_weekend"):
+        return "11:00–12:00, 18:00–19:00"
+    if name in ("shipping_cutoff_weekdays", "shipping_cutoff_weekend"):
+        return "18:00"
     if name == "admin_chat_id":
         return -1001234567890
     if "Decimal" in annotation:

@@ -6,6 +6,7 @@ import {
 } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
 import { useLeaving } from '../motion.js'
+import { cutoffText } from '../schedule.jsx'
 import { track, trackFieldErrors } from '../funnel.js'
 const AlsoBought = lazy(() => import('../growth.jsx').then((m) => ({ default: m.AlsoBought }), () => ({ default: () => null })))
 
@@ -499,6 +500,7 @@ export function Checkout() {
                 У поштоматі післяплата доступна, але оплатити замовлення потрібно онлайн у застосунку Нової пошти або NovaPay <strong>до відкриття комірки</strong>. Готівку поштомат не приймає.
               </p>
             )}
+            {cutoffText(config.data?.shipping) && <p className="fine shipping-cutoff">{cutoffText(config.data?.shipping)}</p>}
             <Field id="comment" label="Коментар до замовлення (необовʼязково)"><textarea id="comment" rows="2" maxLength={500} value={form.comment} onChange={(e) => set('comment', e.target.value)} /></Field>
           </fieldset>
           <fieldset id="review">
