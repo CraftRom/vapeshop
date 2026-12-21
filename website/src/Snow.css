@@ -45,8 +45,8 @@
    на закругленні, як справжній сніг на округлій кришці. Нижній край — хвиляста лінія з
    бурульками (плитка), обрізана тим самим заокругленням. */
 .festive { --snow-edge: drop-shadow(0 1px 1.5px rgba(60, 90, 130, .18)); }
-.festive .btn, .festive .site-footer { position: relative; }
-.festive .btn::before, .festive .product::before {
+.festive .btn, .festive .chip, .festive .category, .festive .site-footer { position: relative; }
+.festive .btn::before, .festive .product::before, .festive .chip::before, .festive .category::before, .festive .filters::before {
   --snow-r: var(--r-sm); --snow-t: 6px;
   content: ""; position: absolute; pointer-events: none; z-index: 1;
   /* Рівно по ширині кнопки: заокруглення снігу (радіус кнопки вшир, «радіус + товщина»
@@ -66,6 +66,28 @@
 .festive .product:nth-child(even)::before { background-position: 41px 0; }
 .festive .product:nth-child(3n)::before { background-position: 17px 0; }
 .festive .btn:disabled::before { opacity: .6; }
+/* Вкладки й фільтри-«таблетки» (.chip): сніг по півкруглих краях, дрібніший — бурульки не
+   дістають до тексту низької (36px) кнопки. Активна вкладка темна — на ній обʼємна шапка,
+   на білих — світла, як на білих кнопках. */
+.festive .chip::before { --snow-r: 18px; --snow-t: 4px; background-image: var(--snow-cap-light); background-size: 48px 13.5px; border-top-color: rgba(198, 214, 230, .9); }
+.festive .chip:is([aria-pressed="true"], [aria-current="page"])::before { background-image: var(--snow-cap); border-top-color: rgba(159, 184, 210, .85); }
+.festive .chip + .chip::before { background-position: 19px 0; }
+.festive .chip:nth-child(3n)::before { background-position: 33px 0; }
+/* Плитки категорій і блок фільтрів — картки, як і картки товарів. */
+.festive :is(.category, .filters)::before { --snow-r: var(--r); background-image: var(--snow-cap-light); border-top-color: rgba(198, 214, 230, .9); }
+.festive .category:nth-child(even)::before { background-position: 41px 0; }
+/* На телефоні фільтри не «липкі» (static): шапці потрібен позиціонований батько. На ПК
+   вони sticky — це теж позиціонування, тож sticky не чіпаємо. */
+@media (max-width: 900px) { .festive .filters { position: relative; top: auto; } }
+
+/* Нижня навігація на телефоні: маленька нерухома сніжинка біля активного розділу
+   (праворуч від значка — лічильник кошика, тож ліворуч). */
+@media (max-width: 900px) {
+  .festive .bottom-nav a:is([aria-current="page"], [data-active])::after {
+    content: ""; position: absolute; pointer-events: none; top: 7px; right: calc(50% + 12px); width: 10px; height: 10px;
+    background: var(--snow-flake) center / contain no-repeat;
+  }
+}
 
 /* --- кулька на головних кнопках: висить на нитці з-під снігу й ледь погойдується --- */
 .festive .btn.primary::after {
@@ -115,4 +137,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .snow, .btn-flurry { display: none; } }
-@media print { .snow, .btn-flurry, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .site-footer::before { display: none; } }
+@media print { .snow, .btn-flurry, .festive .chip::before, .festive .category::before, .festive .filters::before, .festive .btn::before, .festive .btn::after, .festive .product::before, .festive .site-footer::before { display: none; } }
