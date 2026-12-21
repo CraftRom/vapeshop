@@ -9,20 +9,23 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("site_funnel_events", sa.Column("channel", sa.String(8), nullable=False, server_default="site"))
-    op.add_column("site_funnel_events", sa.Column("detail", sa.String(24), nullable=False, server_default=""))
-    op.drop_constraint("uq_site_funnel_key", "site_funnel_events", type_="unique")
+    # batch: SQLite (локальні й QA-бази) не змінює обмеження через ALTER — таблицю перебудовують.
     op.drop_index("ix_site_funnel_day_step", table_name="site_funnel_events")
-    op.create_unique_constraint("uq_site_funnel_event", "site_funnel_events", ["day", "channel", "step", "visitor", "detail"])
+    with op.batch_alter_table("site_funnel_events") as batch:
+        batch.add_column(sa.Column("channel", sa.String(8), nullable=False, server_default="site"))
+        batch.add_column(sa.Column("detail", sa.String(24), nullable=False, server_default=""))
+        batch.drop_constraint("uq_site_funnel_key", type_="unique")
+        batch.create_unique_constraint("uq_site_funnel_event", ["day", "channel", "step", "visitor", "detail"])
     op.create_index("ix_site_funnel_day_channel_step", "site_funnel_events", ["day", "channel", "step"])
 
 
 def downgrade():
     op.drop_index("ix_site_funnel_day_channel_step", table_name="site_funnel_events")
-    op.drop_constraint("uq_site_funnel_event", "site_funnel_events", type_="unique")
     # Старий ключ не знає каналу й поля: лишаємо тільки кроки сайту.
     op.execute("DELETE FROM site_funnel_events WHERE channel <> 'site' OR detail <> ''")
-    op.create_unique_constraint("uq_site_funnel_key", "site_funnel_events", ["day", "step", "visitor"])
+    with op.batch_alter_table("site_funnel_events") as batch:
+        batch.drop_constraint("uq_site_funnel_event", type_="unique")
+        batch.create_unique_constraint("uq_site_funnel_key", ["day", "step", "visitor"])
+        batch.drop_column("detail")
+        batch.drop_column("channel")
     op.create_index("ix_site_funnel_day_step", "site_funnel_events", ["day", "step"])
-    op.drop_column("site_funnel_events", "detail")
-    op.drop_column("site_funnel_events", "channel")
