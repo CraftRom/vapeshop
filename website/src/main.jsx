@@ -4,6 +4,8 @@ import App from './App.jsx'
 import { registerErrorReporting, reportError } from './errors.js'
 import './styles.css'
 import { track } from './funnel.js'
+import { loadConfig } from './core.js'
+import { startDebugConsole } from './debugConsole.js'
 
 registerErrorReporting()
 
@@ -29,3 +31,5 @@ class CrashScreen extends Component {
 
 createRoot(document.getElementById('root')).render(<StrictMode><CrashScreen><App /></CrashScreen></StrictMode>)
 track('visit')
+// Консоль Eruda для тестування на телефоні: лише якщо увімкнено в панелі й відкрито з ?eruda=1.
+loadConfig().then((config) => startDebugConsole(config?.debug_console)).catch(() => {})

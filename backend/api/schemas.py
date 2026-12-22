@@ -913,6 +913,7 @@ class ShopSettingsIn(BaseModel):
     site_festive_enabled: bool | None = None
     site_festive_from: str | None = Field(None, max_length=5)
     site_festive_to: str | None = Field(None, max_length=5)
+    debug_console_enabled: bool | None = None
 
     @field_validator("site_festive_from", "site_festive_to", mode="after")
     @classmethod
@@ -1068,6 +1069,7 @@ class ShopSettingsOut(BaseModel):
     site_festive_enabled: bool = True
     site_festive_from: str = "06.12"
     site_festive_to: str = "06.01"
+    debug_console_enabled: bool = False
 
 
 # ------------------------------------------------------------- менеджери
