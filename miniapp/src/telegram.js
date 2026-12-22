@@ -449,7 +449,7 @@ export function notify(type = 'success') {
 export function requestContact() {
   return new Promise((resolve) => {
     const app = webApp()
-    if (typeof app?.requestContact !== 'function') {
+    if (typeof app?.requestContact !== 'function' || !supports('6.9')) {
       resolve(false)
       return
     }
@@ -492,8 +492,22 @@ export function requestContact() {
   })
 }
 
+/** Чи підтримує цей клієнт Telegram метод SDK.
+ *
+ * Скрипт SDK завжди найновіший (telegram.org), тож функції в об'єкті є навіть
+ * у старому клієнті — а виклик непідтримуваної кидає WebAppMethodUnsupported.
+ * Перевіряти треба версію клієнта, а не наявність функції.
+ */
+export function supports(version) {
+  const app = webApp()
+  // Без isVersionAtLeast (не офіційний SDK) перевірити нічим — поводимось як раніше.
+  if (typeof app?.isVersionAtLeast !== 'function') return true
+  try { return Boolean(app.isVersionAtLeast(version)) } catch { return false }
+}
+
 export function canRequestContact() {
-  return typeof webApp()?.requestContact === 'function'
+  // requestContact — з Bot API 6.9; у старіших клієнтах кнопка нічого б не зробила.
+  return typeof webApp()?.requestContact === 'function' && supports('6.9')
 }
 
 export function close() {
@@ -514,15 +528,21 @@ export function openLink(url) {
 /** Нативний діалог замість window.confirm — той у Telegram виглядає чужим. */
 export function confirm(message) {
   return new Promise((resolve) => {
-    if (webApp()?.showConfirm) webApp().showConfirm(message, resolve)
-    else resolve(window.confirm(message))
+    // showConfirm — з 6.2; у старішому клієнті він кидає помилку, і діалог зник би.
+    if (webApp()?.showConfirm && supports('6.2')) {
+      try {
+        webApp().showConfirm(message, (ok) => resolve(Boolean(ok)))
+        return
+      } catch { /* відкритий інший діалог чи старий клієнт — питаємо звичайним */ }
+    }
+    resolve(window.confirm(message))
   })
 }
 
 export function alert(message) {
   return new Promise((resolve) => {
     const app = webApp()
-    if (app?.showAlert) {
+    if (app?.showAlert && supports('6.2')) {
       let settled = false
       const finish = () => {
         if (settled) return

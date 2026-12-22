@@ -182,7 +182,9 @@ try {
     await page.waitForFunction(() => window.Telegram.WebApp.MainButton.text.startsWith('Підтвердити'))
     const shown = await button()
     check(shown.visible && shown.active && shown.text === 'Підтвердити · 179,91 грн' && shown.handlers === 1, 'кнопка Telegram показує суму й має один обробник')
-    check(await page.locator('.checkout-submit').count() === 0, 'у Telegram немає другої кнопки «Підтвердити» внизу форми')
+    // Кнопка у формі лишається і в Telegram: частина клієнтів нативну кнопку не малює,
+    // і покупець без неї не мав чим підтвердити замовлення (скарга з iPhone).
+    check(await page.locator('.checkout-submit button').count() === 1, 'у Telegram кнопка «Підтвердити замовлення» у формі теж є')
     check(/Товар × 1\s*199,90 грн/.test(await page.locator('.summary-lines').innerText()), 'склад замовлення видно в підсумку')
     const pressed = await page.getByRole('group', { name: 'Спосіб оплати' }).locator('[aria-pressed="true"]').innerText()
     check(defaultPayment === 'card' ? /карт/i.test(pressed) : /Накладений/.test(pressed), `типова оплата: ${defaultPayment || 'без даних — накладений платіж'}`)

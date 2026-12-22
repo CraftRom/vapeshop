@@ -51,6 +51,9 @@ elif [[ "${QA_BROWSER_SUITE:-all}" == "analytics" ]]; then
   node qa/browser-analytics.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "checkout" ]]; then
   node qa/browser-checkout.mjs
+  node qa/browser-miniapp-devices.mjs
+elif [[ "${QA_BROWSER_SUITE:-all}" == "devices" ]]; then
+  node qa/browser-miniapp-devices.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "catalog" ]]; then
   node qa/browser-catalog.mjs
 elif [[ "${QA_BROWSER_SUITE:-all}" == "navigation" ]]; then
@@ -87,6 +90,7 @@ else
   node qa/browser-working-data.mjs
   node qa/browser-ui.mjs
   node qa/browser-checkout.mjs
+  node qa/browser-miniapp-devices.mjs
   node qa/browser-storefront.mjs
   node qa/browser-catalog.mjs
   node qa/browser-storefront-navigation.mjs
