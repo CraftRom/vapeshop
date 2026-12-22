@@ -316,3 +316,32 @@ async def notify_back_in_stock() -> dict:
     from shop.services import stock_alerts
     async with open_repo() as repo:
         return await stock_alerts.notify_restocked(repo)
+
+
+async def check_storefront_health(state: dict) -> dict:
+    """Здоров'я вітрини раз на 15 хв: у канал сповіщень — лише зміни стану.
+
+    Перший запуск після старту планувальника лише запам'ятовує стан і
+    повідомляє тільки про те, що вже не в нормі, — щоб перезапуск
+    контейнера не слав «знову в нормі» по всіх пунктах.
+    """
+    from shop import alerts
+    from shop.services import storefront_health as health
+    async with open_repo() as repo:
+        result = await health.report(repo)
+    current = {c["key"]: c["status"] for c in result["checks"]}
+    previous = state.get("storefront_health")
+    if previous is None:
+        previous = {key: "ok" for key in current}
+        checks = [c for c in result["checks"] if c["status"] != "ok"]
+    else:
+        checks = result["checks"]
+    text = health.alert_text(previous, checks)
+    if text:
+        sent = await alerts.send_to_channel(text)
+        if not sent.get("ok"):
+            # Не вдалося — спробуємо ще раз наступного разу, а не загубимо сповіщення.
+            logging.getLogger(__name__).warning("Здоров'я вітрини: сповіщення не надіслано (%s)", sent.get("reason"))
+            return result
+    state["storefront_health"] = current
+    return result

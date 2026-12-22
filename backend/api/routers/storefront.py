@@ -215,6 +215,13 @@ async def delete_review(review_id: int, repo: Repository = Depends(get_repo)):
     return Response(status_code=204)
 
 
+@admin.get("/health")
+async def storefront_health(repo: Repository = Depends(get_repo)):
+    """Здоров'я вітрини: каталог, помилки JS, замовлення, трафік, оформлення (лише читання)."""
+    from shop.services import storefront_health as health
+    return await health.report(repo)
+
+
 @admin.get("/funnel", dependencies=[Depends(require_admin)])
 async def funnel_report(days: int = Query(30, ge=1, le=366), channel: str = Query("site", pattern="^(site|miniapp)$"),
                         repo: Repository = Depends(get_repo)):

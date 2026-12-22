@@ -22,7 +22,7 @@ from shop.config import settings
 from shop.services.salesdrive_reconciler import ACTIVE_REFRESH_SECONDS
 from shop.logging_setup import setup as setup_logging
 from scheduler.tasks import (
-    announce_scheduled_posts, notify_back_in_stock, refresh_salesdrive_orders, run_backup_if_due,
+    announce_scheduled_posts, check_storefront_health, notify_back_in_stock, refresh_salesdrive_orders, run_backup_if_due,
     run_due_broadcasts, run_housekeeping, sync_salesdrive,
 )
 
@@ -45,6 +45,7 @@ HOUSEKEEPING_SECONDS = 24 * 3600
 WATCHDOG_SECONDS = 60
 SEO_ANNOUNCE_SECONDS = 60
 STOCK_ALERT_SECONDS = 60
+STOREFRONT_HEALTH_SECONDS = 15 * 60
 
 
 def check_workers(seen: dict) -> None:
@@ -142,6 +143,13 @@ async def tick(state: dict) -> None:
             await notify_back_in_stock()
         except Exception:
             log_failure(log, "Помилка під час повідомлень про надходження")
+
+    # Здоров'я вітрини (shop/services/storefront_health.py): у канал — лише зміни стану.
+    if _due(state, "storefront_health_next_at", STOREFRONT_HEALTH_SECONDS, now=now_mono):
+        try:
+            await check_storefront_health(state)
+        except Exception:
+            log_failure(log, "Помилка під час перевірки здоров'я вітрини")
 
     # Бот і виконавець копій: сповістити адміністратора, якщо замовкли > 5 хв.
     if _due(state, "watchdog_next_at", WATCHDOG_SECONDS, now=now_mono):

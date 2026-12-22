@@ -3,6 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import CommerceWorkspace from '../components/CommerceWorkspace'
+import StorefrontHealth from '../components/StorefrontHealth'
 import { AnalyticsControls, MarketingMetrics, AnalyticsOrders, SpendEditor, dateInZone } from '../components/AnalyticsPanels'
 import { ManagedTable } from '../components/ManagedTable'
 import { ClosedPeriods } from '../components/ClosedPeriods'
@@ -211,6 +212,7 @@ export default function Overview() {
 
       {/* Зона 1: оперативна черга. Не залежить від періоду аналітики. */}
       {!snapshotMonth && <CommerceWorkspace/>}
+      {!snapshotMonth && <StorefrontHealth/>}
 
       {/* Зона 2: аналітика. Перемикач періоду стоїть тут, біля даних, на
           які він впливає, а не в шапці над оперативною чергою. */}

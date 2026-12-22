@@ -9,3 +9,15 @@
 
 .commerce-publication{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:20px}.commerce-publication p{color:var(--muted);margin:7px 0;font-size:13px}
 .commerce-queue{min-width:0}
+
+/* Здоров'я вітрини (components/StorefrontHealth.jsx) */
+.storefront-health { margin-top: 16px; }
+.storefront-health h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.storefront-health-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.storefront-health-list li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.storefront-health-list li p { margin: 4px 0 0; }
+.storefront-health-list .chip { min-width: 84px; justify-content: center; text-align: center; }
+@media (max-width: 560px) {
+  .storefront-health-list li { grid-template-columns: 1fr; gap: 4px; }
+  .storefront-health-list .chip { justify-self: start; }
+}
