@@ -106,7 +106,7 @@ test('the phone is checked as soon as the buyer leaves the field', async () => {
   } finally { app.close() }
 })
 
-test('after a branch is chosen the form estimates delivery and warns about cash on delivery in a parcel locker', async () => {
+test('delivery cost is left to the manager and cash on delivery in a parcel locker gets a warning', async () => {
   const prices = []
   const np = mount({ path: '/checkout', storage: cart, routes: (url, method, body) => {
     if (url.pathname === '/api/public/site-config') return response({ shop_name: 'Vapora', min_age: 18, delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: true }, contacts: {}, legal_ready: true })
@@ -125,13 +125,11 @@ test('after a branch is chosen the form estimates delivery and warns about cash 
     type(np.window, city, 'Киї')
     await waitFor(() => np.document.querySelectorAll('#city-list [role="option"]').length === 2)
     np.document.getElementById('city-opt-0').dispatchEvent(new np.window.MouseEvent('mousedown', { bubbles: true }))
-    // Місто обране — вже є оцінка доставки за CityRef, сума — з каталогу на сервері, а не з браузера.
-    await waitFor(() => prices.length > 0)
-    assert.deepEqual(prices[0], { items: [{ product_id: 7, qty: 2 }], city_ref: 'c-kyiv', settlement_ref: '', method: 'warehouse', payment_method: 'cod' })
+    // Суму доставки заздалегідь не рахуємо: без ваги й габаритів вона виходила завищеною.
     const summary = () => np.document.querySelector('.summary').textContent
-    await waitFor(() => /≈ 95/.test(summary()))
-    assert.match(summary(), /Комісія за післяплату≈ 32/)
-    assert.match(summary(), /Попередній розрахунок Нової пошти за вагою 1 кг/)
+    await waitFor(() => /Доставкауточнює менеджер/.test(summary()))
+    assert.match(summary(), /Вартість доставки уточнить менеджер після оформлення/)
+    assert.doesNotMatch(summary(), /≈|Комісія за післяплату|Попередній розрахунок/)
     assert.equal(np.document.querySelector('.postomat-cod'), null)
 
     const address = np.document.getElementById('address')
@@ -141,9 +139,10 @@ test('after a branch is chosen the form estimates delivery and warns about cash 
     await waitFor(() => np.document.querySelector('.postomat-cod'))
     assert.match(np.document.querySelector('.postomat-cod').textContent, /до відкриття комірки/)
 
-    // Переказ на картку — попередження зникає, комісії за післяплату немає.
+    // Переказ на картку — попередження зникає.
     np.document.querySelector('input[name="payment_method"][value="card"]').click()
-    await waitFor(() => !np.document.querySelector('.postomat-cod') && prices.at(-1).payment_method === 'card')
-    await waitFor(() => !/Комісія за післяплату/.test(summary()))
+    await waitFor(() => !np.document.querySelector('.postomat-cod'))
+    // Розрахунок у Нової пошти не запитуємо зовсім.
+    assert.equal(prices.length, 0)
   } finally { np.close() }
 })

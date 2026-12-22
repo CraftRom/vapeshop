@@ -218,11 +218,11 @@ def set_factory(factory: Callable[[str], Any] | None) -> None:
 def _build(token: str):
     if _factory is not None:
         return _factory(token)
-    from aiogram import Bot
     from aiogram.client.default import DefaultBotProperties
     from aiogram.enums import ParseMode
 
-    return Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    from shop.telegram_api import make_bot
+    return make_bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
 
 def bot_for(profile: BotProfile):

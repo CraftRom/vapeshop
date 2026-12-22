@@ -37,7 +37,8 @@ GROUPS = [
 
 _GROUP_OF = {
     "telegram": ["bot_token", "bot_username", "miniapp_short_name", "admin_chat_id", "admin_ids",
-                 "admin_topic_id", "chat_topic_id", "error_topic_id", "webhook_secret", "public_url"],
+                 "admin_topic_id", "chat_topic_id", "error_topic_id", "webhook_secret", "public_url",
+                 "telegram_test_env"],
     "access": ["dashboard_login", "dashboard_password", "jwt_secret", "jwt_ttl_hours",
                "dashboard_idle_minutes", "trusted_hosts", "trusted_proxy_networks", "cors_origins",
                "enable_api_docs", "cron_secret"],
@@ -47,7 +48,7 @@ _GROUP_OF = {
               "seller_address", "seller_email", "seller_phone", "delivery_cost_from", "delivery_days",
               "cod_commission_percent", "cod_commission_fixed", "delivery_courier_enabled",
               "delivery_weight_per_item"],
-    "site": ["site_url", "site_name", "site_age_gate", "site_festive_enabled", "site_festive_from", "site_festive_to", "site_bot_id", "blog_enabled", "google_client_id",
+    "site": ["site_url", "site_name", "site_age_gate", "site_festive_enabled", "site_festive_from", "site_festive_to", "debug_console_enabled", "site_bot_id", "blog_enabled", "google_client_id",
              "google_site_verification", "indexnow_key", "staging", "site_hero_title", "site_hero_text", "support_hours", "support_hours_2",
              "shipping_weekdays", "shipping_weekend", "shipping_cutoff_weekdays", "shipping_cutoff_weekend",
              "instagram_url", "telegram_channel_url"],
@@ -91,6 +92,7 @@ LOCKED = {
     "redis_password": "Пароль задається самому Redis у compose",
     "data_encryption_key": "Зміна ключа робить уже зашифровані дані нечитабельними. Лише на сервері, з міграцією",
     "serverless": "Режим розгортання визначається способом запуску, а не налаштуванням",
+    "telegram_test_env": "Перемикає бота між робочим і тестовим Telegram: лише на staging-сервері, в .env",
 }
 
 # Наслідки, про які треба попередити ДО збереження.
@@ -127,6 +129,7 @@ LABELS = {
     "indexnow_key": "Ключ IndexNow (Bing, Yandex)",
     "site_festive_enabled": "Новорічне оформлення", "site_festive_from": "Новорічне оформлення з (ДД.ММ)",
     "site_festive_to": "Новорічне оформлення до (ДД.ММ)",
+    "debug_console_enabled": "Консоль налагодження (Eruda) для тестування",
     "site_bot_id": "Бот для посилань сайту (0 — основний)",
     "support_hours_2": "Графік підтримки, другий рядок",
     "shipping_weekdays": "Відправки в будні (11:00–12:00, 18:00–19:00)",
@@ -134,6 +137,7 @@ LABELS = {
     "shipping_cutoff_weekdays": "Відправка в день замовлення, якщо підтверджено до (будні)",
     "shipping_cutoff_weekend": "Відправка в день замовлення, якщо підтверджено до (вихідні)",
     "staging": "Staging-копія: закрити сайт від пошуковиків",
+    "telegram_test_env": "Тестове середовище Telegram (лише staging)",
     "novaposhta_api_key": "Ключ API Нової пошти", "salesdrive_api_key": "Ключ API SalesDrive",
     "salesdrive_webhook_token": "Токен вебхука SalesDrive", "salesdrive_form_key": "Ключ форми SalesDrive",
     "salesdrive_domain": "Субдомен SalesDrive", "salesdrive_enabled": "SalesDrive увімкнено",

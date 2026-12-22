@@ -315,9 +315,6 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   // Налаштування каталогу можуть бути відсутні: ручне введення лишається,
   // але користувачеві показуємо справжній стан довідника, а не «не знайдено».
   const [directoryDown, setDirectoryDown] = useState(false)
-  // Попередній розрахунок доставки. Живе окремо від суми замовлення й
-  // ніколи в неї не входить: платять його перевізникові, а не нам.
-  const [shipping, setShipping] = useState(null)
   const directory = Boolean(config.novaposhta_enabled) && !directoryDown && !manualCity
   // Курʼєр вимкнений — вибору немає взагалі. Один варіант краще подати
   // як даність, ніж як вибір із одного: зайва кнопка змушує зупинитись
@@ -440,38 +437,6 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     return () => { alive = false; clearTimeout(timer) }
   }, [directory, cityPick, toWarehouse, street, streetOpen])
 
-  // Рахуємо, щойно відомо куди. Місто — найбільший множник у тарифі,
-  // спосіб доставки й накладений платіж міняють суму помітно, тож на
-  // кожну зміну питаємо заново.
-  // Місто вписали руками — це теж привід показати «від N грн». Раніше
-  // розрахунок вимагав вибору з довідника, тож без ключа Нової пошти
-  // покупець не бачив узагалі нічого про вартість доставки.
-  const hasCity = Boolean(cityPick) || form.city.trim().length > 1
-  // CityRef для розрахунку: обраного відділення (є і в сіл), інакше пункту.
-  const priceCityRef = selectedPoint?.city_ref || cityPick?.ref || ''
-  useEffect(() => {
-    if (!hasCity) {
-      setShipping(null)
-      return undefined
-    }
-    let alive = true
-    const timer = setTimeout(async () => {
-      try {
-        const data = await api.delivery.price(
-          priceCityRef, cityPick?.settlement_ref || '',
-          form.delivery_method, form.payment_method,
-        )
-        if (alive) setShipping(data)
-      } catch {
-        // Не порахували — не показуємо нічого. Оформлення це не чіпає.
-        if (alive) setShipping(null)
-      }
-    }, 300)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [cityPick, priceCityRef, hasCity, form.delivery_method, form.payment_method])
 
   /** Номер із Telegram замість набору руками. */
   const pullPhone = async () => {
@@ -1139,38 +1104,15 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
             перевізникові на відділенні, а не нам — вписати її в «До
             сплати» означало б показати суму, якої покупець нам не
             переказує. */}
-        {shipping && (freeShipping || shipping.cost || shipping.cost_from > 0) && (
-          <div className="shipping">
-            <div className="row-between num">
-              <span className="hint">
-                Доставка{shipping.source === 'novaposhta' ? ' Новою поштою' : ''}
-              </span>
-              <span>
-                {freeShipping ? '0 грн' : shipping.cost
-                  ? `≈ ${money(shipping.cost)} ${checkoutCurrency}`
-                  : `від ${money(shipping.cost_from)} ${checkoutCurrency}`}
-              </span>
-            </div>
-            {shipping.redelivery > 0 && (
-              <div className="row-between num">
-                <span className="hint">Переказ накладеного платежу</span>
-                <span>≈ {money(shipping.redelivery)} {checkoutCurrency}</span>
-              </div>
-            )}
-            {/* Слово «приблизно» тут не осторога заради остороги.
-                Перевізник рахує за фактичною вагою й габаритами, а їх
-                дізнаються лише коли посилку зважать на відділенні. Ми
-                підставляємо припущену вагу — тож це орієнтир. */}
-            {!freeShipping && <p className="shipping-note">
-              {shipping.source === 'novaposhta'
-                ? `Попередній розрахунок Нової пошти за вагою ${shipping.weight} кг.`
-                : 'Приблизна вартість.'}
-              {' '}Точну суму доставки визначає перевізник при відправці — уточніть
-              її в менеджера. Доставка оплачується окремо й не входить
-              у підсумок замовлення.
-            </p>}
-          </div>
-        )}
+        {/* Доставку платять перевізникові на відділенні, а не нам, тож у
+            «До сплати» її немає. Суму заздалегідь не показуємо: без
+            фактичної ваги й габаритів розрахунок Нової пошти виходив
+            помітно завищеним і лише лякав покупців. */}
+        <div className="shipping">
+          {freeShipping
+            ? <div className="row-between num"><span className="hint">Доставка</span><span>0 {checkoutCurrency}</span></div>
+            : <p className="shipping-note">Вартість доставки уточнить менеджер після оформлення: вона залежить від ваги й габаритів посилки. Доставка оплачується окремо за тарифами Нової пошти й не входить у підсумок замовлення.</p>}
+        </div>
       </div>
 
       {/* Згода з офертою — умова укладення договору за ст. 633 ЦК України,

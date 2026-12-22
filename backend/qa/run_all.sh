@@ -127,6 +127,7 @@ run_node field-guard tests/field-guard.mjs
 run_node text-input tests/text-input.mjs
 run_node design tests/storefront-design.mjs
 run_node festive tests/festive.mjs
+run_node debug-console tests/debug-console.mjs
 run_node ui-refresh tests/ui-refresh.mjs
 run_node checkout-required tests/checkout-required-fields.mjs
 run_node deep-actions tests/deep-actions.mjs
@@ -232,6 +233,7 @@ run tg-contact qa/qa_telegram_contact_bridge.py
 run cart-lock qa/qa_postgres_cart_lock.py
 run systems-audit qa/qa_systems_audit.py
 run access-audit qa/qa_access_audit.py
+run route-access qa/qa_route_access.py
 run panel-roles qa/qa_panel_role_wiring.py
 run integrations qa/qa_integrations_resilience.py
 run sku-standard qa/qa_sku_standard.py

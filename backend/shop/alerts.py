@@ -334,6 +334,8 @@ async def send_to_channel(text: str) -> dict:
 
     import httpx
 
+    from shop.telegram_api import api_base
+
     payload = {
         "chat_id": where["chatId"],
         "text": text,
@@ -346,7 +348,7 @@ async def send_to_channel(text: str) -> dict:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
-                f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
+                f"{api_base(settings.bot_token)}/sendMessage",
                 json=payload,
             )
     except Exception as exc:

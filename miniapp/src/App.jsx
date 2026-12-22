@@ -10,6 +10,7 @@ import { clientLog } from './logger'
 import { backgroundSyncPlan, realtimeSyncPlan } from './syncPlan'
 import { acquisition, trackVisit } from './attribution'
 import { track } from './funnel'
+import { startDebugConsole } from './debugConsole'
 import { horizontalWheel, trackViewport } from './scroll'
 import { AgeGate, Catalog } from './screens/Catalog'
 import { Cart, Checkout } from './screens/Checkout'
@@ -245,6 +246,12 @@ export default function App() {
     api.config()
       .then((value) => {
         setConfig(value)
+        // Консоль Eruda для тестування: увімкнено в панелі + startapp=eruda або ?eruda=1.
+        startDebugConsole(value?.debug_console, {
+          base: import.meta.env.BASE_URL,
+          startParam: window.Telegram?.WebApp?.initDataUnsafe?.start_param
+            || new URLSearchParams(window.location.search).get('tgWebAppStartParam') || '',
+        })
         trackVisit(api)
         track('visit', acquisition().source)
         clientLog('storefront.open.ok', {

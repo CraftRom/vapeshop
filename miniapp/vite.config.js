@@ -36,8 +36,21 @@ function releasePlugin(component) {
   }
 }
 
+// Консоль Eruda (src/debugConsole.js) — окремим файлом поза /assets: її не
+// вантажить ніхто, крім тестувальника, і вона не входить у бюджет бандла.
+function debugConsolePlugin() {
+  return {
+    name: 'debug-console',
+    generateBundle() {
+      const file = new URL('./node_modules/eruda/eruda.js', import.meta.url)
+      const source = readFileSync(file, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n')
+      this.emitFile({ type: 'asset', fileName: 'debug/eruda.js', source })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), releasePlugin('miniapp')],
+  plugins: [react(), releasePlugin('miniapp'), debugConsolePlugin()],
   // Застосунок віддається за адресою /app, тож шляхи до ассетів мають
   // будуватися від неї, інакше Telegram запитає їх від кореня і отримає 404.
   base: '/app/',

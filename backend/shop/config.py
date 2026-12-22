@@ -264,12 +264,17 @@ class Settings(BaseSettings):
     site_festive_enabled: bool = True
     site_festive_from: str = "06.12"
     site_festive_to: str = "06.01"
+    # Консоль Eruda на сайті й у Mini App для ручного тестування на телефонах.
+    debug_console_enabled: bool = False
     blog_enabled: bool = True
     google_site_verification: str = ""
     # Ключ IndexNow (Bing, Yandex…): порожньо — вимкнено. Див. shop/services/indexnow.py.
     indexnow_key: str = ""
     # Staging-копія (docs/STAGING.md): robots.txt забороняє індексацію всього сайту.
     staging: bool = False
+    # Тестове середовище Telegram (docs/STAGING.md): бот, панель і сповіщення
+    # звертаються до тестового сервера Bot API. Лише для staging.
+    telegram_test_env: bool = False
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""
