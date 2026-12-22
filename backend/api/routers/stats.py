@@ -143,7 +143,7 @@ async def series(
 async def top_products(
     days: int = Query(30, ge=0, le=3650),
     period: str | None = Query(None),
-    limit: int = Query(10, le=50),
+    limit: int = Query(10, ge=1, le=50),
     repo: Repository = Depends(get_repo),
 ):
     window = await _stats_window(repo, period, days)

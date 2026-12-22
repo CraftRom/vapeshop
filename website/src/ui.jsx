@@ -653,10 +653,10 @@ export function AgeGate() {
 
 export function NotFound() {
   usePageMeta('Сторінку не знайдено')
-  return <Empty icon="search" title="Сторінку не знайдено" text="Перевірте адресу або поверніться на головну." action={<Link className="btn" to="/">На головну</Link>} />
+  return <Empty page icon="search" title="Сторінку не знайдено" text="Перевірте адресу або поверніться на головну." action={<Link className="btn" to="/">На головну</Link>} />
 }
 
 export function Maintenance() {
   usePageMeta('Технічні роботи')
-  return <Empty icon="grid" title="Технічні роботи" text="Сервіс тимчасово недоступний. Спробуйте за кілька хвилин." action={<button className="btn" onClick={() => location.reload()}>Оновити</button>} />
+  return <Empty page icon="grid" title="Технічні роботи" text="Сервіс тимчасово недоступний. Спробуйте за кілька хвилин." action={<button className="btn" onClick={() => location.reload()}>Оновити</button>} />
 }

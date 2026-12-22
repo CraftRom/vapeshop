@@ -481,6 +481,7 @@ input.input::-webkit-calendar-picker-indicator {
 
 .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
 .empty h3 { margin-bottom: 6px; color: var(--text); }
+.empty-text { margin: 0; }
 
 .error-bar {
   background: rgba(242, 96, 126, 0.1);

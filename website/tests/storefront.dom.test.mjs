@@ -68,7 +68,7 @@ test('product page, search and unknown routes', async () => {
   } finally { search.close() }
   for (const path of ['/nope', '/product/999-x', '/catalog/1/2/3']) {
     const missing = mount({ path })
-    try { await waitFor(() => byText(missing.document, 'h2', 'Сторінку не знайдено'), path) } finally { missing.close() }
+    try { await waitFor(() => byText(missing.document, 'h1', 'Сторінку не знайдено'), path) } finally { missing.close() }
   }
 })
 

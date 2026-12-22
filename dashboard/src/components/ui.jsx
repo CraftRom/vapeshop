@@ -149,7 +149,8 @@ export function Empty({ title, children }) {
   return (
     <div className="empty">
       <h3>{title}</h3>
-      <p>{children}</p>
+      {/* div, а не p: усередину часто передають кнопки й блоки, а <div> у <p> — некоректний HTML. */}
+      {children != null && children !== false && <div className="empty-text">{children}</div>}
     </div>
   )
 }

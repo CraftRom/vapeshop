@@ -48,7 +48,7 @@ async def scheduler_state(who: Principal = Depends(require_staff)):
 
 @router.post("/preview")
 async def preview_segment(segment: SegmentIn, repo: Repository = Depends(get_repo)):
-    return {"count": await repo.count_segment(segment.model_dump(exclude_none=True))}
+    return {"count": await repo.count_segment(segment.model_dump(mode='json', exclude_none=True))}
 
 
 @router.get("", response_model=list[BroadcastOut])
@@ -77,7 +77,7 @@ async def create_broadcast(data: BroadcastIn, repo: Repository = Depends(get_rep
             return existing
     await preflight(data, repo, data.scheduled_at)
     payload = data.model_dump(exclude={"segment"})
-    payload["segment"] = data.segment.model_dump(exclude_none=True)
+    payload["segment"] = data.segment.model_dump(mode='json', exclude_none=True)
 
     scheduled = _normalize_schedule(payload.get("scheduled_at"))
     payload["scheduled_at"] = scheduled
@@ -108,7 +108,7 @@ async def update_draft(broadcast_id: int, data: BroadcastIn, repo: Repository = 
         raise HTTPException(409, 'Редагувати можна лише чернетку. Зніміть розсилку з черги або створіть копію')
     await preflight(data, repo, data.scheduled_at)
     payload = data.model_dump(exclude={'segment', 'client_key', 'scheduled_at'})
-    payload['segment'] = data.segment.model_dump(exclude_none=True)
+    payload['segment'] = data.segment.model_dump(mode='json', exclude_none=True)
     if not await repo.transition_broadcast(broadcast_id, [BroadcastStatus.DRAFT], payload):
         raise HTTPException(409, 'Розсилка вже запущена. Оновіть список')
     return await repo.get_broadcast(broadcast_id)
