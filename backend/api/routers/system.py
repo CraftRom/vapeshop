@@ -83,6 +83,11 @@ async def modules(_who: Principal = Depends(require_admin), repo: Repository = D
 
 @router.get("/readiness")
 async def readiness(_who: Principal = Depends(require_sysadmin), repo: Repository = Depends(get_repo)):
+    return await readiness_report(repo)
+
+
+async def readiness_report(repo: Repository) -> dict:
+    """Готовність релізу. Спільна для /api/system/readiness і smoke-тесту після деплою."""
     heads = code_heads()
     database = await _database()
     redis = await _redis()
