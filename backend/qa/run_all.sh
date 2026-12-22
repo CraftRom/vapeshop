@@ -135,6 +135,7 @@ run_node crm-api-rich tests/crm-api-richness.mjs dashboard
 run_node crm-order-update tests/crm-order-update.mjs dashboard
 run_node crm-card-payment-rule tests/crm-card-payment-rule.mjs dashboard
 run_node order-live-sync tests/order-live-sync.mjs dashboard
+run_node storefront-health tests/storefront-health.dom.mjs dashboard
 run_node order-chat-history tests/order-chat-history.mjs dashboard
 run_node chat-drafts tests/chat-drafts.mjs dashboard
 run_node chat-drafts-persist tests/chat-drafts-persistence.mjs dashboard
