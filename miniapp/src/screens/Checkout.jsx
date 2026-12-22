@@ -613,7 +613,10 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   const missing = REQUIRED.filter(([key]) => !form[key].trim())
   const filled = missing.length === 0
 
-  const submit = async () => {
+  const submit = async (source = 'page') => {
+    // Звідки натиснули: кнопка Telegram унизу екрана чи кнопка у формі. Якщо покупці
+    // скаржаться, що «не можу оформити», журнал вітрини покаже, чи доходить хоч одна.
+    clientLog('storefront.checkout.submit', { source, nativeButton, once: `checkout-submit-${source}` })
     // disabled оновлюється після render, тому два дуже швидкі click можуть
     // потрапити сюди до того, як кнопка стане неактивною. Сервер має
     // ідемпотентність, але локальний guard прибирає зайвий запит зовсім.
@@ -708,11 +711,14 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
   }
 
   // Кнопка Telegram унизу екрана: «Підтвердити · сума» завжди на виду, хоч
-  // би де в довгій формі був покупець. Поза Telegram лишається кнопка внизу форми.
+  // би де в довгій формі був покупець. Але це лише зручність: кнопка у формі
+  // лишається ЗАВЖДИ. Деякі клієнти Telegram (старі iPhone, окремі режими
+  // відкриття) нативну кнопку не малюють, хоча об'єкт MainButton у SDK є, і
+  // покупець без кнопки у формі не мав чим підтвердити замовлення.
   const submitRef = useRef(submit)
   submitRef.current = submit
   const nativeButton = hasMainButton()
-  const onMainButton = useCallback(() => { haptic('medium'); submitRef.current() }, [])
+  const onMainButton = useCallback(() => { haptic('medium'); submitRef.current('telegram') }, [])
   const mainText = busy ? 'Оформлюємо…' : replayPending ? 'Перевірити замовлення'
     : quoteReady ? `Підтвердити · ${money(total)} ${checkoutCurrency}` : 'Розраховуємо суму…'
   const mainDisabled = busy || (!quoteReady && !replayPending)
@@ -1131,15 +1137,15 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
         </button>.
       </p>
 
-      {!nativeButton && <div className="checkout-submit">
+      <div className="checkout-submit">
         <button
           className="primary"
-          onClick={submit}
+          onClick={() => submit('page')}
           disabled={busy || (!quoteReady && !replayPending)}
         >
           {busy ? 'Оформлюємо…' : replayPending ? 'Перевірити замовлення' : 'Підтвердити замовлення'}
         </button>
-      </div>}
+      </div>
     </>
   )
 }
