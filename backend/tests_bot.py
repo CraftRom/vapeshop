@@ -202,6 +202,11 @@ def callback_update(bot: Bot, data: str, tg_id: int = 500001):
 
 # --------------------------------------------------------------------- сценарій
 
+async def _orders(open_repo):
+    async with open_repo() as repo:
+        return await repo.list_orders()
+
+
 async def run(backend: str) -> None:
     global current
     current = backend
@@ -528,6 +533,143 @@ async def run(backend: str) -> None:
     await feed(message_update(bot, "🛍 Каталог"))
     check("заблокований клієнт не отримує відповіді", not session.calls,
           f"{len(session.calls)} викликів")
+
+    # ------------------------------------------------ 8. Адмінські кнопки чужими руками
+    print("\n8. Адмінські кнопки й чужі замовлення")
+
+    async with open_repo() as repo:
+        await repo.set_blocked(buyer_id, False)
+        status_before = (await repo.get_order(order_id)).status
+
+    # Клієнт підробив callback_data адмінської кнопки (у приватному чаті й
+    # в адмінській групі): статус не змінюється, покупцю нічого не йде.
+    await feed(callback_update(bot, f"ao:{order_id}:cancelled", tg_id=500002))
+    async with open_repo() as repo:
+        check("клієнт не змінює статус кнопкою ao:",
+              (await repo.get_order(order_id)).status == status_before,
+              f"{(await repo.get_order(order_id)).status}")
+    check("покупця не сповіщено підробленою кнопкою", not session.sent_to(500001),
+          str(session.sent_to(500001))[:100])
+
+    await feed(Update.model_validate({**callback_update(bot, f"ao:{order_id}:cancelled", tg_id=500002)
+                                      .model_dump(exclude_none=True, mode="json"),
+                                      "update_id": _next_update()} | {
+        "callback_query": {**callback_update(bot, "x", tg_id=500002).callback_query
+                           .model_dump(exclude_none=True, mode="json"),
+                           "data": f"ao:{order_id}:cancelled",
+                           "message": {"message_id": _next_update(), "date": 0,
+                                       "chat": {"id": admin_chat, "type": "supergroup"},
+                                       "text": "замовлення"}}}, context={"bot": bot}))
+    async with open_repo() as repo:
+        check("учасник адмінської групи без прав не змінює статус",
+              (await repo.get_order(order_id)).status == status_before)
+
+    # Друг пробує відкрити чат чужого замовлення.
+    await feed(callback_update(bot, f"chat:{order_id}", tg_id=500002))
+    check("чужий чат замовлення не відкривається",
+          any("не знайдено" in a for a in session.alerts()), str(session.alerts()))
+    check("номер чужого замовлення не розкрито в тексті",
+          f"№{order_id}" not in session.all_text(), session.all_text()[:100])
+
+    # ------------------------------------------------------- 9. Групові чати
+    print("\n9. Сторонні групи")
+
+    for text in ("🛍 Каталог", "/start", "👤 Профіль", "🛒 Кошик", "привіт"):
+        await feed(message_update(bot, text, tg_id=500002, chat_id=-100777, chat_type="supergroup"))
+        check(f"у сторонній групі «{text}» без відповіді", not session.calls,
+              f"{[name for name, _ in session.calls]}")
+    await feed(message_update(bot, "/stats", tg_id=900001, username="admin",
+                              chat_id=-100777, chat_type="supergroup"))
+    check("адмін у сторонній групі не отримує /stats", not session.calls,
+          f"{[name for name, _ in session.calls]}")
+    await feed(message_update(bot, "👤 Профіль", tg_id=500002, chat_id=admin_chat, chat_type="supergroup"))
+    check("в адмінській групі приватні меню мовчать", not session.calls,
+          f"{[name for name, _ in session.calls]}")
+
+    # ------------------------------------------- 10. Зламані й підроблені кнопки
+    print("\n10. Зламані кнопки не валять бота")
+
+    garbage = [
+        "add:", "add:abc", "add:-1", "add:99999999999999999999", f"add:{pod.id}:9",
+        "cartqty:", "cartqty:x:y", f"cartqty:{pod.id}:-5", f"cartqty:{pod.id}:1:2:3",
+        "cartpage:abc", "prod:", "prod:abc", "prodinfo:abc", "cat:abc", "root:", "sub:-1",
+        "shelf:zz", "catpage:1:abc", "browse:abc", "chat:", "chat:abc", "chatpage:zz",
+        "ao:abc:paid", f"ao:{order_id}:nonsense", "order:confirm:forged",
+        "order:edit:phone:forged", "order:refresh:forged", "checkout:paycard:forged",
+        "checkout:", "pay:card", "bonus:yes", "skip", "x" * 64, "",
+    ]
+    crashed = []
+    unanswered = []
+    for data in garbage:
+        session.clear()
+        try:
+            # Напряму, без feed: той підставляє справжні токени кнопок оформлення.
+            await dp.feed_update(bot, callback_update(bot, data, tg_id=500002))
+        except Exception as exc:  # noqa: BLE001 — саме це й ловимо
+            crashed.append(f"{data!r}: {type(exc).__name__}: {exc}"[:160])
+            continue
+        if not any(name == "AnswerCallbackQuery" for name, _ in session.calls):
+            unanswered.append(data)
+    check("жодна зламана кнопка не дає винятку", not crashed, "; ".join(crashed[:3]))
+    check("на кожну кнопку є відповідь (без вічного «годинника»)", not unanswered,
+          str(unanswered[:6]))
+
+    async with open_repo() as repo:
+        friend = await repo.get_user_by_tg(500002)
+        cart = await repo.get_cart(friend.id)
+        product = await repo.get_product(pod.id)
+    check("кнопки з від'ємною кількістю не псують кошик",
+          all(0 < item.qty <= product.stock for item in cart) if cart else True,
+          str([(i.product_id, i.qty) for i in cart]))
+    check("підроблене підтвердження не створило замовлення",
+          len(await _orders(open_repo)) == 1, "")
+
+    # ----------------------------------------------------- 11. Наявність
+    print("\n11. Немає в наявності")
+
+    async with open_repo() as repo:
+        await repo.update_product(pod.id, {"stock": 0})
+    await feed(callback_update(bot, f"add:{pod.id}", tg_id=500002))
+    check("товар без залишку не додається",
+          any("наявн" in a for a in session.alerts()), str(session.alerts()))
+    async with open_repo() as repo:
+        await repo.update_product(pod.id, {"stock": 8, "is_active": False})
+    await feed(callback_update(bot, f"add:{pod.id}", tg_id=500002))
+    check("вимкнений товар не додається",
+          any("наявн" in a for a in session.alerts()), str(session.alerts()))
+    await feed(callback_update(bot, f"prod:{pod.id}", tg_id=500002))
+    check("вимкнений товар не відкривається",
+          any("недоступн" in a for a in session.alerts()), str(session.alerts()))
+    async with open_repo() as repo:
+        await repo.update_product(pod.id, {"is_active": True})
+
+    # ------------------------------------------------------- 12. Підтримка
+    print("\n12. Звернення до підтримки")
+
+    await feed(message_update(bot, "🆘 Підтримка", tg_id=500002, username="friend"))
+    check("підтримка відкрита", "Завершити" in str(session.keyboards()), session.all_text()[:80])
+    await feed(message_update(bot, "Чи є Elf Bar зі смаком манго?", tg_id=500002, username="friend"))
+    check("клієнту підтверджено передачу", "Передали в підтримку" in session.all_text(),
+          session.all_text()[:80])
+    await feed(message_update(bot, "я" * 5000, tg_id=500002, username="friend"))
+    check("задовге повідомлення відхилено", "задовге" in session.all_text(),
+          session.all_text()[:80])
+    await feed(message_update(bot, "✅ Завершити звернення", tg_id=500002, username="friend"))
+    check("звернення завершено", "завершено" in session.all_text(), session.all_text()[:80])
+    await feed(message_update(bot, "/done", tg_id=500002, username="friend"))
+    check("повторне завершення — без помилки", "немає відкритого" in session.all_text(),
+          session.all_text()[:80])
+
+    # ----------------------------------------------- 13. Розблокування й довідка
+    print("\n13. Розблокування й довідка")
+
+    await feed(message_update(bot, "🛍 Каталог"))
+    check("розблокований клієнт знову бачить каталог", "Оберіть розділ" in session.all_text(),
+          session.all_text()[:80])
+    await feed(message_update(bot, "/help"))
+    check("/help відповідає", bool(session.texts()), "")
+    await feed(message_update(bot, "/cancel"))
+    check("/cancel поза оформленням не падає", True)
 
     await session.close()
 

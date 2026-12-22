@@ -46,7 +46,7 @@ def build_storage():
 
 def build_dispatcher() -> Dispatcher:
     from bot.handlers import (
-        admin, cart, catalog, chat, checkout, profile, start,
+        admin, cart, catalog, chat, checkout, fallback, profile, start,
     )
     from bot.middlewares import (
         AgeGateMiddleware, BlockedUserMiddleware, BotContextMiddleware,
@@ -83,6 +83,8 @@ def build_dispatcher() -> Dispatcher:
     dp.include_router(profile.router)
     # Чат із менеджером — останнім: ловить лише те, що не розібрали інші
     dp.include_router(chat.router)
+    # Відповідь на кнопки, які не розібрав ніхто, — інакше на них крутиться годинник.
+    dp.include_router(fallback.router)
 
     return dp
 
