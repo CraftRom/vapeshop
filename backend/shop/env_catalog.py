@@ -37,7 +37,8 @@ GROUPS = [
 
 _GROUP_OF = {
     "telegram": ["bot_token", "bot_username", "miniapp_short_name", "admin_chat_id", "admin_ids",
-                 "admin_topic_id", "chat_topic_id", "error_topic_id", "webhook_secret", "public_url"],
+                 "admin_topic_id", "chat_topic_id", "error_topic_id", "webhook_secret", "public_url",
+                 "telegram_test_env"],
     "access": ["dashboard_login", "dashboard_password", "jwt_secret", "jwt_ttl_hours",
                "dashboard_idle_minutes", "trusted_hosts", "trusted_proxy_networks", "cors_origins",
                "enable_api_docs", "cron_secret"],
@@ -91,6 +92,7 @@ LOCKED = {
     "redis_password": "Пароль задається самому Redis у compose",
     "data_encryption_key": "Зміна ключа робить уже зашифровані дані нечитабельними. Лише на сервері, з міграцією",
     "serverless": "Режим розгортання визначається способом запуску, а не налаштуванням",
+    "telegram_test_env": "Перемикає бота між робочим і тестовим Telegram: лише на staging-сервері, в .env",
 }
 
 # Наслідки, про які треба попередити ДО збереження.
@@ -134,6 +136,7 @@ LABELS = {
     "shipping_cutoff_weekdays": "Відправка в день замовлення, якщо підтверджено до (будні)",
     "shipping_cutoff_weekend": "Відправка в день замовлення, якщо підтверджено до (вихідні)",
     "staging": "Staging-копія: закрити сайт від пошуковиків",
+    "telegram_test_env": "Тестове середовище Telegram (лише staging)",
     "novaposhta_api_key": "Ключ API Нової пошти", "salesdrive_api_key": "Ключ API SalesDrive",
     "salesdrive_webhook_token": "Токен вебхука SalesDrive", "salesdrive_form_key": "Ключ форми SalesDrive",
     "salesdrive_domain": "Субдомен SalesDrive", "salesdrive_enabled": "SalesDrive увімкнено",

@@ -19,7 +19,10 @@ alert() {
     chat=$(env_value ADMIN_CHAT_ID)
     log "ALERT: $text" >&2
     [[ -n $token && -n $chat ]] || return 0
-    curl -fsS --max-time 15 -o /dev/null "https://api.telegram.org/bot${token}/sendMessage" \
+    # Staging у тестовому середовищі Telegram (docs/STAGING.md) пише туди ж, куди й бот.
+    local api="https://api.telegram.org/bot${token}"
+    [[ $(env_value TELEGRAM_TEST_ENV) == true ]] && api="${api}/test"
+    curl -fsS --max-time 15 -o /dev/null "${api}/sendMessage" \
         --data-urlencode "chat_id=${chat}" --data-urlencode "text=⚠️ $(hostname -s): ${text}" \
         --data-urlencode "disable_web_page_preview=true" || log "Не вдалося надіслати сповіщення в Telegram" >&2
 }

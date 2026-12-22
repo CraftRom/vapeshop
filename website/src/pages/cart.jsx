@@ -240,7 +240,6 @@ export function Checkout() {
   const [whOpen, setWhOpen] = useState(false)
   // Обране відділення з довідника: тип (поштомат) і CityRef для розрахунку доставки.
   const [pickedWh, setPickedWh] = useState(null)
-  const [shipping, setShipping] = useState(null)
   const keyRef = useRef(sessionStorage.getItem('vapora.checkout-key') || newKey())
   const delivery = config.data?.delivery
   const { data: defaults } = useLoad(async () => {
@@ -313,20 +312,6 @@ export function Checkout() {
     setPickedWh(w)
     setWhOpen(false)
   }
-  // Попередній розрахунок доставки тим самим серверним кодом, що й у Mini App.
-  // Платять його перевізникові, тож у суму замовлення він не входить.
-  const priceCityRef = (pickedWh && pickedWh.ref === form.delivery_warehouse_ref && pickedWh.city_ref) || form.delivery_city_ref
-  useEffect(() => {
-    if (!priceCityRef || !items.length || !delivery?.novaposhta_enabled) { setShipping(null); return undefined }
-    let alive = true
-    const timer = setTimeout(() => {
-      api('/api/web/delivery/price', { method: 'POST', body: { items, city_ref: priceCityRef, settlement_ref: citySettlement,
-        method: form.delivery_method, payment_method: form.payment_method } })
-        .then((data) => alive && setShipping(data))
-        .catch(() => alive && setShipping(null))
-    }, 300)
-    return () => { alive = false; clearTimeout(timer) }
-  }, [priceCityRef, citySettlement, form.delivery_method, form.payment_method, JSON.stringify(items), delivery?.novaposhta_enabled])
   // Післяплату в поштоматі можна лише онлайн до відкриття комірки — кажемо про це до замовлення, а не біля поштомата.
   const postomatCod = form.delivery_method === 'warehouse' && form.payment_method === 'cod' &&
     (Boolean(pickedWh?.is_postomat && pickedWh.ref === form.delivery_warehouse_ref) || /поштомат/i.test(form.address))
@@ -404,13 +389,10 @@ export function Checkout() {
       <dl>
         <div><dt>Товари</dt><dd>{uah(quote.subtotal)}</dd></div>
         {Number(quote.discount) > 0 && <div><dt>Знижка</dt><dd>−{uah(quote.discount)}</dd></div>}
-        <div><dt>Доставка</dt><dd>{quote.shipping_offers?.[0]?.earned ? '0 грн' : shipping?.cost ? `≈ ${uah(shipping.cost)}` : shipping?.cost_from > 0 ? `від ${uah(shipping.cost_from)}` : 'за тарифами НП'}</dd></div>
-        {!quote.shipping_offers?.[0]?.earned && shipping?.redelivery > 0 && <div><dt>Комісія за післяплату</dt><dd>≈ {uah(shipping.redelivery)}</dd></div>}
+        <div><dt>Доставка</dt><dd>{quote.shipping_offers?.[0]?.earned ? '0 грн' : 'уточнює менеджер'}</dd></div>
       </dl>
       <p className="total">Разом <strong>{uah(quote.total)}</strong></p>
-      {!quote.shipping_offers?.[0]?.earned && shipping && (shipping.cost || shipping.cost_from > 0) && (
-        <p className="fine shipping-note">{shipping.source === 'novaposhta' ? `Попередній розрахунок Нової пошти за вагою ${String(shipping.weight).replace('.', ',')} кг.` : 'Приблизна вартість.'} Доставку оплачуєте перевізнику окремо, у суму вона не входить.</p>
-      )}
+      {!quote.shipping_offers?.[0]?.earned && <p className="fine shipping-note">Вартість доставки уточнить менеджер після оформлення: вона залежить від ваги й габаритів посилки. Доставка оплачується окремо за тарифами Нової пошти й не входить у підсумок замовлення.</p>}
     </>
   )
   // Відкрите поле промокоду відправляє частину покупців шукати код — тож спершу лише посилання.
