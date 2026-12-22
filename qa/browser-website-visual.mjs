@@ -124,7 +124,6 @@ try {
       await context.close()
       check(errors.length === 0, `${label}: без помилок JS ${errors.join('; ')}`)
 
-      if (process.env.QA_VISUAL_EMIT === '1') { const b = shot.toString('base64'); for (let i = 0; i * 20000 < b.length; i++) console.log(`@@VIS ${label} ${i} ${b.slice(i * 20000, (i + 1) * 20000)}`) }
       const file = join(BASELINE, `${label}.png`)
       if (UPDATE || !existsSync(file)) {
         writeFileSync(file, shot)
