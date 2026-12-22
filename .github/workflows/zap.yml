@@ -1,0 +1,50 @@
+name: ZAP baseline
+
+# Щотижневе ПАСИВНЕ сканування сайту OWASP ZAP (zap-baseline.py): павук
+# обходить сторінки до 2 хвилин, а ZAP лише аналізує відповіді — заголовки
+# безпеки, cookie, витоки версій, змішаний вміст. Атак (active scan) немає,
+# навантаження — як від одного відвідувача.
+#
+# Результат — артефакт zap-report (HTML і Markdown) і підсумок запуску.
+# Правила, які свідомо пропускаємо, — у .zap/rules.tsv з поясненням.
+# Адреса — змінна ZAP_TARGET або UPTIME_URL, інакше https://vapora.pp.ua.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Passive scan
+        env:
+          TARGET: ${{ vars.ZAP_TARGET || vars.UPTIME_URL || 'https://vapora.pp.ua' }}
+        run: |
+          mkdir -p zap && cp .zap/rules.tsv zap/rules.tsv && chmod -R a+rwX zap
+          set +e
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "$TARGET" -m 2 -c rules.tsv \
+            -r report.html -w report.md -z "-config connection.defaultUserAgent=Vapora-ZAP-baseline"
+          status=$?
+          set -e
+          cat zap/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          # 0 — чисто, 2 — лише попередження, 1 — є FAIL, інше — збій сканера.
+          echo "zap-baseline exit: $status"
+          if [ "$status" -eq 1 ] || [ "$status" -gt 2 ]; then exit 1; fi
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: zap-report
+          path: zap/report.*
+          retention-days: 30
