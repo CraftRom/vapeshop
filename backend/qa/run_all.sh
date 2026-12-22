@@ -232,6 +232,7 @@ run tg-contact qa/qa_telegram_contact_bridge.py
 run cart-lock qa/qa_postgres_cart_lock.py
 run systems-audit qa/qa_systems_audit.py
 run access-audit qa/qa_access_audit.py
+run route-access qa/qa_route_access.py
 run panel-roles qa/qa_panel_role_wiring.py
 run integrations qa/qa_integrations_resilience.py
 run sku-standard qa/qa_sku_standard.py

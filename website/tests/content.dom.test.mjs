@@ -48,6 +48,8 @@ test('contacts page uses site config; profile shows the guest panel without a se
   try {
     await waitFor(() => app.document.querySelector('a[href^="tel:"]'))
     assert.equal(app.document.querySelector('a[href^="tel:"]').getAttribute('href'), 'tel:+380440000000')
+    // Розділи «Питання» підвантажуються окремо від телефону: чекаємо їх, а не беремо знімок.
+    await waitFor(() => app.document.querySelectorAll('.accordion details').length === 4 || null)
     assert.equal(app.document.querySelectorAll('.accordion details').length, 4)
   } finally { app.close() }
   const profile = mount({ path: '/profile' })

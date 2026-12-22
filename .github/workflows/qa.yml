@@ -20,9 +20,12 @@ jobs:
         with:
           node-version: '22'
       - name: Python runtime dependencies (requirements-lock.txt)
+        # Винятки — лише для вразливостей без виправлення, з поясненням і
+        # строком (backend/audit-exceptions.toml, docs/SECURITY.md).
         run: |
           python -m pip install pip-audit==2.10.1
-          pip-audit -r backend/requirements-lock.txt --progress-spinner off
+          pip-audit -r backend/requirements-lock.txt --progress-spinner off -f json -o pip-audit.json || true
+          python backend/qa/audit_policy.py pip-audit.json backend/audit-exceptions.toml
       - name: Dashboard, Mini App and QA dependencies
         run: |
           for app in dashboard miniapp website qa; do

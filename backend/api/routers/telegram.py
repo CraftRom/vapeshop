@@ -215,7 +215,8 @@ async def detach_old_bot(bot_token: str = "", authorization: str = Header(defaul
     if ":" not in bot_token:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Вкажіть bot_token старого бота")
 
-    old = Bot(token=bot_token)
+    from shop.telegram_api import make_bot
+    old = make_bot(bot_token)
     try:
         me = await old.get_me()
         await old.delete_webhook(drop_pending_updates=True)

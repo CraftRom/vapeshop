@@ -272,6 +272,9 @@ class Settings(BaseSettings):
     indexnow_key: str = ""
     # Staging-копія (docs/STAGING.md): robots.txt забороняє індексацію всього сайту.
     staging: bool = False
+    # Тестове середовище Telegram (docs/STAGING.md): бот, панель і сповіщення
+    # звертаються до тестового сервера Bot API. Лише для staging.
+    telegram_test_env: bool = False
     site_hero_title: str = ""
     site_hero_text: str = ""
     support_hours: str = ""
