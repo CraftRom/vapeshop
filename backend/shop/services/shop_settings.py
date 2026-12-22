@@ -173,6 +173,9 @@ class ShopSettings:
     site_festive_enabled: bool = True
     site_festive_from: str = "06.12"
     site_festive_to: str = "06.01"
+    # Консоль Eruda (docs/QA_DEVICES_UA.md): відкривається лише з ?eruda=1 і
+    # лише поки увімкнено тут. Вмикайте на час тестування, потім вимикайте.
+    debug_console_enabled: bool = False
 
     def festive_now(self, moment=None) -> bool:
         """Чи показувати сайту новорічний ефект зараз (межі включно)."""

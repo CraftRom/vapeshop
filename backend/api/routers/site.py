@@ -58,6 +58,8 @@ def _site_config(shop) -> dict:
         "age_gate": bool(shop.site_age_gate),
         # Новорічний сніг: сезон рахує сервер за часом магазину (налаштування «Сайт»).
         "festive": shop.festive_now(),
+        # Консоль Eruda для ручного тестування (вмикається в панелі, відкривається з ?eruda=1).
+        "debug_console": bool(shop.debug_console_enabled),
         "hero_title": shop.site_hero_title or "Каталог магазину",
         "hero_text": shop.site_hero_text or "Огляд доступних розділів та інформація про магазин.",
         "contacts": {

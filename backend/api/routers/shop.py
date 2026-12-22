@@ -210,6 +210,8 @@ class ShopConfigOut(BaseModel):
     # Новорічне оформлення: ті самі налаштування й період, що й для сайту
     # (ShopSettings.site_festive_*), за часом магазину.
     festive: bool = False
+    # Консоль Eruda для ручного тестування: див. docs/QA_DEVICES_UA.md.
+    debug_console: bool = False
     # Типовий спосіб оплати на оформленні — за звітом «Спосіб оплати»
     # (storefront_growth.preferred_payment), без даних — накладений платіж.
     default_payment_method: str = "cod"
@@ -434,6 +436,7 @@ def _config(shop, user, default_payment_method: str = "cod") -> ShopConfigOut:
         },
         site_url=shop.site_origin,
         festive=shop.festive_now(),
+        debug_console=bool(shop.debug_console_enabled),
         support_hours=schedule.support_lines(shop),
         shipping=schedule.shipping(shop),
     )
