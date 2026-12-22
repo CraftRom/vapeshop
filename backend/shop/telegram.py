@@ -13,12 +13,10 @@ from shop.links import canonical_button_url
 from shop.services.status_messages import is_permanent_delivery_error
 
 log = logging.getLogger("telegram")
-BASE = f"https://api.telegram.org/bot{settings.bot_token}"
-
-
 def _base(token: str | None = None) -> str:
     """Адреса Bot API для конкретного бота. Без токена — основний."""
-    return f"https://api.telegram.org/bot{token or settings.bot_token}"
+    from shop.telegram_api import api_base
+    return api_base(token or settings.bot_token)
 
 
 def _redact(text: str, token: str | None = None) -> str:

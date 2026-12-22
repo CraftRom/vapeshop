@@ -24,6 +24,8 @@ INFRA = {"salesdrive_background_batch", "salesdrive_background_refresh_seconds",
          "indexnow_key",
          # Staging-копія (docs/STAGING.md): лише в .env того сервера.
          "staging",
+         # Тестове середовище Telegram для staging: лише в .env, панель його не змінює.
+         "telegram_test_env",
          # Domain deployment: fixed by .env.domains, never edited from the panel.
          "domain_only","dashboard_public_url","optional_telegram"}
 unclassified = sorted(set(Settings.model_fields) - runtime - SECRETS - INFRA)

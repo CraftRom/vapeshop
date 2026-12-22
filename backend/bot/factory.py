@@ -19,10 +19,8 @@ log = logging.getLogger("bot.factory")
 
 
 def build_bot() -> Bot:
-    return Bot(
-        token=settings.bot_token,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
+    from shop.telegram_api import make_bot
+    return make_bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
 
 def build_storage():

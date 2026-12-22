@@ -292,3 +292,32 @@ def test_scheduler_state_hides_server_commands_from_staff(tmp_path):
     worker_health.beat('scheduler', directory=tmp_path)
     ready = module_status.scheduled_broadcasts_state(full_detail=False, heartbeat_directory=tmp_path)
     assert ready['status'] == 'ready'
+
+
+# ------------------------------------------- тестове середовище Telegram
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('staging, flagged', [(False, True), (True, False)])
+async def test_readiness_flags_telegram_test_env_outside_staging(db, monkeypatch, tmp_path, staging, flagged):
+    session, _ = db
+    repo = SqlRepository(session)
+    monkeypatch.setattr(settings, 'jwt_secret', 'readiness-signing-secret-' * 3)
+    monkeypatch.setattr(settings, 'dashboard_login', 'root')
+    monkeypatch.setattr(settings, 'telegram_test_env', True)
+    monkeypatch.setattr(settings, 'staging', staging)
+    monkeypatch.setattr(worker_health, 'heartbeat_dir', lambda: tmp_path)
+
+    async def database():
+        return {'ok': True, 'revisions': system.code_heads(), 'latency_ms': 1.0}
+
+    async def redis():
+        return {'configured': False, 'ok': None}
+    monkeypatch.setattr(system, '_database', database)
+    monkeypatch.setattr(system, '_redis', redis)
+    app = FastAPI()
+    app.include_router(system.router, prefix='/api/system')
+    app.dependency_overrides[get_repo] = lambda: repo
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='https://dashboard.test') as http:
+        data = (await http.get('/api/system/readiness', headers={'Authorization': 'Bearer ' + create_token('root', Role.SYSADMIN, 0)})).json()
+    assert data['telegram'] == {'environment': 'test'}
+    assert any('TELEGRAM_TEST_ENV' in p for p in data['problems']) is flagged
