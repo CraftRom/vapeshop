@@ -97,6 +97,12 @@ async def readiness(_who: Principal = Depends(require_sysadmin), repo: Repositor
         problems.append("Redis недоступний: живі оновлення панелі працюють лише в межах процесу")
     if report.get("heartbeat_problem"):
         problems.append(report["heartbeat_problem"])
+    from shop.config import settings
+    from shop.telegram_api import environment
+    if settings.telegram_test_env and not settings.staging:
+        # Справжні покупці не бачать ботів тестового середовища Telegram.
+        problems.append("Бот підключено до тестового середовища Telegram (TELEGRAM_TEST_ENV), "
+                        "а STAGING вимкнено: покупці не дістануться до бота")
     problems.extend(f"{m['title']}: {m['detail']}" for m in report["modules"] if m["status"] == "no_worker")
     current = release()
     # A worker that was not restarted after a deploy still runs the old code.
@@ -106,4 +112,4 @@ async def readiness(_who: Principal = Depends(require_sysadmin), repo: Repositor
     return {"build": current["id"], "release": current, "ready": not problems, "problems": problems,
             "migrations": {"code_heads": heads, "database": database["revisions"], "current": migrations_current},
             "database": {k: v for k, v in database.items() if k != "revisions"},
-            "redis": redis, **report}
+            "redis": redis, "telegram": {"environment": environment()}, **report}

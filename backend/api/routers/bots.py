@@ -52,9 +52,9 @@ def _rejected(status: int, reason: str) -> HTTPException:
 
 async def _probe(token: str) -> dict:
     """getMe для токена. Окрема функція — тести підміняють Telegram."""
-    from aiogram import Bot
+    from shop.telegram_api import make_bot
 
-    probe = Bot(token=token)
+    probe = make_bot(token)
     try:
         me = await probe.get_me()
         return {"id": me.id, "username": me.username or "", "first_name": me.first_name or "",

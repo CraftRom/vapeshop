@@ -21,7 +21,8 @@ async def inspect_integrations(repo, *, live=False):
 
     async def telegram():
         async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
-            response = await client.get(f'https://api.telegram.org/bot{settings.bot_token}/getMe')
+            from shop.telegram_api import api_base
+            response = await client.get(f'{api_base(settings.bot_token)}/getMe')
         data = response.json()
         if response.status_code != 200 or not isinstance(data, dict) or data.get('ok') is not True or not isinstance(data.get('result'), dict):
             raise RuntimeError('Telegram не підтвердив ключ бота')

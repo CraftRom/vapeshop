@@ -11,9 +11,10 @@ import time
 
 import httpx
 
+from shop.telegram_api import api_base
+
 from shop.env_catalog import _BOT_TOKEN
 
-API = "https://api.telegram.org"
 _calls: dict[str, list[float]] = {}
 LIMIT, WINDOW = 10, 60.0
 
@@ -43,7 +44,7 @@ async def check(token: str, *, transport: httpx.AsyncBaseTransport | None = None
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0),
                                      follow_redirects=False, transport=transport) as client:
-            response = await client.get(f"{API}/bot{token}/getMe")
+            response = await client.get(f"{api_base(token)}/getMe")
     except httpx.HTTPError:
         raise BotCheckError("Telegram не відповідає. Перевірте мережу сервера й спробуйте ще раз") from None
     if response.status_code in (401, 404):
