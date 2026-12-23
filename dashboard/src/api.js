@@ -462,7 +462,6 @@ export const api = {
     upload: async (file) => {
       const body = new FormData()
       body.append('file', file)
-      body.append('folder', folder)
       const response = await authorizedFetch(
         `${BASE}/backups/upload`, { method: 'POST', body }, 300000,
       )

@@ -26,8 +26,10 @@ def _input_error_types() -> tuple[type[BaseException], ...]:
 
     # _base.DataError — «invalid query input»: asyncpg не зміг закодувати
     # аргумент (наприклад, 99999999999999999999 для integer).
+    # CharacterNotInRepertoireError — байт NUL (\x00) у тексті: Postgres його
+    # не зберігає, а прийти він може з будь-якого текстового поля форми.
     return (_base.DataError, pg.NumericValueOutOfRangeError, pg.InvalidTextRepresentationError,
-            pg.StringDataRightTruncationError, OverflowError)
+            pg.StringDataRightTruncationError, pg.CharacterNotInRepertoireError, OverflowError)
 
 
 def is_input_error(exc: BaseException | None) -> bool:

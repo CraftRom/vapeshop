@@ -236,6 +236,14 @@ def _domain(value: str) -> str:
     return value
 
 
+def _domain_param(value: str) -> str:
+    """Домен із рядка запиту: хибний — 422 з поясненням, а не 500."""
+    try:
+        return _domain(value)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
 def _site_hosts() -> set[str]:
     import os
     hosts = {os.getenv("SITE_DOMAIN", "").strip().lower().rstrip(".")}
@@ -547,7 +555,7 @@ def _dto(row: PromoLandingPage) -> dict:
 
 
 class CloudflareConfigIn(BaseModel):
-    api_token: str = Field(min_length=20, max_length=256)
+    api_token: str = Field(min_length=20, max_length=256, pattern=r'^\s*[\x21-\x7e]+\s*$')
     account_id: str = Field('', pattern=r'^(?:[0-9a-fA-F]{32})?$')
 
 
@@ -618,7 +626,7 @@ async def cloudflare_domain_status(
     who: Principal = Depends(require_staff),
     db: AsyncSession = Depends(get_session),
 ):
-    target = _domain(domain)
+    target = _domain_param(domain)
     ctrl = await _domain_status(target)
     origin = (ctrl.get('dnsRequirements') or {}).get('ipv4')
     return await _cloudflare_domain_info(db, target, origin)
@@ -632,7 +640,7 @@ async def cloudflare_domain_sync(
 ):
     if not who.is_admin:
         raise HTTPException(403, "DNS Cloudflare може змінювати лише адміністратор")
-    target = _domain(domain)
+    target = _domain_param(domain)
     token = await _cf_token(db)
     if not token:
         raise HTTPException(409, "Спочатку підключіть Cloudflare API")
@@ -670,7 +678,7 @@ async def cloudflare_enable_strict(
 ):
     if not who.is_admin:
         raise HTTPException(403, "SSL mode Cloudflare може змінювати лише адміністратор")
-    target = _domain(domain)
+    target = _domain_param(domain)
     token = await _cf_token(db)
     if not token:
         raise HTTPException(409, "Спочатку підключіть Cloudflare API")

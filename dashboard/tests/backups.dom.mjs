@@ -102,3 +102,22 @@ test('oversize browser backup is refused before a network write',async()=>{
   assert.equal(writes,0)
  }finally{dom.window.close()}
 })
+
+test('a backup file from the computer is actually sent to the server',async()=>{
+ // Раніше upload() звертався до неіснуючої змінної folder і падав ReferenceError ще до запиту.
+ const sent=[]
+ const dom=backupDom(async(url,options={})=>{
+  const path=new URL(String(url),'https://dashboard.example.test').pathname
+  if(options.method==='POST'&&path.endsWith('/backups/upload')){sent.push(options.body);return response({name:'elfar-upload.dump',size:1},201)}
+  return response(path.endsWith('/jobs')?{jobs:[],worker:{available:true}}:listFixture)
+ })
+ try{
+  await waitFor(()=>button(dom,'Зробити копію зараз')&&!button(dom,'Зробити копію зараз').disabled)
+  const file=new dom.window.File(['dump'],'small.dump')
+  const input=dom.window.document.querySelector('input[type=file]')
+  Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new dom.window.Event('change',{bubbles:true}))
+  await waitFor(()=>sent.length===1)
+  assert.equal(sent[0].get('file').name,'small.dump')
+  assert.equal(sent[0].has('folder'),false)
+ }finally{dom.window.close()}
+})
