@@ -23,6 +23,11 @@ const GUIDE = join(HERE, '..', 'dashboard', 'public', 'guide')
 const OUTPUT = join(process.env.QA_OUTPUT_DIR || join(HERE, 'output'), 'visual-dashboard')
 const UPDATE = process.env.QA_VISUAL_UPDATE === '1'
 const GUIDE_SHOTS = process.env.QA_GUIDE_SHOTS === '1'
+// Як і для сайту: еталони зняті на CI, строго порівнює лише CI. Локально різниця
+// показується й зберігається, але не валить прогін (інша машина малює гліфи інакше).
+const STRICT = process.env.CI === 'true' || process.env.QA_VISUAL_STRICT === '1'
+// ТИМЧАСОВО: вивести знімки CI в журнал, щоб забрати їх як еталони.
+const DUMP = process.env.CI === 'true'
 const SCALE = 4
 // Комірка 4×4 «інша», якщо сума різниць каналів > CHANNEL_SUM; сторінка — якщо таких > MAX_RATIO.
 const CHANNEL_SUM = 60
@@ -58,6 +63,7 @@ const browser = await chromium.launch({ headless: true, ...launch })
 let checks = 0
 const failures = []
 const check = (ok, label) => { checks++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`); if (!ok) failures.push(label) }
+const verdict = (ok, label) => STRICT || ok ? check(ok, label) : console.log(`WARN ${label} (не CI: лише для огляду)`)
 
 async function open(device, path, before) {
   const context = await browser.newContext({ ...device, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'uk-UA', timezoneId: 'Europe/Kyiv' })
@@ -138,6 +144,10 @@ try {
           ? await page.locator(target).screenshot({ animations: 'disabled', caret: 'hide' })
           : await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
         await context.close()
+        if (DUMP) {
+          const b64 = (await import('node:zlib')).gzipSync(shot).toString('base64')
+          for (let i = 0; i < b64.length; i += 60000) console.log(`QA_PNG ${label} ${i / 60000} ${b64.slice(i, i + 60000)}`)
+        }
         check(errors.length === 0, `${label}: без помилок JS ${errors.join('; ')}`)
         if (unknown.size) console.log(`INFO ${label}: без тестових даних — ${[...unknown].join(', ')}`)
         const file = join(BASELINE, `${label}.png`)
@@ -149,7 +159,7 @@ try {
         const result = await compare(blank, 'data:image/png;base64,' + shot.toString('base64'), 'data:image/png;base64,' + readFileSync(file).toString('base64'))
         if (result.size) {
           writeFileSync(join(OUTPUT, `${label}.actual.png`), shot)
-          check(false, `${label}: змінився розмір ${result.size}`)
+          verdict(false, `${label}: змінився розмір ${result.size}`)
           continue
         }
         const ratio = result.diff / result.total
@@ -157,7 +167,7 @@ try {
           writeFileSync(join(OUTPUT, `${label}.actual.png`), shot)
           writeFileSync(join(OUTPUT, `${label}.diff.png`), Buffer.from(result.png, 'base64'))
         }
-        check(ratio <= MAX_RATIO, `${label}: відрізняється ${(ratio * 100).toFixed(2)}% (допуск ${(MAX_RATIO * 100).toFixed(1)}%)`)
+        verdict(ratio <= MAX_RATIO, `${label}: відрізняється ${(ratio * 100).toFixed(2)}% (допуск ${(MAX_RATIO * 100).toFixed(2)}%)`)
       }
     }
   }
