@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 
@@ -22,10 +24,12 @@ async def list_customers(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     paginated: bool = False,
+    sort: Literal['', 'created-asc', 'spent-desc', 'spent-asc', 'orders-desc', 'orders-asc', 'seen-desc'] = '',
     repo: Repository = Depends(get_repo),
 ):
     from shop.services.customer_profile import enrich
-    items = await enrich(repo, await repo.list_users(search=search, blocked=blocked, limit=limit, offset=offset))
+    items = await enrich(repo, await repo.list_users(search=search, blocked=blocked, limit=limit, offset=offset,
+                                                    **({'sort': sort} if sort else {})))
     if not paginated:
         return items
     total = await repo.count_filtered_users(search=search, blocked=blocked)

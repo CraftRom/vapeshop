@@ -86,7 +86,7 @@ class Repository(ABC):
     @abstractmethod
     async def list_users(
         self, search: str | None = None, blocked: bool | None = None,
-        limit: int = 100, offset: int = 0,
+        limit: int = 100, offset: int = 0, sort: str = '',
     ) -> list[User]: ...
 
     async def count_filtered_users(self, search=None, blocked=None) -> int:
@@ -246,6 +246,7 @@ class Repository(ABC):
         crm_status_id: str | None = None, legacy_only: bool = False, active_only: bool = False,
         channel: str | None = None, queue: str | None = None,
         payment_method: str | None = None, delivery_method: str | None = None,
+        sort: str = '',
     ) -> list[Order]: ...
 
     @abstractmethod

@@ -3,6 +3,15 @@ from __future__ import annotations
 from shop.repo.sql._common import *  # noqa: F401,F403
 
 
+# Порядок списку замовлень у панелі. id — останній ключ: без нього рядки з
+# однаковою датою чи сумою могли б мінятися місцями між сторінками.
+ORDER_SORTS = {
+    '': (m.Order.created_at.desc(), m.Order.id.desc()),
+    'created-asc': (m.Order.created_at.asc(), m.Order.id.asc()),
+    'total-desc': (m.Order.total.desc(), m.Order.id.desc()),
+    'total-asc': (m.Order.total.asc(), m.Order.id.asc()),
+}
+
 class OrdersMixin:
     async def create_order(self, order: Order, lines: list[OrderLine]) -> Order:
         row = m.Order(
@@ -298,12 +307,12 @@ class OrdersMixin:
     async def list_orders(self, status=None, search=None, user_id=None,
                           date_from=None, date_to=None, limit=100, offset=0,
                           crm_status_id=None, legacy_only=False, active_only=False,
-                          channel=None, queue=None,payment_method=None,delivery_method=None):
+                          channel=None, queue=None,payment_method=None,delivery_method=None, sort=''):
         query = await self._order_filters(
             select(m.Order), status, search, user_id, date_from, date_to,
             crm_status_id, legacy_only, active_only,channel,queue,payment_method,delivery_method)
         query = query.options(selectinload(m.Order.items), selectinload(m.Order.user))
-        query = query.order_by(m.Order.created_at.desc(), m.Order.id.desc()).limit(limit).offset(offset)
+        query = query.order_by(*ORDER_SORTS.get(sort, ORDER_SORTS[''])).limit(limit).offset(offset)
         return [_order(r, with_user=True) for r in await self.s.scalars(query)]
 
     async def count_filtered_orders(self, **filters):

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -157,9 +158,20 @@ def _admin_review(r, product_name, order) -> dict:
             "moderated_by": r.moderated_by, "contact_phone": order.contact_phone if order else None}
 
 
+# Порядок відгуків у модерації; «спершу низькі оцінки» — щоб швидше реагувати на проблеми.
+REVIEW_SORTS = {
+    "": (m.ProductReview.created_at.desc(), m.ProductReview.id.desc()),
+    "created-asc": (m.ProductReview.created_at.asc(), m.ProductReview.id.asc()),
+    "rating-asc": (m.ProductReview.rating.asc(), m.ProductReview.created_at.desc(), m.ProductReview.id.desc()),
+    "rating-desc": (m.ProductReview.rating.desc(), m.ProductReview.created_at.desc(), m.ProductReview.id.desc()),
+}
+
+
 @admin.get("/reviews")
 async def admin_reviews(status: str = Query("pending"), offset: int = Query(0, ge=0, le=100000),
-                        limit: int = Query(25, ge=1, le=100), repo: Repository = Depends(get_repo)):
+                        limit: int = Query(25, ge=1, le=100),
+                        sort: Literal["", "created-asc", "rating-asc", "rating-desc"] = "",
+                        repo: Repository = Depends(get_repo)):
     if status not in (*growth.REVIEW_STATUSES, "all"):
         raise HTTPException(422, "Невідомий статус")
     clause = [] if status == "all" else [m.ProductReview.status == status]
@@ -168,7 +180,7 @@ async def admin_reviews(status: str = Query("pending"), offset: int = Query(0, g
         select(m.ProductReview, m.Product.name, m.Order)
         .join(m.Product, m.Product.id == m.ProductReview.product_id)
         .join(m.Order, m.Order.id == m.ProductReview.order_id)
-        .where(*clause).order_by(m.ProductReview.created_at.desc(), m.ProductReview.id.desc())
+        .where(*clause).order_by(*REVIEW_SORTS.get(sort, REVIEW_SORTS[""]))
         .offset(offset).limit(limit))).all()
     counts = dict((await repo.s.execute(
         select(m.ProductReview.status, func.count(m.ProductReview.id)).group_by(m.ProductReview.status))).all())

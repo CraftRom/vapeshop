@@ -310,3 +310,23 @@ async def test_preferred_payment_follows_closed_orders_and_defaults_to_cod(env):
     await env.session.commit()
     assert await growth.preferred_payment(env.session, 'miniapp', now=now) == 'card'
     assert await growth.preferred_payment(env.session, 'site', now=now) == 'cod'
+
+
+@pytest.mark.asyncio
+async def test_admin_reviews_sort_by_rating_and_date(env, staff):
+    env.session.add_all([
+        m.ProductReview(id=101, product_id=1, order_id=10, rating=4, status='approved', created_at=NOW - timedelta(days=3)),
+        m.ProductReview(id=102, product_id=2, order_id=11, rating=1, status='approved', created_at=NOW - timedelta(days=1)),
+        m.ProductReview(id=103, product_id=3, order_id=12, rating=5, status='approved', created_at=NOW - timedelta(days=2)),
+    ])
+    await env.session.commit()
+
+    async def order(sort):
+        response = await env.get('/api/storefront/reviews', params={'status': 'approved', 'sort': sort}, headers=staff)
+        assert response.status_code == 200, response.text
+        return [row['id'] for row in response.json()['items']]
+    assert await order('') == [102, 103, 101]
+    assert await order('created-asc') == [101, 103, 102]
+    assert await order('rating-asc') == [102, 101, 103]
+    assert await order('rating-desc') == [103, 101, 102]
+    assert (await env.get('/api/storefront/reviews', params={'sort': 'rating'}, headers=staff)).status_code == 422

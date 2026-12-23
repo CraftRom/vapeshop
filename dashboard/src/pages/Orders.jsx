@@ -9,6 +9,7 @@ import { STATUS_LABELS, allowedFrom } from '../components/StatusRail'
 import { OrderStatusBadge, SalesDriveStatusSelect, isNewOrderStatus } from '../components/OrderStatus'
 import { Empty, ErrorBar, Field, Info, Loading, Modal, dateTime, money, useToast } from '../components/ui'
 import { useFilters } from '../components/useFilters'
+import { SortSelect } from '../components/Sort'
 import { useListPosition } from '../components/useListPosition'
 import { useVisiblePolling } from '../components/useVisiblePolling'
 import { ActiveFilters, PageHeader } from '../components/page'
@@ -360,6 +361,14 @@ const OrderRow = memo(function OrderRow({
   )
 })
 
+// Порядок списку; значення збігаються з тим, що приймає сервер.
+const ORDER_SORTS = [
+  ['', 'Спершу нові'],
+  ['created-asc', 'Спершу старі'],
+  ['total-desc', 'Сума: більші'],
+  ['total-asc', 'Сума: менші'],
+]
+
 export default function Orders() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -368,8 +377,8 @@ export default function Orders() {
   // Фільтри — в адресі сторінки. Менеджер відбирає замовлення, відкриває
   // одне, повертається — і відбір на місці. З useState він щоразу
   // скидався, а за зміну таких повернень десятки.
-  const [{ status, dateFrom, dateTo, search, channel, queue, payment, delivery, page: rawPage }, setFilter, resetFilters] = useFilters(
-    { status: '', dateFrom: '', dateTo: '', search: '', channel:'',queue:'',payment:'',delivery:'',page: 1 },
+  const [{ status, dateFrom, dateTo, search, channel, queue, payment, delivery, sort, page: rawPage }, setFilter, resetFilters] = useFilters(
+    { status: '', dateFrom: '', dateTo: '', search: '', channel:'',queue:'',payment:'',delivery:'',sort:'',page: 1 },
   )
   const setStatus = (v) => setFilter('status', v)
   const setDateFrom = (v) => setFilter('dateFrom', v)
@@ -394,10 +403,11 @@ export default function Orders() {
       status: legacyFilter || undefined, legacy_only: legacyFilter ? true : undefined,
       channel:channel || undefined,queue:queue || undefined,payment_method:payment || undefined,delivery_method:delivery || undefined,
       search, date_from: dateFrom || undefined, date_to: dateTo || undefined,
+      sort: ORDER_SORTS.some(([value]) => value === sort) ? sort || undefined : undefined,
       paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
-  }, [status, search, dateFrom, dateTo, channel, queue, payment, delivery, page])
+  }, [status, search, dateFrom, dateTo, channel, queue, payment, delivery, sort, page])
   const { data: orders, setData: setOrders, total, loading, error, load } = usePagedResource(
-    JSON.stringify([status, search, dateFrom, dateTo, channel, queue, payment, delivery, page]), fetchPage, search ? 350 : 0)
+    JSON.stringify([status, search, dateFrom, dateTo, channel, queue, payment, delivery, sort, page]), fetchPage, search ? 350 : 0)
 
   useListPosition(returnTo, orders !== null)
 
@@ -681,6 +691,8 @@ export default function Orders() {
             </select>
             {crmStatusesError && <small className="filter-status-warning">CRM недоступна: показуємо останні збережені статуси</small>}
           </label>
+          <SortSelect className="filter-sort" value={ORDER_SORTS.some(([value]) => value === sort) ? sort : ''}
+            onChange={(value) => setFilter('sort', value)} options={ORDER_SORTS} />
           <div className="filter-field filter-queue">
             <span id="orders-queue-label">Черга</span>
             <div className="segmented" role="group" aria-labelledby="orders-queue-label">

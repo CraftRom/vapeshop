@@ -37,6 +37,8 @@ async def list_orders(
     queue: Literal['','new','open','without_tracking'] = '',
     payment_method: Literal['','cod','card','unknown'] = '',
     delivery_method: Literal['','warehouse','courier','unknown'] = '',
+    # Порожнє — новіші згори, як і раніше. Відомі значення лише з білого списку.
+    sort: Literal['', 'created-asc', 'total-desc', 'total-asc'] = '',
     repo: Repository = Depends(get_repo),
 ):
     from shop.services.calendar import validate_dates
@@ -47,7 +49,7 @@ async def list_orders(
     filters = dict(status=status, crm_status_id=crm_status_id, legacy_only=legacy_only,
                    search=search, date_from=date_from, date_to=date_to)
     filters.update({key:value for key,value in dict(channel=channel,queue=queue,payment_method=payment_method,delivery_method=delivery_method).items() if value})
-    items = await repo.list_orders(**filters, limit=limit, offset=offset)
+    items = await repo.list_orders(**filters, limit=limit, offset=offset, **({'sort': sort} if sort else {}))
     if not paginated:
         return items
     total = await repo.count_filtered_orders(**filters)

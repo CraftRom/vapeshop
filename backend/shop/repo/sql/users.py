@@ -3,6 +3,18 @@ from __future__ import annotations
 from shop.repo.sql._common import *  # noqa: F401,F403
 
 
+# Порядок списку клієнтів у панелі; id — стабільний останній ключ для сторінок.
+USER_SORTS = {
+    '': (m.User.created_at.desc(), m.User.id.desc()),
+    'created-asc': (m.User.created_at.asc(), m.User.id.asc()),
+    'spent-desc': (m.User.total_spent.desc(), m.User.id.desc()),
+    'spent-asc': (m.User.total_spent.asc(), m.User.id.asc()),
+    'orders-desc': (m.User.orders_count.desc(), m.User.id.desc()),
+    'orders-asc': (m.User.orders_count.asc(), m.User.id.asc()),
+    # Ті, кого жодного разу не бачили, — у кінці, а не згори.
+    'seen-desc': (m.User.last_seen_at.desc().nulls_last(), m.User.id.desc()),
+}
+
 class UsersMixin:
     async def get_user_by_tg(self, tg_id: int) -> User | None:
         return _user(await self.s.scalar(select(m.User).where(m.User.tg_id == tg_id)))
@@ -173,9 +185,9 @@ class UsersMixin:
             await self.s.rollback()
             raise
 
-    async def list_users(self, search=None, blocked=None, limit=100, offset=0) -> list[User]:
+    async def list_users(self, search=None, blocked=None, limit=100, offset=0, sort='') -> list[User]:
         query = self._user_filters(select(m.User), search, blocked)
-        query = query.order_by(m.User.created_at.desc(), m.User.id.desc()).limit(limit).offset(offset)
+        query = query.order_by(*USER_SORTS.get(sort, USER_SORTS[''])).limit(limit).offset(offset)
         return [_user(r) for r in await self.s.scalars(query)]
 
     @staticmethod

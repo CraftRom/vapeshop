@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../api'
 import { Empty, ErrorBar, Field, Loading, Modal, confirmPurge, useToast } from '../components/ui'
 import { PageHeader, SectionCard } from '../components/page'
+import { SortableTh, useSortParam } from '../components/Sort'
+import { sortRows, time } from '../sorting'
 
 // Значення мають збігатися з OperatorRole на бекенді. «admin» історично
 // означає системного адміністратора з .env — його в панелі не створюють,
@@ -198,9 +200,20 @@ function OperatorForm({ operator, onClose, onSaved }) {
   )
 }
 
+// Порядок таблиці команди; за замовчуванням — за логіном.
+const OPERATOR_SORT_FIELDS = {
+  login: (o) => o.login,
+  name: (o) => o.name,
+  role: (o) => o.role_title || o.role,
+  // Хто ще не входив — у кінці.
+  seen: (o) => time(o.last_login_at),
+}
+const OPERATOR_SORT_VALUES = ['', ...Object.keys(OPERATOR_SORT_FIELDS).flatMap((field) => [`${field}-asc`, `${field}-desc`]).filter((value) => value !== 'login-asc')]
+
 export default function Operators() {
   const notify = useToast()
   const [rows, setRows] = useState(null)
+  const [sort, setSort] = useSortParam(OPERATOR_SORT_VALUES)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
 
@@ -273,16 +286,16 @@ export default function Operators() {
           <table>
             <thead>
               <tr>
-                <th>Логін</th>
-                <th>Імʼя</th>
-                <th>Роль</th>
-                <th>Останній вхід</th>
+                <SortableTh label="Логін" field="login" sort={sort} onSort={setSort} fallback="login-asc" firstDir="asc" />
+                <SortableTh label="Імʼя" field="name" sort={sort} onSort={setSort} fallback="login-asc" firstDir="asc" />
+                <SortableTh label="Роль" field="role" sort={sort} onSort={setSort} fallback="login-asc" firstDir="asc" />
+                <SortableTh label="Останній вхід" field="seen" sort={sort} onSort={setSort} fallback="login-asc" />
                 <th>Статус</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {rows.map((o) => (
+              {sortRows(rows, sort, OPERATOR_SORT_FIELDS, 'login-asc').map((o) => (
                 <tr key={o.id} className={o.is_active ? '' : 'row-inactive'}>
                   <td>{o.login}</td>
                   <td>{o.name || '—'}</td>

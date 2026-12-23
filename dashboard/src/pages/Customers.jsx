@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { api } from '../api'
 import { useFilters } from '../components/useFilters'
+import { SortSelect, SortableTh } from '../components/Sort'
 import { OrderStatusBadge } from '../components/OrderStatus'
 import { Empty, ErrorBar, Field, Loading, Modal, date, money, useToast } from '../components/ui'
 import { useVisiblePolling } from '../components/useVisiblePolling'
@@ -198,18 +199,32 @@ function CustomerOrders({ customer, onClose }) {
   )
 }
 
+// Порядок списку; значення збігаються з тим, що приймає сервер.
+const CUSTOMER_SORTS = [
+  ['', 'Спершу нові'],
+  ['created-asc', 'Спершу давні'],
+  ['spent-desc', 'Витратили найбільше'],
+  ['spent-asc', 'Витратили найменше'],
+  ['orders-desc', 'Найбільше замовлень'],
+  ['orders-asc', 'Найменше замовлень'],
+  ['seen-desc', 'Нещодавно активні'],
+]
+
 export default function Customers() {
   const notify = useToast()
-  const [{ search, page: rawPage }, setQuery, resetFilters] = useFilters({ search: '', page: 1 })
+  const [{ search, sort: rawSort, page: rawPage }, setQuery, resetFilters] = useFilters({ search: '', sort: '', page: 1 })
   const setSearch = (v) => setQuery('search', v)
+  // Невідоме значення з адреси (стара закладка, ручне редагування) — порядок за замовчуванням.
+  const sort = CUSTOMER_SORTS.some(([value]) => value === rawSort) ? rawSort : ''
+  const setSort = (v) => setQuery('sort', v)
   const [bonusFor, setBonusFor] = useState(null)
   const [ordersFor, setOrdersFor] = useState(null)
 
   const page = pageNumber(rawPage)
-  const fetchPage = useCallback(() => api.customers.list({ search: search || undefined,
-    paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }), [search, page])
+  const fetchPage = useCallback(() => api.customers.list({ search: search || undefined, sort: sort || undefined,
+    paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }), [search, sort, page])
   const { data: customers, setData: setCustomers, total, loading, error, load } = usePagedResource(
-    JSON.stringify([search, page]), fetchPage, search ? 350 : 0)
+    JSON.stringify([search, sort, page]), fetchPage, search ? 350 : 0)
 
   useVisiblePolling(load, 30000)
 
@@ -255,6 +270,7 @@ export default function Customers() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <SortSelect value={sort} onChange={setSort} options={CUSTOMER_SORTS} />
       </FilterBar>
 
       <ErrorBar error={error} />
@@ -288,10 +304,10 @@ export default function Customers() {
                 <tr>
                   <th>Клієнт</th>
                   <th>Реф. код</th>
-                  <th className="num">Замовлень</th>
-                  <th className="num">Витрачено</th>
+                  <SortableTh className="num" label="Замовлень" field="orders" sort={sort} onSort={setSort} fallback="created-desc" />
+                  <SortableTh className="num" label="Витрачено" field="spent" sort={sort} onSort={setSort} fallback="created-desc" />
                   <th className="num">Бонуси</th>
-                  <th>З нами з</th>
+                  <SortableTh label="З нами з" field="created" sort={sort} onSort={setSort} fallback="created-desc" />
                   <th />
                 </tr>
               </thead>
