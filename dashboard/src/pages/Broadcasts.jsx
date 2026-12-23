@@ -21,6 +21,8 @@ import {
   plainBroadcastText,
 } from './broadcastContent'
 import { PageHeader } from '../components/page'
+import { SortSelect, useSortParam } from '../components/Sort'
+import { sortRows, time } from '../sorting'
 import './broadcasts.css'
 
 const STATUS_CHIP = {
@@ -647,6 +649,21 @@ function DeliveryJournal({ broadcast, onClose }) {
   )
 }
 
+// Порядок списку: сервер віддає всі розсилки, сортуємо в браузері до поділу на сторінки.
+const BROADCAST_SORTS = [
+  ['', 'Спершу нові'],
+  ['created-asc', 'Спершу старі'],
+  ['reach-desc', 'Найбільше охоплення'],
+  ['status-asc', 'За статусом'],
+]
+const BROADCAST_SORT_VALUES = BROADCAST_SORTS.map(([value]) => value)
+const BROADCAST_SORT_FIELDS = {
+  created: (b) => time(b.created_at) ?? b.id,
+  reach: (b) => Number(b.sent_count) || 0,
+  // Порядок статусів — як у фільтрі: чернетки, заплановані, у роботі, завершені…
+  status: (b) => { const index = Object.keys(STATUS_CHIP).indexOf(b.status); return index < 0 ? null : index },
+}
+
 export default function Broadcasts() {
   // A04: попереджаємо, коли запланованих розсилок нікому запустити.
   // Питаємо окремий ендпоінт розсилок, а не /system/modules: сторінку
@@ -667,6 +684,8 @@ export default function Broadcasts() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(1)
+  const [sort, setSortValue] = useSortParam(BROADCAST_SORT_VALUES)
+  const setSort = (value) => { setSortValue(value); setPage(1) }
   const [pending, setPending] = useState(null)
   const actionLock = useRef(false)
   const load = useCallback(async () => {
@@ -728,13 +747,13 @@ export default function Broadcasts() {
     const found = segments.find((s) => s.type === segment?.type)
     return `${found?.label || 'Усі клієнти'}${segment?.days ? ` · ${segment.days} дн` : ''}${segment?.min_total ? ` · від ${segment.min_total} ₴` : ''}`
   }
-  const filtered = (items || []).filter(
+  const filtered = sortRows((items || []).filter(
     (b) =>
       (filter === 'all' || b.status === filter) &&
       `${b.title} ${plainBroadcastText(b.text, b.text_format || 'html')}`
         .toLocaleLowerCase('uk')
         .includes(query.trim().toLocaleLowerCase('uk')),
-  )
+  ), sort, BROADCAST_SORT_FIELDS, 'created-desc')
   const currentPage = Math.min(
     page,
     Math.max(1, Math.ceil(filtered.length / 20)),
@@ -819,6 +838,7 @@ export default function Broadcasts() {
             </option>
           ))}
         </select>
+        <SortSelect compact value={sort} onChange={setSort} options={BROADCAST_SORTS} label="Сортування розсилок" />
         <button className="btn ghost" onClick={load}>
           Оновити
         </button>

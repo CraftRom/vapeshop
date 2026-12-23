@@ -300,7 +300,8 @@
 }
 
 /* Repeated XLSX import: receipt returned, nothing re-applied. */
-.card.warn { border-color: rgba(242, 179, 71, 0.45); }
+/* У попередженнях бувають шляхи й адреси без пробілів: без перенесення вони розпирали сторінку на телефоні. */
+.card.warn { border-color: rgba(242, 179, 71, 0.45); overflow-wrap: anywhere; }
 
 /* A04: module readiness card (settings). */
 .module-status { margin: 0 0 18px; }

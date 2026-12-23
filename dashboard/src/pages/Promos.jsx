@@ -14,6 +14,8 @@ import {
   useToast,
 } from '../components/ui'
 import { PageHeader } from '../components/page'
+import { SortSelect, useSortParam } from '../components/Sort'
+import { sortRows, time } from '../sorting'
 import { StateBadge } from '../components/StateBadge'
 import './promos.css'
 
@@ -614,6 +616,23 @@ function PromoForm({
   )
 }
 
+// Порядок карток: сервер віддає всі промокоди, тож сортуємо в браузері.
+const PROMO_SORTS = [
+  ['', 'Спершу нові'],
+  ['uses-desc', 'Найчастіше використовують'],
+  ['uses-asc', 'Найрідше використовують'],
+  ['expires-asc', 'Скоро закінчуються'],
+  ['code-asc', 'Код: А–Я'],
+]
+const PROMO_SORT_VALUES = PROMO_SORTS.map(([value]) => value)
+// Без терміну дії — у кінці списку «Скоро закінчуються».
+const PROMO_SORT_FIELDS = {
+  created: (p) => time(p.created_at) ?? p.id,
+  uses: (p) => Number(p.used_count) || 0,
+  expires: (p) => time(p.expires_at),
+  code: (p) => p.code,
+}
+
 export default function Promos() {
   const notify = useToast()
   const [promos, setPromos] = useState(null)
@@ -623,6 +642,7 @@ export default function Promos() {
   const [editing, setEditing] = useState(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useSortParam(PROMO_SORT_VALUES)
   const [pending, setPending] = useState(null)
   const [now, setNow] = useState(Date.now())
   const load = useCallback(async () => {
@@ -659,13 +679,13 @@ export default function Promos() {
       ),
     [promos, now],
   )
-  const visible = (promos || []).filter(
+  const visible = sortRows((promos || []).filter(
     (p) =>
       (filter === 'all' || statusOf(p) === filter) &&
       `${p.code} ${(p.category_ids || []).map((id) => categoryLabel(id, categories || [])).join(' ')}`
         .toLocaleLowerCase('uk')
         .includes(query.trim().toLocaleLowerCase('uk')),
-  )
+  ), sort, PROMO_SORT_FIELDS, 'created-desc')
   const action = async (p, kind) => {
     if (pending !== null) return
     if (kind === 'deactivate' && !confirm(`Вимкнути промокод ${p.code}?`))
@@ -772,6 +792,7 @@ export default function Promos() {
             </option>
           ))}
         </select>
+        <SortSelect compact value={sort} onChange={setSort} options={PROMO_SORTS} label="Сортування промокодів" />
         <span className="muted">Знайдено: {visible.length}</span>
       </div>
       {!promos ? (

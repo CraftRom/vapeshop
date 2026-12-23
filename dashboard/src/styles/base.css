@@ -184,6 +184,34 @@ th {
   white-space: nowrap;
 }
 
+/* Заголовок, що сортує: кнопка на всю ширину th, стрілка показує напрям. */
+th.sortable { padding: 0 6px 6px; }
+th.sortable.num .sort-button { justify-content: flex-end; }
+.sort-button {
+  display: inline-flex; align-items: center; gap: 6px; width: 100%; min-height: 28px;
+  padding: 2px 6px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit;
+  transition: color .15s ease, background-color .15s ease;
+}
+.sort-button:hover { color: var(--text); background: var(--panel-2); }
+.sort-button:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; }
+.sort-button.active { color: var(--text); }
+.sort-icon { position: relative; width: 8px; height: 10px; flex: none; opacity: .35; }
+.sort-icon::before, .sort-icon::after {
+  content: ''; position: absolute; left: 0; border: 4px solid transparent;
+}
+.sort-icon::before { top: -4px; border-bottom-color: currentColor; }
+.sort-icon::after { bottom: -4px; border-top-color: currentColor; }
+.sort-button:hover .sort-icon { opacity: .6; }
+.sort-icon.asc, .sort-icon.desc { opacity: 1; }
+.sort-icon.asc::after, .sort-icon.desc::before { opacity: 0; }
+.sort-icon.asc::before { top: 0; }
+.sort-icon.desc::after { bottom: 0; }
+.sort-select { min-width: 0; }
+.promo-page-list > .promo-page-sort { grid-column: 1 / -1; }
+.reviews-sort { max-width: 260px; margin: 12px 0 0; }
+@media (prefers-reduced-motion: reduce) { .sort-button { transition: none; } }
+
 td { padding: 12px; border-top: 1px solid var(--line-soft); vertical-align: middle; }
 
 tbody tr:hover { background: var(--panel-2); }

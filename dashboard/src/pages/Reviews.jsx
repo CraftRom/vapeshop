@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { SortSelect } from '../components/Sort'
 import { api } from '../api'
 import { Empty, ErrorBar, Loading, dateTime, useToast } from '../components/ui'
 import { PageHeader } from '../components/page'
@@ -9,6 +10,8 @@ import './reviews.css'
 // потрапляють після схвалення тут. Схвалені дають зірки й AggregateRating у Google.
 const TABS = [['pending', 'На перевірці'], ['approved', 'Опубліковані'], ['rejected', 'Відхилені']]
 const PAGE = 25
+// Порядок; значення збігаються з тим, що приймає сервер.
+const SORTS = [['', 'Спершу нові'], ['created-asc', 'Спершу старі'], ['rating-asc', 'Спершу низькі оцінки'], ['rating-desc', 'Спершу високі оцінки']]
 
 function Stars({ value }) {
   return <span className="review-stars" aria-label={`Оцінка ${value} з 5`}>{'★'.repeat(value)}<span aria-hidden="true">{'★'.repeat(5 - value)}</span></span>
@@ -60,13 +63,21 @@ export default function Reviews() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [tick, setTick] = useState(0)
+  // Порядок — в адресі: після переходу до замовлення й назад він лишається.
+  const [params, setParams] = useSearchParams()
+  const rawSort = params.get('sort') || ''
+  const sort = SORTS.some(([value]) => value === rawSort) ? rawSort : ''
+  const setSort = (value) => {
+    setParams((current) => { const next = new URLSearchParams(current); if (value) next.set('sort', value); else next.delete('sort'); return next }, { replace: true })
+    setPage(0)
+  }
   useEffect(() => {
     let alive = true
     setError('')
-    api.storefront.reviews({ status, offset: page * PAGE, limit: PAGE })
+    api.storefront.reviews({ status, offset: page * PAGE, limit: PAGE, sort: sort || undefined })
       .then((r) => { if (alive) setData(r) }).catch((e) => { if (alive) setError(e.message) })
     return () => { alive = false }
-  }, [status, page, tick])
+  }, [status, page, sort, tick])
   // Після дії перечитуємо сторінку: відгук переходить в іншу вкладку, лічильники оновлюються.
   const changed = () => setTick((t) => t + 1)
   return (
@@ -79,6 +90,7 @@ export default function Reviews() {
           </button>
         ))}
       </div>
+      <SortSelect className="reviews-sort" value={sort} onChange={setSort} options={SORTS} />
       <ErrorBar error={error} />
       {!data && !error ? <Loading /> : data && (data.items.length === 0
         ? <Empty title={status === 'pending' ? 'Нових відгуків немає' : 'Тут поки порожньо'}>Покупці можуть оцінити товар у кабінеті сайту після отримання замовлення.</Empty>

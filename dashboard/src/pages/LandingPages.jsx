@@ -3,6 +3,8 @@ import { api, isAdmin } from '../api'
 import ImageField from '../components/ImageField'
 import { Empty, ErrorBar, Field, Loading, Modal, useToast } from '../components/ui'
 import { HelpLink } from '../components/page'
+import { SortSelect, useSortParam } from '../components/Sort'
+import { sortRows, time } from '../sorting'
 
 const DEFAULT_CONTENT = {
   background_image: '', logo_image: '', eyebrow: '',
@@ -149,9 +151,15 @@ function deployReadiness(state) {
   return { tone: 'waiting', title: 'Підготуйте домен', text: 'Почніть із DNS-записів нижче. Коли домен почне вести на цей сервер, запуск стане доступним.' }
 }
 
+// Порядок списку сторінок; сервер віддає всі, за замовчуванням — нещодавно змінені згори.
+const LANDING_SORTS = [['', 'Нещодавно змінені'], ['name-asc', 'Назва: А–Я'], ['updated-asc', 'Давно не змінювались']]
+const LANDING_SORT_VALUES = LANDING_SORTS.map(([value]) => value)
+const LANDING_SORT_FIELDS = { updated: (p) => time(p.updatedAt), name: (p) => p.name }
+
 export default function LandingPages() {
   const notify = useToast()
   const [pages, setPages] = useState(null)
+  const [sort, setSort] = useSortParam(LANDING_SORT_VALUES)
   const [selectedId, setSelectedId] = useState(null)
   const [form, setForm] = useState(newForm())
   const [tab, setTab] = useState('content')
@@ -427,7 +435,8 @@ export default function LandingPages() {
 
     {pages.length === 0 ? <Empty title="Ще немає промо-сторінок">Створіть першу сторінку та прив'яжіть до неї домен.</Empty> : <div className="promo-builder-layout">
       <aside className="card promo-page-list">
-        {(pages || []).map((p) => {
+        {pages.length > 1 && <SortSelect compact className="promo-page-sort" value={sort} onChange={setSort} options={LANDING_SORTS} label="Порядок промо-сторінок" />}
+        {sortRows(pages || [], sort, LANDING_SORT_FIELDS, 'updated-desc').map((p) => {
           const runtime = promoRuntimeInfo(p, pageStates[p.id])
           return <button key={p.id} className={`promo-page-item ${p.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(p.id)}>
             <div className="promo-page-item-top">
