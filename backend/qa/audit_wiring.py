@@ -288,7 +288,8 @@ check("SERVICES = (" in _logs_py,
       "імʼя сервісу з білого списку — воно підставляється у шлях до файлу")
 check("/logs" in read("dashboard/src/App.jsx"), "сторінка журналу є в маршрутах")
 _roles_js = read("dashboard/src/roles.js")
-check("navigationFor" in read("dashboard/src/App.jsx") and "(logs|backups|bots)" in _roles_js
+check("<SideNavigation" in read("dashboard/src/App.jsx")
+      and "navigationFor" in read("dashboard/src/components/Navigation.jsx") and "(logs|backups|bots)" in _roles_js
       and "return role === 'admin'" in _roles_js,
       "пункт меню видно лише системному адміністратору")
 check("/api/logs" in read("backend/api/request_log.py"),
