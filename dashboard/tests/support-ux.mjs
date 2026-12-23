@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 const app = readFileSync('src/App.jsx', 'utf8')
 const page = readFileSync('src/pages/Support.jsx', 'utf8')
 const api = readFileSync('src/api.js', 'utf8')
+const navigation = readFileSync('src/components/Navigation.jsx', 'utf8')
 const css = readSourceCss()
 const version = readFileSync('src/version.js', 'utf8')
 
@@ -34,7 +35,7 @@ const check = (ok, label) => {
 console.log('\n--- підтримка: багатосесійний inbox UX 1.29 ---')
 const support=navigationFor('operator').flatMap(group=>group.items).find(item=>item.to==='/support')
 check(support?.label==='Підтримка', 'у панелі є окремий розділ Підтримка')
-check(support?.badge==='support' && app.includes('badges[item.badge]'), 'sidebar показує непрочитані звернення')
+check(support?.badge==='support' && app.includes('<SideNavigation') && navigation.includes('badges[item.badge]'), 'sidebar показує непрочитані звернення')
 check(api.includes("stats: () => request('/support/stats')") && api.includes("remove: (id)"), 'API-клієнт має статистику та ручне видалення')
 check(page.includes('support-stats') && page.includes('stats.open') && page.includes('stats.closed'), 'показані лічильники відкритих і закритих чатів')
 check(page.includes('support-client-group') && page.includes('group.threads.map'), 'різні чати згруповані під одним клієнтом')

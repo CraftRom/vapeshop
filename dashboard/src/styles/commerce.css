@@ -22,6 +22,39 @@
   .storefront-health-list .chip { justify-self: start; }
 }
 
+/* Етап 2: групи меню, що згортаються, і швидкий пошук розділів */
+.commerce-navigation .nav-group h2{padding:0;margin:0}
+.nav-group-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:8px 12px 5px;border:0;background:none;color:var(--faint);font:inherit;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.12em;text-align:left;cursor:pointer;border-radius:8px}
+.nav-group-toggle:hover:not(:disabled){color:var(--text)}
+.nav-group-toggle:focus-visible{outline:2px solid var(--violet);outline-offset:-2px}
+.nav-group-toggle:disabled{cursor:default}
+.nav-group-toggle>span:first-child{flex:1}
+.nav-group-toggle .badge{letter-spacing:0;text-transform:none}
+.nav-group-chevron{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .18s ease;margin-right:2px;opacity:.8}
+.nav-group-toggle:disabled .nav-group-chevron{opacity:0}
+.nav-group.collapsed .nav-group-chevron{transform:rotate(-45deg)}
+.nav-group-items{display:flex;flex-direction:column;gap:2px}
+.nav-group-items[hidden]{display:none}
+.commerce-navigation .nav-group.collapsed{margin-bottom:4px}
+.nav-search{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:38px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--muted);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s ease,color .15s ease}
+.nav-search:hover{border-color:var(--violet);color:var(--text)}
+.nav-search:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.nav-search kbd{font:inherit;font-size:11px;padding:1px 6px;border:1px solid var(--line);border-radius:6px;color:var(--faint)}
+.palette-overlay{align-items:flex-start;padding-top:min(14vh,120px)}
+.modal.palette{width:min(560px,calc(100vw - 24px));padding:0;overflow:hidden}
+.palette-input{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 18px;font-size:16px;background:transparent;color:var(--text)}
+.palette-input:focus{outline:none;box-shadow:inset 0 -2px 0 var(--violet)}
+.palette-results{list-style:none;margin:0;padding:6px;max-height:min(52vh,420px);overflow:auto}
+.palette-results li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:8px;cursor:pointer;color:var(--text)}
+.palette-results li[aria-selected="true"]{background:var(--violet-dim);color:#fff}
+.palette-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palette-group{font-size:12px;color:var(--faint);white-space:nowrap}
+.palette-results li[aria-selected="true"] .palette-group{color:rgba(255,255,255,.8)}
+.palette-empty{padding:14px 18px;margin:0;color:var(--muted)}
+.palette-hint{margin:0;padding:8px 18px 12px;font-size:12px;border-top:1px solid var(--line)}
+@media(max-width:900px){.nav-search kbd{display:none}.sidebar.nav-open .nav-search{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.nav-group-chevron,.nav-search{transition:none}}
+
 /* Етап 5: «Потребує дії» — короткий список того, що чекає людини, від найтерміновішого */
 .commerce-attention{margin:0 0 6px;padding:16px 18px;background:transparent;box-shadow:none;border-color:var(--line)}
 .commerce-attention h3{margin:0 0 10px;font-size:15px}
