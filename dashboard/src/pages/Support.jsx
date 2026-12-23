@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
+import { waitingLabel } from '../waiting'
 import { api } from '../api'
 import { ChatAttachment } from '../components/ChatAttachment'
 import { Empty, ErrorBar, Loading, dateTime, useToast } from '../components/ui'
@@ -23,7 +24,8 @@ const FILE_LABEL = {
   photo: 'Фото', document: 'Документ', video: 'Відео', voice: 'Голосове',
 }
 
-const EMPTY_STATS = { open: 0, closed: 0, total: 0, clients: 0, unread: 0 }
+const EMPTY_STATS = { awaiting: 0, open: 0, closed: 0, total: 0, clients: 0, unread: 0 }
+
 
 function clientName(thread) {
   const user = thread?.user || {}
@@ -65,6 +67,7 @@ function Attachment({ threadId, message }) {
 }
 
 function SessionRow({ thread, active, onClick }) {
+  const wait = thread.status === 'open' ? waitingLabel(thread.waiting_since) : null
   return (
     <button
       type="button"
@@ -80,6 +83,7 @@ function SessionRow({ thread, active, onClick }) {
       <span className="support-session-side">
         <span className="faint">{thread.last_message_at ? dateTime(thread.last_message_at) : dateTime(thread.created_at)}</span>
         {thread.status === 'closed' && <span className="faint support-session-close">{closeDescription(thread, true)}</span>}
+        {wait && <span className={`support-wait ${wait.level}`} title="Скільки клієнт чекає відповіді">{wait.text}</span>}
         {thread.unread_count > 0 && <span className="badge">{thread.unread_count}</span>}
       </span>
     </button>
@@ -444,7 +448,9 @@ export default function Support() {
   // якщо менеджер уже встиг її закрити, тому deep-link починає з «Усі».
   const [status, setStatus] = useState(initialThreadId ? 'all' : 'open')
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState('recent')
+  // ?sort=waiting — перехід з огляду «Потребує дії»: одразу ті, хто довше чекає.
+  const [sort, setSort] = useState(() => (
+    new URLSearchParams(window.location.search).get('sort') === 'waiting' ? 'waiting' : 'recent'))
   const [threads, setThreads] = useState([])
   const [stats, setStats] = useState(EMPTY_STATS)
   const [selectedId, setSelectedId] = useState(initialThreadId)
@@ -514,12 +520,13 @@ export default function Support() {
 
       const key = String(item.user_id)
       if (!map.has(key)) {
-        map.set(key, { key, threads: [], unread: 0, openCount: 0, lastAt: 0, firstAt: Infinity })
+        map.set(key, { key, threads: [], unread: 0, openCount: 0, lastAt: 0, firstAt: Infinity, waitingAt: Infinity })
       }
       const group = map.get(key)
       group.threads.push(item)
       group.unread += Number(item.unread_count || 0)
       if (item.status === 'open') group.openCount += 1
+      if (item.status === 'open' && item.waiting_since) group.waitingAt = Math.min(group.waitingAt, stamp(item.waiting_since) || Infinity)
       const last = stamp(item.last_message_at || item.updated_at || item.created_at)
       const first = stamp(item.created_at)
       group.lastAt = Math.max(group.lastAt, last)
@@ -532,6 +539,8 @@ export default function Support() {
     }
 
     items.sort((a, b) => {
+      // Хто довше чекає відповіді — вгорі; ті, кому вже відповіли, — нижче за звичайним порядком.
+      if (sort === 'waiting') return (a.waitingAt - b.waitingAt) || (b.lastAt - a.lastAt)
       if (sort === 'unread') return (b.unread - a.unread) || (b.lastAt - a.lastAt)
       if (sort === 'name') return clientName(a.threads[0]).localeCompare(clientName(b.threads[0]), 'uk')
       if (sort === 'oldest') return (a.firstAt - b.firstAt) || (a.lastAt - b.lastAt)
@@ -608,6 +617,10 @@ export default function Support() {
         <div className="support-stat passive">
           <span>Клієнтів</span><strong>{stats.clients}</strong>
         </div>
+        <button className={`support-stat ${stats.awaiting ? 'has-unread' : ''} ${status === 'open' && sort === 'waiting' ? 'active' : ''}`}
+          title="Відкриті звернення, де останнім писав клієнт" onClick={() => { changeFilter('open'); setSort('waiting') }}>
+          <span>Чекають відповіді</span><strong>{stats.awaiting ?? 0}</strong>
+        </button>
         <div className={`support-stat passive ${stats.unread ? 'has-unread' : ''}`}>
           <span>Непрочитані</span><strong>{stats.unread}</strong>
         </div>
@@ -643,6 +656,7 @@ export default function Support() {
             />
             <select className="input support-sort" aria-label="Порядок звернень" value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="recent">Спочатку активні</option>
+              <option value="waiting">Довше чекають відповіді</option>
               <option value="unread">Спочатку непрочитані</option>
               <option value="name">За ім’ям клієнта</option>
               <option value="oldest">Спочатку найстаріші</option>

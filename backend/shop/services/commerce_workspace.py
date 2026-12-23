@@ -51,4 +51,15 @@ async def workspace(repo,*,low_stock=3):
             'total':str(row.total),'status':row.status.value,'created_at':aware(row.created_at),
             'attribution':{key:(row.attribution or {}).get(key,'') for key in ['source','channel','session_id']}} for row in pending],
         'products':[{'id':row.id,'name':row.name,'stock':row.stock,'price':str(row.price)} for row in products]}
+    result['attention']=await attention(repo)
     return result
+
+
+async def attention(repo):
+    """Блок «Потребує дії» на огляді: звернення без відповіді й відгуки на перевірці."""
+    open_ids=list(await repo.s.scalars(select(m.SupportThread.id).where(m.SupportThread.status=='open')))
+    waiting=await repo._support_waiting_since(open_ids)
+    oldest=min(waiting.values(),default=None)
+    reviews=await repo.s.scalar(select(func.count(m.ProductReview.id)).where(m.ProductReview.status=='pending'))
+    return {'support_awaiting':len(waiting),'support_oldest':aware(oldest) if oldest else None,
+            'reviews_pending':int(reviews or 0)}

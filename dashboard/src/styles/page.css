@@ -169,3 +169,14 @@
   .customer-segments { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
   .customer-segments > button { flex: none; }
 }
+
+/* Етап 5: групові дії в списку клієнтів */
+.customer-check { width: 34px; padding-right: 0 !important; }
+.customer-check input { width: 16px; height: 16px; accent-color: var(--violet); cursor: pointer; }
+tr.is-selected > td { background: rgba(139, 123, 240, .08); }
+.customer-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 10px 12px; border: 1px solid var(--action-selected-bg); border-radius: var(--radius-control); background: var(--surface-1); }
+.customer-bulk > span[role='status'] { margin-right: auto; color: var(--text-secondary); font-size: 13px; }
+.customer-bulk > span strong { color: var(--text-primary); }
+.customer-bulk-bonus { display: inline-flex; gap: 6px; align-items: center; }
+.customer-bulk-bonus .input { width: 96px; height: 32px; padding-block: 4px; }
+@media (max-width: 640px) { .customer-bulk > span[role='status'] { flex-basis: 100%; } }

@@ -5,10 +5,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 
-from api.auth import Principal, require_staff
+from api.auth import Principal, require_admin, require_staff
 from shop import models as m
 from shop import security_log as security
-from api.schemas import CustomerOut, CustomerPatch, CustomerPage
+from api.schemas import CustomerBulkIn, CustomerOut, CustomerPatch, CustomerPage
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo
 from shop.services import order_business
@@ -38,6 +38,68 @@ async def list_customers(
     segments = await repo.count_user_segments(search=search) if hasattr(repo, 'count_user_segments') else {}
     return dict(items=items, total=total, limit=limit, offset=offset,
                 has_more=offset + len(items) < total, segments=segments)
+
+
+@router.get("/export.csv")
+async def export_customers(
+    search: str | None = None,
+    sort: Literal['', 'created-asc', 'spent-desc', 'spent-asc', 'orders-desc', 'orders-asc', 'seen-desc'] = '',
+    segment: Literal['', 'buyers', 'repeat', 'no_orders', 'website', 'telegram', 'blocked'] = '',
+    who: Principal = Depends(require_admin),
+    repo: Repository = Depends(get_repo),
+):
+    """Клієнти з поточним пошуком, сегментом і порядком — CSV для Excel. Лише адміністратор."""
+    from api.csv_export import collect, csv_response, stamp
+    from shop.services.customer_profile import enrich
+    extra = {key: value for key, value in dict(sort=sort, segment=segment).items() if value}
+    users = await collect(lambda limit, offset: repo.list_users(search=search, limit=limit, offset=offset, **extra))
+    customers = await enrich(repo, users)
+    security.record("security.export", actor=who.login, role=who.role.value, reason=f"клієнти: {len(customers)}")
+    def get(item, key, default=None):
+        return item.get(key, default) if isinstance(item, dict) else getattr(item, key, default)
+    header = ["ID", "Ім'я", "Username", "Телефон", "Email", "Telegram ID", "Замовлень", "Витрачено", "Бонуси",
+              "Заблокований", "Реєстрація", "Останній візит"]
+    rows = [[get(c, "id"), get(c, "display_name") or get(c, "first_name"), get(c, "username"), get(c, "phone"),
+             get(c, "email"), get(c, "tg_id") if (get(c, "tg_id") or 0) > 0 else None, get(c, "orders_count", 0),
+             get(c, "total_spent"), get(c, "bonus_balance"), bool(get(c, "is_blocked")), get(c, "created_at"),
+             get(c, "last_seen_at")]
+            for c in customers]
+    return csv_response(f"customers_{stamp()}.csv", header, rows)
+
+
+@router.post("/bulk")
+async def bulk_customers(data: CustomerBulkIn, who: Principal = Depends(require_staff),
+                         repo: Repository = Depends(get_repo)):
+    """Заблокувати, розблокувати або нарахувати бонуси кільком клієнтам одразу.
+
+    Кожна зміна пишеться в журнал безпеки так само, як одиночна. Групове
+    нарахування бонусів — лише адміністратору: помилка коштує грошей.
+    """
+    if data.action == "bonus":
+        if not who.is_admin:
+            raise HTTPException(403, "Групове нарахування бонусів доступне лише адміністратору")
+        if not data.bonus_delta:
+            raise HTTPException(422, "Вкажіть, скільки бонусів нарахувати")
+    changed, skipped = [], []
+    for customer_id in dict.fromkeys(data.ids):
+        customer = await repo.get_user(customer_id)
+        if not customer:
+            skipped.append(customer_id)
+            continue
+        if data.action == "bonus":
+            await repo.add_bonus(customer_id, data.bonus_delta, data.bonus_reason)
+            reason = f"бонуси {data.bonus_delta:+} (групово)"
+        else:
+            blocked = data.action == "block"
+            if customer.is_blocked == blocked:
+                skipped.append(customer_id)
+                continue
+            await repo.set_blocked(customer_id, blocked)
+            reason = ("заблоковано" if blocked else "розблоковано") + " (групово)"
+        changed.append(customer_id)
+        security.record("security.customer.changed", actor=who.login,
+                        role=who.role.value, customer=customer_id, reason=reason)
+    return {"changed": changed, "skipped": skipped}
 
 
 @router.get("/{customer_id}", response_model=CustomerOut)

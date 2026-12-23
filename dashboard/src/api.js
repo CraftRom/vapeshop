@@ -263,12 +263,18 @@ async function upload(path, formData) {
   if (!response.ok) { let d; try { d=(await response.json()).detail } catch {} throw new ApiError(typeof d === 'string' ? d : `Помилка ${response.status}`, response.status) }
   return response.json()
 }
-async function download(path, filename) {
-  const response = await authorizedFetch(
-    new URL(`${BASE}${path}`, window.location.origin), {}, 120000,
-  )
-  if (!response.ok) throw new ApiError(`Помилка ${response.status}`, response.status)
-  const blob=await response.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url)
+async function download(path, filename, params) {
+  const url = new URL(`${BASE}${path}`, window.location.origin)
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value)
+  }
+  const response = await authorizedFetch(url, {}, 120000)
+  if (!response.ok) { let d; try { d=(await response.json()).detail } catch {} throw new ApiError(typeof d === 'string' ? d : `Помилка ${response.status}`, response.status) }
+  // Назва з відповіді сервера (з датою), якщо вона є.
+  const named = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')?.[1]
+  const blob=await response.blob(); const link=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=link; a.download=named || filename; document.body.appendChild(a); a.click(); a.remove()
+  // Firefox ще читає blob після click(): звільняємо трохи пізніше.
+  setTimeout(() => URL.revokeObjectURL(link), 10000)
 }
 
 export const api = {
@@ -342,6 +348,7 @@ export const api = {
   orders: {
     operations: () => request('/orders/operations'),
     list: (params) => request('/orders', { params }),
+    exportCsv: (params) => download('/orders/export.csv', `orders_${new Date().toLocaleDateString('sv-SE')}.csv`, params),
     get: (id) => request(`/orders/${id}`),
     patch: (id, data) => request(`/orders/${id}`, { method: 'PATCH', body: data }),
     messages: (id, markRead = false, afterId = null, beforeId = null, limit = null) =>
@@ -404,6 +411,8 @@ export const api = {
 
   customers: {
     list: (params) => request('/customers', { params }),
+    exportCsv: (params) => download('/customers/export.csv', `customers_${new Date().toLocaleDateString('sv-SE')}.csv`, params),
+    bulk: (data) => request('/customers/bulk', { method: 'POST', body: data }),
     patch: (id, data) => request(`/customers/${id}`, { method: 'PATCH', body: data }),
     orders: (id, params) => request(`/customers/${id}/orders`, { params }),
     get: (id) => request(`/customers/${id}`),

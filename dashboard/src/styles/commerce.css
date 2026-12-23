@@ -21,3 +21,15 @@
   .storefront-health-list li { grid-template-columns: 1fr; gap: 4px; }
   .storefront-health-list .chip { justify-self: start; }
 }
+
+/* Етап 5: «Потребує дії» — короткий список того, що чекає людини, від найтерміновішого */
+.commerce-attention{margin:0 0 6px;padding:16px 18px;background:transparent;box-shadow:none;border-color:var(--line)}
+.commerce-attention h3{margin:0 0 10px;font-size:15px}
+.commerce-attention ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.commerce-attention li>a{text-decoration:none;display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);color:var(--text);transition:border-color .15s}
+.commerce-attention li>a:hover,.commerce-attention li>a:focus-visible{border-color:var(--violet)}
+.commerce-attention li>a>span{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:13px;font-weight:600}
+.commerce-attention li small{color:var(--muted);font-size:11px;font-weight:400}
+.commerce-attention-count{min-width:34px;padding:4px 8px;border-radius:6px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums;color:var(--amber);background:rgba(242,179,71,.12)}
+.commerce-attention li.late .commerce-attention-count{color:#ff8a80;background:rgba(239,68,68,.14)}
+.commerce-attention .commerce-empty{padding:4px 0}

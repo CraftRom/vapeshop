@@ -4,6 +4,27 @@ import {api,isAdmin} from '../api'
 import {CHANNELS,channelLabel,phoneHref} from '../commerce'
 import {ErrorBar,Loading,dateTime,money} from './ui'
 import {useVisiblePolling} from './useVisiblePolling'
+import {waitingLabel} from '../waiting'
+
+// «Потребує дії»: лише те, що має ненульовий лічильник, від найтерміновішого.
+export function attentionItems(data){
+  const a=data.attention||{}
+  const wait=waitingLabel(a.support_oldest)
+  return [
+    ['support','Клієнти чекають відповіді',a.support_awaiting,'/support?sort=waiting',wait?'Найдовше: '+wait.text.replace('Чекає ',''):'Відкрити підтримку',wait?.level==='late'?'late':''],
+    ['orders','Нові замовлення',data.orders.new,'/orders?queue=new','Підтвердити й узяти в роботу',''],
+    ['tracking','Замовлення без накладної',data.orders.without_tracking,'/orders?queue=without_tracking','Створити ТТН',''],
+    ['reviews','Відгуки на перевірці',a.reviews_pending,'/reviews','Схвалити або відхилити',''],
+    ['out','Немає в наявності',data.stock.out,'/catalog?inventory=out','Поповнити або сховати',''],
+  ].filter(([, , count])=>Number(count)>0)
+}
+function Attention({data}){
+  const items=attentionItems(data)
+  return <section className="card commerce-attention" aria-labelledby="commerce-attention-title"><h3 id="commerce-attention-title">Потребує дії</h3>
+    {items.length===0?<p className="commerce-empty">Усе оброблено: нових замовлень, звернень і відгуків немає.</p>
+      :<ul>{items.map(([key,label,count,to,hint,tone])=><li key={key} className={tone}><Link to={to}><strong className="commerce-attention-count">{count}</strong><span>{label}<small>{hint}</small></span></Link></li>)}</ul>}
+  </section>
+}
 
 function Tile({title,value,to,hint,tone=''}) {
   return <Link className={'commerce-tile '+tone} to={to}><span>{title}</span><strong>{value}</strong><small>{hint} →</small></Link>
@@ -34,6 +55,7 @@ export default function CommerceWorkspace() {
   return <section className="commerce-workspace" aria-label="Поточна робота магазину"><header className="commerce-section-head"><div><h2>Робота магазину зараз</h2><p className="faint">Поточна черга й стан товарів, незалежно від періоду фінансового звіту.</p></div><div className="commerce-actions"><button className="btn ghost small" disabled={busy} onClick={load}>{busy?'Оновлюємо…':'Оновити стан'}</button></div></header>
     <ErrorBar error={error}/>{error && data && <p className="faint" role="status">Показані попередні дані від {dateTime(data.generated_at)}.</p>}
     {!data?busy?<Loading rows={3}/>:<p>Не вдалося завантажити стан магазину. <button className="btn ghost small" onClick={load}>Спробувати ще раз</button></p>:<>
+      <Attention data={data}/>
       <div className="commerce-tiles"><Tile title="Нові замовлення" value={data.orders.new} to="/orders?queue=new" hint="Перейти до обробки" tone={data.orders.new?'attention':''}/><Tile title="Без накладної" value={data.orders.without_tracking} to="/orders?queue=without_tracking" hint="Перевірити відправлення"/><Tile title="Закінчуються товари" value={data.stock.low} to="/catalog?inventory=low&sort=stock-asc" hint={'Залишок до '+data.low_stock_threshold+' шт.'}/><Tile title="Немає в наявності" value={data.stock.out} to="/catalog?inventory=out" hint="Перевірити залишки"/></div>
       <div className="commerce-columns"><section className="card commerce-queue"><header className="commerce-section-head"><h3>Найстаріші нові замовлення</h3><Link to="/orders?queue=new">Уся черга →</Link></header>{data.queue.length===0?<p className="commerce-empty">Нових замовлень у черзі немає.</p>:<ul>{data.queue.map(order=><li key={order.id}><div><Link to={'/orders/'+order.id} state={{ordersReturn:'/orders?queue=new'}}><strong>#{order.id} · {order.name}</strong></Link><small>{channelLabel(order)} · {dateTime(order.created_at)}</small>{order.phone && <a href={phoneHref(order.phone)}>{order.phone}</a>}</div><strong>{money(order.total)}</strong></li>)}</ul>}</section>
       <section className="card commerce-stock"><header className="commerce-section-head"><h3>Контроль залишків</h3><Link to="/catalog?inventory=low&sort=stock-asc">Усі товари →</Link></header>{data.products.length===0?<p className="commerce-empty">Товарів із малим залишком немає.</p>:<ul>{data.products.map(product=><li key={product.id}><Link to={'/catalog/products/'+product.id} state={{catalogBack:'/catalog?inventory=low&sort=stock-asc'}}><strong>{product.name}</strong></Link><span className="commerce-stock-count">{product.stock} шт.</span></li>)}</ul>}</section></div>

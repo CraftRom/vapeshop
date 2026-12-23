@@ -475,7 +475,7 @@ def _support_message(row) -> SupportMessage:
     )
 
 
-def _support_thread(row, *, unread_count: int = 0, with_user: bool = False) -> SupportThread | None:
+def _support_thread(row, *, unread_count: int = 0, with_user: bool = False, waiting_since=None) -> SupportThread | None:
     if row is None:
         return None
     return SupportThread(
@@ -486,6 +486,7 @@ def _support_thread(row, *, unread_count: int = 0, with_user: bool = False) -> S
         closed_by_name=row.closed_by_name, close_reason=row.close_reason,
         user=_user(row.user) if with_user and row.user else None,
         unread_count=int(unread_count or 0),
+        waiting_since=waiting_since,
     )
 
 

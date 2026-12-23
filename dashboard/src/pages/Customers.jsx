@@ -4,7 +4,7 @@ import { usePagedResource } from '../components/usePagedResource'
 import { Pagination, PAGE_SIZE, pageNumber } from '../components/Pagination'
 import { useCallback, useEffect, useState } from 'react'
 
-import { api } from '../api'
+import { api, isAdmin } from '../api'
 import { useFilters } from '../components/useFilters'
 import { SortSelect, SortableTh } from '../components/Sort'
 import { OrderStatusBadge } from '../components/OrderStatus'
@@ -237,6 +237,13 @@ export default function Customers() {
     segment: segment || undefined, paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }), [search, sort, segment, page])
   const { data: customers, setData: setCustomers, total, meta, loading, error, load } = usePagedResource(
     JSON.stringify([search, sort, segment, page]), fetchPage, search ? 350 : 0)
+  const [exporting, setExporting] = useState(false)
+  const exportCsv = async () => {
+    setExporting(true)
+    try { await api.customers.exportCsv({ search: search || undefined, sort: sort || undefined, segment: segment || undefined }); notify('Файл CSV завантажено') }
+    catch (e) { notify(e.message, 'bad') }
+    finally { setExporting(false) }
+  }
   // Лічильники лишаються видимими, поки вантажиться інший сегмент.
   const [segmentCounts, setSegmentCounts] = useState(null)
   useEffect(() => { if (meta?.segments) setSegmentCounts(meta.segments) }, [meta])
@@ -256,6 +263,44 @@ export default function Customers() {
     }
   }, [load])
 
+  // Вибір для групових дій — лише на поточній сторінці: зміна фільтра чи сторінки його скидає.
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkBonus, setBulkBonus] = useState('')
+  const selectionKey = JSON.stringify([search, sort, segment, page])
+  useEffect(() => { setSelected(new Set()); setBulkBonus('') }, [selectionKey])
+  const visibleIds = (customers || []).map((c) => c.id)
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
+  const toggleOne = (id) => setSelected((current) => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(visibleIds))
+  const runBulk = async (action) => {
+    const ids = visibleIds.filter((id) => selected.has(id))
+    if (!ids.length || bulkBusy) return
+    const amount = Number(String(bulkBonus).replace(',', '.'))
+    if (action === 'bonus' && !(amount > 0)) { notify('Вкажіть, скільки бонусів нарахувати', 'bad'); return }
+    const question = action === 'block'
+      ? `Заблокувати вибраних клієнтів (${ids.length})? Вони не зможуть користуватися ботом і Mini App, доки доступ не відновлять.`
+      : action === 'bonus' ? `Нарахувати по ${amount} бонусів кожному з ${ids.length} вибраних клієнтів?` : null
+    if (question && !window.confirm(question)) return
+    setBulkBusy(true)
+    try {
+      const result = await api.customers.bulk({ ids, action, ...(action === 'bonus' ? { bonus_delta: amount, bonus_reason: 'manual' } : {}) })
+      const done = result.changed.length
+      const verb = action === 'block' ? 'Заблоковано' : action === 'unblock' ? 'Доступ відновлено' : 'Бонуси нараховано'
+      notify(`${verb}: ${done}${result.skipped.length ? ` · без змін: ${result.skipped.length}` : ''}`)
+      setSelected(new Set()); setBulkBonus('')
+      await load()
+    } catch (e) {
+      notify(e.message, 'bad')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
   const toggleBlock = async (customer) => {
     // Блокування закриває клієнту бота й Mini App, тож без підтвердження його не робимо.
     if (!customer.is_blocked && !window.confirm(`Заблокувати ${customerName(customer)}? Клієнт не зможе користуватися ботом і Mini App, доки доступ не відновлять.`)) return
@@ -274,6 +319,12 @@ export default function Customers() {
         help="customers"
         title="Клієнти"
         description="Історія покупок, бонуси та реферальні коди"
+        actions={isAdmin() && (
+          <button className="btn ghost" onClick={exportCsv} disabled={exporting}
+            title="Усі клієнти з поточним пошуком, сегментом і порядком, файл для Excel">
+            {exporting ? 'Готуємо файл…' : 'Експорт CSV'}
+          </button>
+        )}
       />
 
       <FilterBar label="Пошук клієнтів" activeCount={(search ? 1 : 0) + (segment ? 1 : 0)} onReset={resetFilters}>
@@ -328,10 +379,28 @@ export default function Customers() {
         )
       ) : (
         <div className="card" style={{ padding: '18px 6px' }}>
+          {selected.size > 0 && (
+            <div className="customer-bulk" role="region" aria-label="Дії з вибраними клієнтами">
+              <span role="status">Вибрано <strong>{selected.size}</strong> з {visibleIds.length} на сторінці</span>
+              <button className="btn small danger" disabled={bulkBusy} onClick={() => runBulk('block')}>Заблокувати</button>
+              <button className="btn ghost small" disabled={bulkBusy} onClick={() => runBulk('unblock')}>Розблокувати</button>
+              {isAdmin() && (
+                <span className="customer-bulk-bonus">
+                  <input className="input" inputMode="decimal" placeholder="Бонуси" aria-label="Скільки бонусів нарахувати кожному"
+                    value={bulkBonus} onChange={(e) => setBulkBonus(e.target.value)} />
+                  <button className="btn ghost small" disabled={bulkBusy || !bulkBonus} onClick={() => runBulk('bonus')}>Нарахувати</button>
+                </span>
+              )}
+              <button className="btn ghost small" disabled={bulkBusy} onClick={() => setSelected(new Set())}>Скасувати вибір</button>
+            </div>
+          )}
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
+                  <th className="customer-check">
+                    <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Вибрати всіх клієнтів на цій сторінці" />
+                  </th>
                   <th>Клієнт</th>
                   <th>Реф. код</th>
                   <SortableTh className="num" label="Замовлень" field="orders" sort={sort} onSort={setSort} fallback="created-desc" />
@@ -343,7 +412,10 @@ export default function Customers() {
               </thead>
               <tbody>
                 {customers.map((c) => (
-                  <tr key={c.id} className={c.is_blocked ? 'customer-blocked' : undefined}>
+                  <tr key={c.id} className={[c.is_blocked ? 'customer-blocked' : '', selected.has(c.id) ? 'is-selected' : ''].filter(Boolean).join(' ') || undefined}>
+                    <td className="customer-check">
+                      <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggleOne(c.id)} aria-label={`Вибрати ${customerName(c)}`} />
+                    </td>
                     <td>
                       <Link className="customer-name-link" to={`/customers/${c.id}`}>{customerName(c)}</Link>
                       {c.google_connected && <StateBadge tone="neutral" className="inline-badge">Google</StateBadge>}

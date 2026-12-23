@@ -175,7 +175,10 @@ GUARDED = {
     "components/ImageField.jsx": "isAdmin",
     "pages/Catalog.jsx": "isAdmin",
     "pages/Promos.jsx": "isAdmin",
+    # Orders: обслуговування — isSysadmin(), експорт CSV — isAdmin().
     "pages/Orders.jsx": "isSysadmin",
+    # Експорт CSV клієнтів і групові бонуси — кнопки під isAdmin().
+    "pages/Customers.jsx": "isAdmin",
     "pages/Settings.jsx": "isSysadmin",
     "components/settings/EnvironmentManager.jsx": "host",
     "components/ModuleStatus.jsx": "host",

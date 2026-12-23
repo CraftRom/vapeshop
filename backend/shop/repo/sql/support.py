@@ -112,10 +112,31 @@ class SupportMixin:
                 .group_by(m.SupportMessage.thread_id)
             )).all()
         }
+        waiting = await self._support_waiting_since([row.id for row in rows if row.status == "open"])
         return [
-            _support_thread(row, unread_count=counts.get(row.id, 0), with_user=True)
+            _support_thread(row, unread_count=counts.get(row.id, 0), with_user=True,
+                            waiting_since=waiting.get(row.id))
             for row in rows
         ]
+
+    async def _support_waiting_since(self, thread_ids) -> dict:
+        """Перше повідомлення клієнта після останньої відповіді магазину — для кожного звернення.
+
+        Звернення, де після клієнта вже відповіли, у результат не потрапляють.
+        """
+        if not thread_ids:
+            return {}
+        last_out = (select(m.SupportMessage.thread_id.label("thread_id"),
+                           func.max(m.SupportMessage.created_at).label("at"))
+                    .where(m.SupportMessage.thread_id.in_(thread_ids), m.SupportMessage.direction == "out")
+                    .group_by(m.SupportMessage.thread_id).subquery())
+        rows = await self.s.execute(
+            select(m.SupportMessage.thread_id, func.min(m.SupportMessage.created_at))
+            .outerjoin(last_out, last_out.c.thread_id == m.SupportMessage.thread_id)
+            .where(m.SupportMessage.thread_id.in_(thread_ids), m.SupportMessage.direction == "in",
+                   or_(last_out.c.at.is_(None), m.SupportMessage.created_at > last_out.c.at))
+            .group_by(m.SupportMessage.thread_id))
+        return {int(thread_id): at for thread_id, at in rows.all()}
 
     async def close_support_thread(
         self,
@@ -349,7 +370,10 @@ class SupportMixin:
             select(func.count(func.distinct(m.SupportThread.user_id)))
         )
         unread = await self.support_unread_count()
+        open_ids = list(await self.s.scalars(select(m.SupportThread.id).where(m.SupportThread.status == "open")))
+        awaiting = len(await self._support_waiting_since(open_ids))
         return {
+            "awaiting": awaiting,
             "open": int(open_count or 0),
             "closed": int(closed_count or 0),
             "total": int(open_count or 0) + int(closed_count or 0),
