@@ -13,7 +13,7 @@ from shop.formatting import money as format_money
 
 import logging
 from datetime import datetime, timedelta
-from shop.services.chat_access import OPEN_STATUSES, CLOSED_GRACE_DAYS, can_chat, is_closed
+from shop.services.chat_access import OPEN_STATUSES, CLOSED_GRACE_DAYS, can_chat, is_closed  # noqa: F401 — реекспорт для api/routers/shop.py
 from html import escape
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup

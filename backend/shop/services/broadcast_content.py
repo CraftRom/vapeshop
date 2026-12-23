@@ -97,7 +97,6 @@ def local_media_name(value):
 
 
 def media_path(value):
-    from shop.paths import media_dir
     name = local_media_name(value)
     if not name:
         return None

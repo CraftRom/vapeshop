@@ -17,6 +17,7 @@ from aiogram.types import CallbackQuery, Message
 
 from shop.entities import User
 from shop.repo.base import Repository
+from bot.callback_numbers import number
 from bot.payment_claim import payment_claim
 from bot import keyboards as kb
 from shop.services import order_chat as chat
@@ -157,7 +158,7 @@ def _order_page(orders, user, offset=0):
 @router.callback_query(F.data.startswith("chatpage:"))
 async def order_page(callback: CallbackQuery, repo: Repository, user: User) -> None:
     try:
-        offset = max(0, int(callback.data.split(":")[1]))
+        offset = number(callback.data.split(":")[1], allow_zero=True)
     except (ValueError, IndexError):
         await callback.answer("Кнопка застаріла", show_alert=True)
         return
@@ -356,7 +357,8 @@ async def ask_human(callback: CallbackQuery, repo: Repository, user: User) -> No
 @router.callback_query(F.data.startswith("chat:"))
 async def pick_order(callback: CallbackQuery, repo: Repository, user: User) -> None:
     try:
-        order_id = int(callback.data.split(":")[1])
+        # Дані кнопки — від клієнта: число понад int32 валило запит до бази.
+        order_id = number(callback.data.split(":")[1])
     except (IndexError, ValueError):
         await callback.answer("Кнопка застаріла", show_alert=True)
         return

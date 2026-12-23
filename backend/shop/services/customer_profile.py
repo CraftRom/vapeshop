@@ -112,7 +112,6 @@ async def summary(repo, user) -> dict:
     sales = int(sales)
     return {
         "user_ids": ids,
-        "user_ids": ids,
         **identity_fields(account),
         "telegram_connected": bool((user.tg_id and user.tg_id > 0) or (account and account.linked_telegram_user_id)),
         "stats": {
