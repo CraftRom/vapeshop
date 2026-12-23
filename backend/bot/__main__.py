@@ -54,7 +54,8 @@ async def wait_for_token(reason: str) -> None:
             if restart_if_requested("bot") or token_saved(failed):
                 return
         except Exception:
-            pass
+            # Не зупиняємо очікування, але й не ховаємо збій повністю.
+            log.debug("Перевірка токена/перезапуску не вдалася", exc_info=True)
         try:
             await asyncio.wait_for(stop.wait(), WAIT_CHECK_SECONDS)
         except asyncio.TimeoutError:
@@ -108,7 +109,7 @@ async def connect(bot, public_url: str) -> str | None:
             try:
                 restart_if_requested("bot")
             except Exception:
-                pass
+                log.debug("Перевірка запиту на перезапуск не вдалася", exc_info=True)
             try:
                 await asyncio.wait_for(stop.wait(), delay)
             except asyncio.TimeoutError:

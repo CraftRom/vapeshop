@@ -76,13 +76,49 @@ export function channelState(product){
 }
 export const INVENTORY=[['attention','Потребує уваги (не на сайті)'],['available','У наявності'],['low','Залишок до 3 шт.'],['out','Немає в наявності'],['unpriced','Активні без ціни'],['missing_photos','Без зображення'],['hidden','Приховані']]
 
+// Меню панелі: щоденна робота згори, система й довідка внизу.
+// keywords — синоніми для швидкого пошуку розділів (Ctrl+K), не показуються в меню.
 const groups=[
-  {title:'Продажі',items:[['/','Огляд магазину'],['/orders','Замовлення','orders'],['/customers','Клієнти'],['/support','Підтримка','support']]},
-  {title:'Вітрина',items:[['/catalog','Товари та залишки']]},
-  {title:'Сайт',items:[['/funnel','Воронка продажів'],['/reviews','Відгуки'],['/seo','SEO та індексація'],['/blog','Блог'],['/documents','Документи']]},
-  {title:'Маркетинг',items:[['/promotions','Акції'],['/promos','Промокоди'],['/landing-pages','Промосторінки'],['/broadcasts','Розсилки']]},
-  {title:'Керування',items:[['/operators','Команда та доступ'],['/settings','Налаштування'],['/bots','Боти'],['/logs','Журнал'],['/backups','Резервні копії'],['/instructions','Інструкції']]},
+  {id:'work',title:'Робота',items:[['/','Огляд магазину',null,'головна дашборд статистика сьогодні'],['/orders','Замовлення','orders','нові заказ ттн відправка оплата'],['/support','Підтримка','support','чат повідомлення звернення питання'],['/customers','Клієнти',null,'покупці користувачі crm телефон']]},
+  {id:'catalog',title:'Каталог',items:[['/catalog','Товари та залишки',null,'товар ціна склад наявність категорії фото імпорт'],['/reviews','Відгуки',null,'оцінки рейтинг модерація']]},
+  {id:'marketing',title:'Маркетинг',items:[['/promotions','Акції',null,'знижки безкоштовна доставка'],['/promos','Промокоди',null,'купон код знижка'],['/broadcasts','Розсилки',null,'повідомлення телеграм розіслати сегмент'],['/landing-pages','Промосторінки',null,'лендінг домен cloudflare сторінка']]},
+  {id:'site',title:'Сайт і SEO',items:[['/blog','Блог',null,'статті пости'],['/documents','Документи',null,'оферта умови доставка повернення конфіденційність'],['/seo','SEO та індексація',null,'google пошук sitemap indexnow мета']]},
+  {id:'analytics',title:'Аналітика',items:[['/funnel','Воронка продажів',null,'конверсія відвідування кошик оформлення']]},
+  {id:'system',title:'Система',items:[['/settings','Налаштування',null,'параметри конфігурація'],['/operators','Команда та доступ',null,'менеджери оператори ролі паролі'],['/bots','Боти',null,'telegram токен бот'],['/logs','Журнал',null,'помилки логи події безпека'],['/backups','Резервні копії',null,'бекап база відновлення дамп']]},
+  {id:'help',title:'Довідка',items:[['/instructions','Інструкції',null,'допомога як посібник']]},
 ]
+export const NAV_GROUP_IDS=groups.map(group=>group.id)
 export function navigationFor(role) {
-  return groups.map(group=>({...group,items:group.items.filter(([to])=>canAccessPage(role,to)).map(([to,label,badge])=>({to,label,badge,end:to==='/'}))})).filter(group=>group.items.length)
+  return groups.map(group=>({...group,items:group.items.filter(([to])=>canAccessPage(role,to)).map(([to,label,badge,keywords])=>({to,label,badge,keywords:keywords||'',end:to==='/'}))})).filter(group=>group.items.length)
+}
+/** Група, у якій лежить сторінка (для автоматичного розгортання згорнутої групи). */
+export function groupOfPath(role,pathname) {
+  const path=String(pathname||'/')
+  const groupsForRole=navigationFor(role)
+  const exact=groupsForRole.find(group=>group.items.some(item=>item.to===path))
+  if(exact)return exact.id
+  const nested=groupsForRole.find(group=>group.items.some(item=>item.to!=='/' && path.startsWith(item.to+'/')))
+  return nested?.id || null
+}
+const normalize=value=>String(value||'').toLocaleLowerCase('uk-UA').replace(/[’ʼ']/g,'').replace(/\s+/g,' ').trim()
+/**
+ * Цілі швидкого пошуку: розділи меню й (для адміністраторів) розділи налаштувань.
+ * settings — [{id,label,description,sysadmin}] з settingsModel, щоб не тягнути його сюди.
+ */
+export function commandTargets(role,settings=[]) {
+  const pages=navigationFor(role).flatMap(group=>group.items.map(item=>({to:item.to,label:item.label,group:group.title,keywords:item.keywords})))
+  const admin=role==='admin' || role==='shop_admin'
+  const sections=admin && canAccessPage(role,'/settings') ? settings.filter(item=>!item.sysadmin || role==='admin').map(item=>({to:`/settings?section=${item.id}`,label:`Налаштування: ${item.label}`,group:'Налаштування',keywords:item.description||''})) : []
+  return [...pages,...sections]
+}
+/** Пошук: усі слова запиту мають знайтися в назві, групі чи синонімах; збіг на початку назви — вище. */
+export function searchCommands(targets,query) {
+  const words=normalize(query).split(' ').filter(Boolean)
+  if(!words.length)return targets
+  return targets.map((target,index)=>{
+    const label=normalize(target.label),hay=`${label} ${normalize(target.group)} ${normalize(target.keywords)}`
+    if(!words.every(word=>hay.includes(word)))return null
+    const score=(label.startsWith(words[0])?0:label.includes(words[0])?1:2)
+    return {target,score,index}
+  }).filter(Boolean).sort((a,b)=>a.score-b.score || a.index-b.index).map(item=>item.target)
 }

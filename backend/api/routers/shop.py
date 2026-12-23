@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from api.schemas import CategoryOut, SubcategoryOut, ProductOut
 from shop import bots
 from shop.links import app_link
-from api.webapp_auth import InitDataError, parse_any_init_data, parse_init_data, require_webapp_user
+from api.webapp_auth import InitDataError, parse_any_init_data, parse_init_data, require_webapp_user  # noqa: F401 — перевіряє qa_realtime_status_sync
 from shop.entities import OrderStatus, User
 from shop.repo.base import Repository
 from shop.repo.factory import get_repo, open_repo
@@ -36,7 +36,6 @@ from shop.services.identity import contains_telegram_handle, safe_telegram_first
 from shop.services.notifications import notify_cancelled_by_client, notify_new_order
 from shop.services import wishlist as wl
 from shop.services.shop_settings import get_shop_settings
-from shop.config import settings
 from shop.formatting import money as format_money
 from api.schemas import MessageReadIn
 

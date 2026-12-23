@@ -9,7 +9,6 @@ migration. Animated images are served as uploaded.
 from __future__ import annotations
 
 import os
-import re
 import warnings
 from io import BytesIO
 from pathlib import Path
