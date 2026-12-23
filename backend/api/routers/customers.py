@@ -25,16 +25,19 @@ async def list_customers(
     offset: int = Query(0, ge=0),
     paginated: bool = False,
     sort: Literal['', 'created-asc', 'spent-desc', 'spent-asc', 'orders-desc', 'orders-asc', 'seen-desc'] = '',
+    segment: Literal['', 'buyers', 'repeat', 'no_orders', 'website', 'telegram', 'blocked'] = '',
     repo: Repository = Depends(get_repo),
 ):
     from shop.services.customer_profile import enrich
-    items = await enrich(repo, await repo.list_users(search=search, blocked=blocked, limit=limit, offset=offset,
-                                                    **({'sort': sort} if sort else {})))
+    extra = {key: value for key, value in dict(sort=sort, segment=segment).items() if value}
+    items = await enrich(repo, await repo.list_users(search=search, blocked=blocked, limit=limit, offset=offset, **extra))
     if not paginated:
         return items
-    total = await repo.count_filtered_users(search=search, blocked=blocked)
+    total = await repo.count_filtered_users(search=search, blocked=blocked, **({'segment': segment} if segment else {}))
+    # Лічильники сегментів — для перемикача над таблицею; рахуються з тим самим пошуком.
+    segments = await repo.count_user_segments(search=search) if hasattr(repo, 'count_user_segments') else {}
     return dict(items=items, total=total, limit=limit, offset=offset,
-                has_more=offset + len(items) < total)
+                has_more=offset + len(items) < total, segments=segments)
 
 
 @router.get("/{customer_id}", response_model=CustomerOut)

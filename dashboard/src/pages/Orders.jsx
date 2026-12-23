@@ -10,6 +10,7 @@ import { OrderStatusBadge, SalesDriveStatusSelect, isNewOrderStatus } from '../c
 import { Empty, ErrorBar, Field, Info, Loading, Modal, dateTime, money, useToast } from '../components/ui'
 import { useFilters } from '../components/useFilters'
 import { SortSelect } from '../components/Sort'
+import { groupByDay, plural } from '../grouping'
 import { useListPosition } from '../components/useListPosition'
 import { useVisiblePolling } from '../components/useVisiblePolling'
 import { ActiveFilters, PageHeader } from '../components/page'
@@ -395,6 +396,7 @@ export default function Orders() {
   const [crmStatusesError, setCrmStatusesError] = useState('')
 
   const page = pageNumber(rawPage)
+  const byDate = sort === '' || sort === 'created-asc' || !ORDER_SORTS.some(([value]) => value === sort)
   const fetchPage = useCallback(() => {
     const crmFilter = status.startsWith('crm:') ? status.slice(4) : ''
     const legacyFilter = status.startsWith('legacy:') ? status.slice(7)
@@ -850,19 +852,30 @@ export default function Orders() {
           </div>
 
           <div className="orders-list">
-            {orders.map((order) => (
-              <OrderRow
-                key={order.id}
-                order={order}
-                returnTo={returnTo}
-                unreadCount={Number(unread[order.id] || 0)}
-                canDelete={canDelete}
-                onQuickView={setSelected}
-                onCancel={cancelOrder}
-                onRemove={removeOrder}
-                crmStatuses={crmStatuses}
-                onCrmStatusChange={changeCrmStatus}
-              />
+            {/* За датою — з заголовками днів; за сумою дні перемішані, тож суцільним списком. */}
+            {(byDate ? groupByDay(orders) : [{ key: 'all', items: orders }]).map((group) => (
+              <div className="orders-day" key={group.key} role={byDate ? 'group' : undefined} aria-label={byDate ? group.label : undefined}>
+                {byDate && (
+                  <h2 className="orders-day-head">
+                    <span>{group.label}</span>
+                    <span className="faint">{group.items.length} {plural(group.items.length, ['замовлення', 'замовлення', 'замовлень'])}{group.items.length > 1 ? ` · ${money(group.items.reduce((sum, order) => sum + Number(order.total || 0), 0))}` : ''}</span>
+                  </h2>
+                )}
+                {group.items.map((order) => (
+                  <OrderRow
+                    key={order.id}
+                    order={order}
+                    returnTo={returnTo}
+                    unreadCount={Number(unread[order.id] || 0)}
+                    canDelete={canDelete}
+                    onQuickView={setSelected}
+                    onCancel={cancelOrder}
+                    onRemove={removeOrder}
+                    crmStatuses={crmStatuses}
+                    onCrmStatusChange={changeCrmStatus}
+                  />
+                ))}
+              </div>
             ))}
           </div>
         </section>

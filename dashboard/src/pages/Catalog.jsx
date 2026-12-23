@@ -1,5 +1,5 @@
 import {inventoryState,INVENTORY,SITE_ISSUES} from '../commerce'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useProductImage } from '../components/catalog/useProductImage'
 import NewProductModal from '../components/catalog/NewProductModal'
@@ -9,6 +9,7 @@ import { api, isAdmin } from '../api'
 import { useFilters } from '../components/useFilters'
 import { Empty, ErrorBar, Field, Loading, Modal, confirmPurge, money, useToast } from '../components/ui'
 import { HelpLink, PageHeader } from '../components/page'
+import { groupConsecutive, plural } from '../grouping'
 
 const SORT_OPTIONS = [
   ['name-asc', 'За назвою (А → Я)'],
@@ -17,6 +18,8 @@ const SORT_OPTIONS = [
   ['stock-desc', 'Залишок: спочатку більше'],
   ['price-asc', 'Ціна: спочатку дешевші'],
   ['price-desc', 'Ціна: спочатку дорожчі'],
+  // Сервер ставить товари категоріями (як на вітрині); панель додає заголовки груп.
+  ['category-asc', 'За категоріями'],
 ]
 
 function ProductThumb({ product }) {
@@ -291,6 +294,10 @@ export default function Catalog() {
   const safePage = page
   const visibleProducts = currentProducts || []
   const visibleIds = visibleProducts.map((p) => p.id)
+  // Перший товар кожної категорії на цій сторінці → заголовок групи перед ним.
+  const groupStarts = new Map(sort === 'category-asc'
+    ? groupConsecutive(visibleProducts, (p) => p.category_name || '', (key) => key || 'Без категорії').map((group) => [group.items[0].id, group])
+    : [])
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
 
 
@@ -449,7 +456,14 @@ export default function Catalog() {
 
           <div className="catalog-list">
             {visibleProducts.map((p) => (
-              <article className="catalog-product" key={p.id}>
+              <Fragment key={p.id}>
+              {groupStarts.has(p.id) && (
+                <h2 className="catalog-group-head">
+                  <span>{groupStarts.get(p.id).label}</span>
+                  <span className="faint">{groupStarts.get(p.id).items.length} {plural(groupStarts.get(p.id).items.length, ['товар', 'товари', 'товарів'])} на сторінці</span>
+                </h2>
+              )}
+              <article className="catalog-product">
                 <label className="catalog-check catalog-row-check">
                   <input
                     type="checkbox"
@@ -531,6 +545,7 @@ export default function Catalog() {
                   )}
                 </div>
               </article>
+              </Fragment>
             ))}
           </div>
 

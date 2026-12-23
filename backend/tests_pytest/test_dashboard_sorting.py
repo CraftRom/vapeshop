@@ -1,4 +1,4 @@
-"""Сортування списків панелі на сервері: замовлення й клієнти, з пагінацією."""
+"""Сортування й групування списків панелі на сервері: замовлення, клієнти, каталог."""
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -9,13 +9,14 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from api.auth import Principal, require_staff
-from api.routers import customers, orders
+from api.routers import catalog, customers, orders
 from shop import models as m
 from shop.entities import OperatorRole as Role, OrderStatus as Status
 from shop.repo.factory import get_repo
 from shop.repo.sql import SqlRepository
 
 NOW = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
+client_session = [None]
 
 
 @pytest_asyncio.fixture
@@ -41,6 +42,8 @@ async def api():
         app = FastAPI()
         app.include_router(orders.router, prefix='/api/orders')
         app.include_router(customers.router, prefix='/api/customers')
+        app.include_router(catalog.router, prefix='/api/catalog')
+        client_session[0] = session
         app.dependency_overrides[get_repo] = lambda: repo
         app.dependency_overrides[require_staff] = lambda: Principal(login='owner', name='A', role=Role.SYSADMIN, operator_id=0)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='https://dashboard.example.test') as client:
@@ -91,3 +94,52 @@ async def test_customers_sort(api, sort, expected):
 async def test_unknown_sort_is_rejected(api, path):
     for bad in ['id; drop table orders', 'total', 'created_at desc']:
         assert (await api.get(path, params={'sort': bad})).status_code == 422
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('segment, expected', [
+    ('', [2, 3, 1, 4]),
+    ('buyers', [2, 3, 1]),
+    ('repeat', [2, 3]),
+    ('no_orders', [4]),
+    ('telegram', [2, 3, 1]),
+    ('website', [4]),
+    ('blocked', [3]),
+])
+async def test_customer_segments(api, segment, expected):
+    session = client_session[0]
+    session.add_all([m.User(id=4, tg_id=-40, referral_code='W4', orders_count=0, created_at=NOW - timedelta(days=40)),
+                     m.WebsiteAccount(id=1, user_id=4)])
+    user3 = await session.get(m.User, 3)
+    user3.is_blocked = True
+    await session.commit()
+    response = await api.get('/api/customers', params={'paginated': True, 'segment': segment})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert [row['id'] for row in data['items']] == [i for i in [2, 3, 1, 4] if i in expected]
+    assert data['total'] == len(expected)
+    assert data['segments'] == {'buyers': 3, 'repeat': 2, 'no_orders': 1, 'website': 1, 'telegram': 3, 'blocked': 1}
+
+
+@pytest.mark.asyncio
+async def test_customer_segment_counts_follow_search_and_reject_unknown(api):
+    data = (await api.get('/api/customers', params={'paginated': True, 'search': 'nobody-matches'})).json()
+    assert data['total'] == 0 and set(data['segments'].values()) == {0}
+    assert (await api.get('/api/customers', params={'segment': 'vip'})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_catalog_category_order_groups_products(api):
+    session = client_session[0]
+    session.add_all([
+        m.Category(id=1, name='Рідини', sort_order=2), m.Category(id=2, name='Картриджі', sort_order=1),
+        m.Product(id=10, sku='A', name='Яблуко', price=100, stock=1, category_id=1),
+        m.Product(id=11, sku='B', name='Без групи', price=100, stock=1),
+        m.Product(id=12, sku='C', name='Картридж 1', price=100, stock=1, category_id=2),
+        m.Product(id=13, sku='D', name='Абрикос', price=100, stock=1, category_id=1),
+    ])
+    await session.commit()
+    first = (await api.get('/api/catalog/products', params={'paginated': True, 'sort': 'category-asc', 'limit': 2})).json()
+    rest = (await api.get('/api/catalog/products', params={'paginated': True, 'sort': 'category-asc', 'limit': 2, 'offset': 2})).json()
+    # Картриджі (порядок 1) → Рідини (порядок 2, за назвою) → без категорії в кінці.
+    assert [row['id'] for row in first['items'] + rest['items']] == [12, 13, 10, 11]

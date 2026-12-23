@@ -182,7 +182,7 @@ async def list_products(category_id: int | None = None, subcategory_id: int | No
                         uncategorized: bool = False,paginated:bool=False,
                         limit:int=Query(500,ge=1,le=1000),offset:int=Query(0,ge=0,le=1000000),
                         inventory:Literal['','available','low','out','unpriced','hidden','missing_photos','attention']='',
-                        sort:Literal['','name-asc','name-desc','stock-asc','stock-desc','price-asc','price-desc']='',
+                        sort:Literal['','name-asc','name-desc','stock-asc','stock-desc','price-asc','price-desc','category-asc']='',
                         repo: Repository = Depends(get_repo)):
     filters=dict(category_id=category_id,subcategory_id=subcategory_id,search=search,only_active=only_active,
                  is_new=is_new,is_sale=is_sale,uncategorized=uncategorized)

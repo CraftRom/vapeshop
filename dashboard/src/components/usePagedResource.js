@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 export function usePagedResource(key, fetchPage, delay = 0) {
   const generation = useRef(0)
   const currentKey = useRef(key)
-  const [state, setState] = useState({ key, data: null, total: 0, loading: true, error: '' })
+  const [state, setState] = useState({ key, data: null, total: 0, meta: null, loading: true, error: '' })
   useLayoutEffect(() => {
     currentKey.current = key
     generation.current += 1
@@ -16,11 +16,12 @@ export function usePagedResource(key, fetchPage, delay = 0) {
     const request = ++generation.current
     setState((prev) => prev.key === key
       ? { ...prev, loading: true }
-      : { key, data: null, total: 0, loading: true, error: '' })
+      : { key, data: null, total: 0, meta: null, loading: true, error: '' })
     try {
       const page = await fetchPage()
       if (request !== generation.current || currentKey.current !== key) return
-      setState({ key, data: page.items, total: page.total, loading: false, error: '' })
+      // meta — решта відповіді сторінки (наприклад, лічильники сегментів).
+      setState({ key, data: page.items, total: page.total, meta: page, loading: false, error: '' })
     } catch (err) {
       if (request !== generation.current || currentKey.current !== key) return
       setState((prev) => ({ ...prev, loading: false, error: err.message || 'Не вдалося завантажити дані' }))
@@ -37,5 +38,5 @@ export function usePagedResource(key, fetchPage, delay = 0) {
     : prev), [key])
   return state.key === key
     ? { ...state, load, setData }
-    : { data: null, total: 0, loading: true, error: '', load, setData }
+    : { data: null, total: 0, meta: null, loading: true, error: '', load, setData }
 }

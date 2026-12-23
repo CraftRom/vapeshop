@@ -86,10 +86,10 @@ class Repository(ABC):
     @abstractmethod
     async def list_users(
         self, search: str | None = None, blocked: bool | None = None,
-        limit: int = 100, offset: int = 0, sort: str = '',
+        limit: int = 100, offset: int = 0, sort: str = '', segment: str = '',
     ) -> list[User]: ...
 
-    async def count_filtered_users(self, search=None, blocked=None) -> int:
+    async def count_filtered_users(self, search=None, blocked=None, segment='') -> int:
         raise NotImplementedError("Filtered counts require repository support")
 
     async def count_filtered_orders(self, **filters) -> int:

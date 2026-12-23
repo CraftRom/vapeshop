@@ -707,3 +707,13 @@
   .catalog-actions { grid-template-columns: 1fr; }
 }
 
+
+/* Етап 4: заголовки категорій у режимі «За категоріями» */
+.catalog-group-head {
+  grid-column: 1 / -1;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0; padding: 16px 12px 8px; border-bottom: 1px solid var(--line-soft);
+  font-size: 13px; font-weight: 600; color: var(--text);
+}
+.catalog-group-head:first-child { padding-top: 6px; }
+.catalog-group-head .faint { font-size: 12px; font-weight: 500; }
