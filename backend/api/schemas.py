@@ -418,10 +418,13 @@ class SupportThreadOut(BaseModel):
     closed_by_name: str | None = None
     close_reason: str | None = None
     unread_count: int = 0
+    waiting_since: datetime | None = None
     user: SupportClientOut | None = None
 
 
 class SupportStatsOut(BaseModel):
+    # Відкриті звернення, де останнім писав клієнт і відповіді ще немає.
+    awaiting: int = 0
     open: int = 0
     closed: int = 0
     total: int = 0
@@ -518,6 +521,15 @@ class CustomerOut(ORMModel):
     display_name: str | None = None
     email: str | None = None
     google_connected: bool = False
+
+
+class CustomerBulkIn(BaseModel):
+    """Групова дія над вибраними клієнтами зі списку панелі."""
+    ids: list[int] = Field(..., min_length=1, max_length=200)
+    action: Literal["block", "unblock", "bonus"]
+    # Лише для action=bonus: нарахування (не списання) кожному вибраному.
+    bonus_delta: Decimal | None = Field(None, gt=Decimal(0), le=Decimal(100000), max_digits=12, decimal_places=2)
+    bonus_reason: str = Field("manual", min_length=1, max_length=64)
 
 
 class CustomerPatch(BaseModel):

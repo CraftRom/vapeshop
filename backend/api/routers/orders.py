@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, File, UploadFile
 
-from api.auth import Principal, require_staff, require_sysadmin
+from api.auth import Principal, require_admin, require_staff, require_sysadmin
 from api.schemas import OrderMessageIn, OrderMessageOut, OrderMessageResult, OrderPage, OrderOut, OrderPatch, SalesDriveOrderPatch, SalesDriveStatusPatch
 from shop.entities import OrderStatus
 from shop.repo.base import Repository
@@ -55,6 +55,50 @@ async def list_orders(
     total = await repo.count_filtered_orders(**filters)
     return dict(items=items, total=total, limit=limit, offset=offset,
                 has_more=offset + len(items) < total)
+
+
+@router.get("/export.csv")
+async def export_orders(
+    status: OrderStatus | None = None,
+    crm_status_id: str | None = Query(None, max_length=32),
+    legacy_only: bool = False,
+    search: str | None = Query(None, max_length=160),
+    date_from: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    date_to: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    channel: Literal['','miniapp','bot','website','unknown'] = '',
+    queue: Literal['','new','open','without_tracking'] = '',
+    payment_method: Literal['','cod','card','unknown'] = '',
+    delivery_method: Literal['','warehouse','courier','unknown'] = '',
+    sort: Literal['', 'created-asc', 'total-desc', 'total-asc'] = '',
+    who: Principal = Depends(require_admin),
+    repo: Repository = Depends(get_repo),
+):
+    """Замовлення з тими самими фільтрами, що й список, — CSV для Excel. Лише адміністратор."""
+    from api.csv_export import collect, csv_response, stamp
+    from shop import security_log as security
+    from shop.services.calendar import validate_dates
+    from shop.services.order_business import display_status_label
+    try:
+        validate_dates(date_from, date_to)
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(422, "Вкажіть коректні календарні дати й порядок меж") from exc
+    filters = dict(status=status, crm_status_id=crm_status_id, legacy_only=legacy_only,
+                   search=search, date_from=date_from, date_to=date_to)
+    filters.update({key: value for key, value in dict(channel=channel, queue=queue, payment_method=payment_method,
+                                                       delivery_method=delivery_method).items() if value})
+    orders = await collect(lambda limit, offset: repo.list_orders(**filters, limit=limit, offset=offset,
+                                                                   **({'sort': sort} if sort else {})))
+    # Вивантаження персональних даних — у журнал безпеки: хто й скільки рядків забрав.
+    security.record("security.export", actor=who.login, role=who.role.value, reason=f"замовлення: {len(orders)}")
+    header = ["№", "Дата", "Статус", "Клієнт", "Телефон", "Сума", "Знижка", "Бонуси", "Оплата", "Доставка",
+              "Місто", "Адреса", "ТТН", "Товари", "Коментар"]
+    def items_text(order):
+        return ", ".join(f"{item.name} × {item.qty}" for item in (getattr(order, "items", None) or []))
+    rows = [[order.id, order.created_at, display_status_label(order), order.contact_name, order.contact_phone,
+             order.total, order.discount, order.bonus_used, order.payment_method, order.delivery_method,
+             order.delivery_city, order.delivery_address, order.tracking_number, items_text(order), order.comment]
+            for order in orders]
+    return csv_response(f"orders_{stamp()}.csv", header, rows)
 
 
 @router.get('/operations')

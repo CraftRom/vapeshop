@@ -156,6 +156,7 @@ run_node site-content tests/site-content.dom.mjs dashboard
 run_node navigation tests/navigation.dom.mjs dashboard
 run_node sorting tests/sorting.dom.mjs dashboard
 run_node grouping tests/grouping.dom.mjs dashboard
+run_node modules tests/modules.dom.mjs dashboard
 run_node rich-text tests/rich-text.mjs dashboard
 run_node media-packs tests/media-packs.dom.mjs dashboard
 run_node dialog tests/dialog.mjs dashboard

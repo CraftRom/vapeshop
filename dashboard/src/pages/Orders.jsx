@@ -4,7 +4,7 @@ import { Pagination, PAGE_SIZE, pageNumber } from '../components/Pagination'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
-import { api, isSysadmin } from '../api'
+import { api, isAdmin, isSysadmin } from '../api'
 import { STATUS_LABELS, allowedFrom } from '../components/StatusRail'
 import { OrderStatusBadge, SalesDriveStatusSelect, isNewOrderStatus } from '../components/OrderStatus'
 import { Empty, ErrorBar, Field, Info, Loading, Modal, dateTime, money, useToast } from '../components/ui'
@@ -397,17 +397,26 @@ export default function Orders() {
 
   const page = pageNumber(rawPage)
   const byDate = sort === '' || sort === 'created-asc' || !ORDER_SORTS.some(([value]) => value === sort)
-  const fetchPage = useCallback(() => {
+  // Фільтри списку — ті самі й для експорту CSV.
+  const listFilters = useMemo(() => {
     const crmFilter = status.startsWith('crm:') ? status.slice(4) : ''
     const legacyFilter = status.startsWith('legacy:') ? status.slice(7)
       : LEGACY_FILTERS.some((item) => item.value === status) ? status : ''
-    return api.orders.list({ crm_status_id: crmFilter || undefined,
+    return { crm_status_id: crmFilter || undefined,
       status: legacyFilter || undefined, legacy_only: legacyFilter ? true : undefined,
       channel:channel || undefined,queue:queue || undefined,payment_method:payment || undefined,delivery_method:delivery || undefined,
-      search, date_from: dateFrom || undefined, date_to: dateTo || undefined,
-      sort: ORDER_SORTS.some(([value]) => value === sort) ? sort || undefined : undefined,
-      paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
-  }, [status, search, dateFrom, dateTo, channel, queue, payment, delivery, sort, page])
+      search: search || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined,
+      sort: ORDER_SORTS.some(([value]) => value === sort) ? sort || undefined : undefined }
+  }, [status, search, dateFrom, dateTo, channel, queue, payment, delivery, sort])
+  const fetchPage = useCallback(() => api.orders.list({ ...listFilters,
+    paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }), [listFilters, page])
+  const [exporting, setExporting] = useState(false)
+  const exportCsv = async () => {
+    setExporting(true)
+    try { await api.orders.exportCsv(listFilters); notify('Файл CSV завантажено: замовлення з поточними фільтрами') }
+    catch (e) { notify(e.message, 'bad') }
+    finally { setExporting(false) }
+  }
   const { data: orders, setData: setOrders, total, loading, error, load } = usePagedResource(
     JSON.stringify([status, search, dateFrom, dateTo, channel, queue, payment, delivery, sort, page]), fetchPage, search ? 350 : 0)
 
@@ -656,6 +665,12 @@ export default function Orders() {
         help="orders"
         title="Замовлення"
         description="Продажі Mini App і бота: контакти, оплата, доставка та актуальні статуси"
+        actions={isAdmin() && (
+          <button className="btn ghost" onClick={exportCsv} disabled={exporting}
+            title="Усі замовлення з поточними фільтрами й порядком, файл для Excel">
+            {exporting ? 'Готуємо файл…' : 'Експорт CSV'}
+          </button>
+        )}
       />
 
       <div className="orders-toolbar">

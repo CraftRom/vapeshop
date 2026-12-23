@@ -452,6 +452,9 @@ class SupportThread:
     close_reason: str | None = None
     user: User | None = None
     unread_count: int = 0
+    # Коли клієнт написав і досі чекає відповіді магазину (перше його повідомлення
+    # після останньої відповіді). None — відповідь уже є або звернення закрите.
+    waiting_since: datetime | None = None
 
 
 @dataclass

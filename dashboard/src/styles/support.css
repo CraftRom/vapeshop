@@ -333,7 +333,7 @@
 
 .support-stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 9px;
   margin-bottom: 12px;
 }
@@ -621,3 +621,8 @@ button.support-stat:hover { border-color: rgba(139, 123, 240, 0.38); }
   .support-client-counters > span:not(.badge) { font-size: 12px; }
   .support-compose-row .btn { min-height: 44px; min-width: 44px; }
 }
+
+/* Етап 5: скільки клієнт чекає відповіді */
+.support-wait { padding: 2px 7px; border-radius: 999px; font: 600 11px/1.4 var(--body); white-space: nowrap; background: var(--surface-2, rgba(255,255,255,.06)); color: var(--text-secondary); }
+.support-wait.slow { background: rgba(234, 179, 8, .16); color: #f2c94c; }
+.support-wait.late { background: rgba(239, 68, 68, .16); color: #ff8a80; }
