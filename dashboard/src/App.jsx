@@ -1,6 +1,6 @@
-import {navigationFor} from './commerce'
+import { CommandPalette, SideNavigation } from './components/Navigation'
 import { Component, Suspense, lazy, memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import { api, clearToken, getSession, getToken, restoreSession } from './api'
 import { APP_VERSION } from './version'
@@ -229,7 +229,8 @@ function Shell({ children }) {
           </button>
         </div>
         <nav className="nav commerce-navigation" id="main-navigation" aria-label="Основна навігація">
-          {navigationFor(session.role).map(group=><section className="nav-group" key={group.title} aria-label={group.title}><h2>{group.title}</h2>{group.items.map(item=><NavLink key={item.to} to={item.to} end={item.end}>{item.label}{item.badge && badges[item.badge]>0 && <span className="badge">{badges[item.badge]}</span>}</NavLink>)}</section>)}
+          <CommandPalette role={session.role} />
+          <SideNavigation role={session.role} badges={badges} />
         </nav>
         <div className="mobile-session">
           <div>

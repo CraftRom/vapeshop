@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bot.callback_numbers import number
 from shop.formatting import money as format_money
 from html import escape
 
@@ -77,7 +78,7 @@ async def admin_change_status(callback: CallbackQuery, repo: Repository) -> None
     # Дані кнопки приходять ззовні: зіпсований рядок не має валити обробник
     try:
         _, raw_id, status_value = callback.data.split(":")
-        order_id = int(raw_id)
+        order_id = number(raw_id)
         status = OrderStatus(status_value)
     except (TypeError, ValueError):
         await callback.answer("Кнопка застаріла, оновіть повідомлення", show_alert=True)
