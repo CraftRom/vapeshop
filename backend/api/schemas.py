@@ -1150,3 +1150,5 @@ class CustomerPage(BaseModel):
     limit: int
     offset: int
     has_more: bool
+    # Скільки клієнтів у кожному сегменті з тим самим пошуком: {'buyers': 12, ...}
+    segments: dict[str, int] = {}

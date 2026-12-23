@@ -199,6 +199,17 @@ function CustomerOrders({ customer, onClose }) {
   )
 }
 
+// Сегменти: значення збігаються з тим, що приймає сервер; третій елемент — підказка.
+const CUSTOMER_SEGMENTS = [
+  ['', 'Усі', 'Усі клієнти'],
+  ['buyers', 'Купували', 'Мають хоча б одне замовлення'],
+  ['repeat', 'Постійні', 'Два й більше замовлень'],
+  ['no_orders', 'Без замовлень', 'Запустили бота чи увійшли на сайт, але ще не купували'],
+  ['telegram', 'Telegram', 'Писали боту або відкривали Mini App'],
+  ['website', 'Сайт', 'Мають обліковий запис на сайті (вхід через Google)'],
+  ['blocked', 'Заблоковані', 'Заблоковані менеджером'],
+]
+
 // Порядок списку; значення збігаються з тим, що приймає сервер.
 const CUSTOMER_SORTS = [
   ['', 'Спершу нові'],
@@ -212,7 +223,8 @@ const CUSTOMER_SORTS = [
 
 export default function Customers() {
   const notify = useToast()
-  const [{ search, sort: rawSort, page: rawPage }, setQuery, resetFilters] = useFilters({ search: '', sort: '', page: 1 })
+  const [{ search, sort: rawSort, segment: rawSegment, page: rawPage }, setQuery, resetFilters] = useFilters({ search: '', sort: '', segment: '', page: 1 })
+  const segment = CUSTOMER_SEGMENTS.some(([value]) => value === rawSegment) ? rawSegment : ''
   const setSearch = (v) => setQuery('search', v)
   // Невідоме значення з адреси (стара закладка, ручне редагування) — порядок за замовчуванням.
   const sort = CUSTOMER_SORTS.some(([value]) => value === rawSort) ? rawSort : ''
@@ -222,9 +234,12 @@ export default function Customers() {
 
   const page = pageNumber(rawPage)
   const fetchPage = useCallback(() => api.customers.list({ search: search || undefined, sort: sort || undefined,
-    paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }), [search, sort, page])
-  const { data: customers, setData: setCustomers, total, loading, error, load } = usePagedResource(
-    JSON.stringify([search, sort, page]), fetchPage, search ? 350 : 0)
+    segment: segment || undefined, paginated: true, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }), [search, sort, segment, page])
+  const { data: customers, setData: setCustomers, total, meta, loading, error, load } = usePagedResource(
+    JSON.stringify([search, sort, segment, page]), fetchPage, search ? 350 : 0)
+  // Лічильники лишаються видимими, поки вантажиться інший сегмент.
+  const [segmentCounts, setSegmentCounts] = useState(null)
+  useEffect(() => { if (meta?.segments) setSegmentCounts(meta.segments) }, [meta])
 
   useVisiblePolling(load, 30000)
 
@@ -261,7 +276,7 @@ export default function Customers() {
         description="Історія покупок, бонуси та реферальні коди"
       />
 
-      <FilterBar label="Пошук клієнтів" activeCount={search ? 1 : 0} onReset={resetFilters}>
+      <FilterBar label="Пошук клієнтів" activeCount={(search ? 1 : 0) + (segment ? 1 : 0)} onReset={resetFilters}>
         <input
           className="input"
           type="search"
@@ -272,6 +287,15 @@ export default function Customers() {
         />
         <SortSelect value={sort} onChange={setSort} options={CUSTOMER_SORTS} />
       </FilterBar>
+      <div className="segmented customer-segments" role="group" aria-label="Сегмент клієнтів">
+        {CUSTOMER_SEGMENTS.map(([value, label, hint]) => (
+          <button key={value || 'all'} type="button" aria-pressed={segment === value} title={hint}
+            onClick={() => setQuery('segment', value)}>
+            {label}
+            {value && segmentCounts && <span className="segment-count">{segmentCounts[value] ?? 0}</span>}
+          </button>
+        ))}
+      </div>
 
       <ErrorBar error={error} />
       {error && <div className="row"><span className="faint">{customers ? 'Показано попередні дані. Вони можуть бути застарілими.' : 'Дані не завантажено.'}</span><button className="btn ghost small" disabled={loading} onClick={load}>Спробувати ще раз</button></div>}
@@ -289,6 +313,12 @@ export default function Customers() {
               <button className="btn ghost small" onClick={resetFilters}>
                 Очистити пошук
               </button>
+            </div>
+          </Empty>
+        ) : segment ? (
+          <Empty title="У цьому сегменті поки нікого">
+            <div className="u-mt-3">
+              <button className="btn ghost small" onClick={() => setQuery('segment', '')}>Показати всіх клієнтів</button>
             </div>
           </Empty>
         ) : (

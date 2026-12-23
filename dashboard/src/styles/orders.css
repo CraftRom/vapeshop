@@ -879,3 +879,18 @@
   .filter-queue .segmented { display: grid; align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); white-space: normal; }
   .filter-queue .segmented > button { min-height: 40px; }
 }
+
+/* Етап 4: заголовки днів у списку замовлень */
+.orders-day { min-width: 0; }
+.orders-day-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0; padding: 16px 12px 8px; border-bottom: 1px solid var(--line-soft);
+  font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: 0; text-transform: none;
+}
+.orders-day:first-child .orders-day-head { padding-top: 6px; }
+.orders-day-head .faint { font-size: 12px; font-weight: 500; }
+@media (max-width: 1320px) {
+  .orders-day { display: grid; gap: 10px; }
+  .orders-day + .orders-day { margin-top: 6px; }
+  .orders-day-head { padding: 10px 2px 2px; border-bottom: 0; }
+}

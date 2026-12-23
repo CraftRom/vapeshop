@@ -163,7 +163,13 @@ class CatalogMixin:
         ordering={'name-asc':m.Product.name.asc(),'name-desc':m.Product.name.desc(),
             'price-asc':m.Product.price.asc(),'price-desc':m.Product.price.desc(),
             'stock-asc':m.Product.stock.asc(),'stock-desc':m.Product.stock.desc()}
-        columns=[ordering[sort],m.Product.id] if sort else [m.Product.sort_order,m.Product.name,m.Product.id]
+        if sort=='category-asc':
+            # Групування в панелі: категорії в тому ж порядку, що й на вітрині; товари без
+            # категорії — наприкінці; всередині — як на вітрині, потім за назвою.
+            columns=[case((m.Category.id.is_(None),1),else_=0),m.Category.sort_order,m.Category.name,m.Category.id,
+                     m.Product.sort_order,m.Product.name,m.Product.id]
+        else:
+            columns=[ordering[sort],m.Product.id] if sort else [m.Product.sort_order,m.Product.name,m.Product.id]
         query=query.order_by(*columns).limit(limit).offset(offset)
         return [_product(*row) for row in await self.s.execute(query.execution_options(populate_existing=True))]
 

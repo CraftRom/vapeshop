@@ -160,3 +160,12 @@
 .main p a:not(.btn), .main li a:not(.btn), .main dd a:not(.btn), .notice a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
 /* Disabled rows stay readable; the status chip carries the state. */
 .row-inactive td { color: var(--text-secondary); }
+
+/* Етап 4: сегменти клієнтів із лічильниками */
+.customer-segments { margin: 0 0 14px; }
+.segmented > button .segment-count { margin-left: 6px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: .7; }
+.segmented > button[aria-pressed='true'] .segment-count { opacity: .9; }
+@media (max-width: 640px) {
+  .customer-segments { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+  .customer-segments > button { flex: none; }
+}

@@ -15,6 +15,19 @@ USER_SORTS = {
     'seen-desc': (m.User.last_seen_at.desc().nulls_last(), m.User.id.desc()),
 }
 
+# Сегменти списку клієнтів. Функції, а не готові вирази: SQLAlchemy-вираз
+# з підзапитом безпечніше будувати щоразу заново.
+USER_SEGMENTS = {
+    # Купували хоч раз / постійні — за лічильником, який веде сам магазин.
+    'buyers': lambda: m.User.orders_count > 0,
+    'repeat': lambda: m.User.orders_count >= 2,
+    'no_orders': lambda: m.User.orders_count == 0,
+    # Покупці сайту мають обліковий запис сайту; Telegram — справжній (додатний) tg_id.
+    'website': lambda: select(m.WebsiteAccount.id).where(m.WebsiteAccount.user_id == m.User.id).exists(),
+    'telegram': lambda: m.User.tg_id > 0,
+    'blocked': lambda: m.User.is_blocked.is_(True),
+}
+
 class UsersMixin:
     async def get_user_by_tg(self, tg_id: int) -> User | None:
         return _user(await self.s.scalar(select(m.User).where(m.User.tg_id == tg_id)))
@@ -185,13 +198,15 @@ class UsersMixin:
             await self.s.rollback()
             raise
 
-    async def list_users(self, search=None, blocked=None, limit=100, offset=0, sort='') -> list[User]:
-        query = self._user_filters(select(m.User), search, blocked)
+    async def list_users(self, search=None, blocked=None, limit=100, offset=0, sort='', segment='') -> list[User]:
+        query = self._user_filters(select(m.User), search, blocked, segment)
         query = query.order_by(*USER_SORTS.get(sort, USER_SORTS[''])).limit(limit).offset(offset)
         return [_user(r) for r in await self.s.scalars(query)]
 
     @staticmethod
-    def _user_filters(query, search=None, blocked=None):
+    def _user_filters(query, search=None, blocked=None, segment=''):
+        if segment:
+            query = query.where(USER_SEGMENTS[segment]())
         if search:
             needle = search.lower()
             # Покупця сайту шукають і за імʼям та email з його входу через Google.
@@ -206,6 +221,13 @@ class UsersMixin:
             query = query.where(m.User.is_blocked.is_(blocked))
         return query
 
-    async def count_filtered_users(self, search=None, blocked=None):
-        query = self._user_filters(select(func.count()).select_from(m.User), search, blocked)
+    async def count_filtered_users(self, search=None, blocked=None, segment=''):
+        query = self._user_filters(select(func.count()).select_from(m.User), search, blocked, segment)
         return int(await self.s.scalar(query) or 0)
+
+    async def count_user_segments(self, search=None) -> dict[str, int]:
+        """Скільки клієнтів у кожному сегменті (з урахуванням пошуку) — одним запитом."""
+        columns = [func.coalesce(func.sum(case((condition(), 1), else_=0)), 0).label(name)
+                   for name, condition in USER_SEGMENTS.items()]
+        row = (await self.s.execute(self._user_filters(select(*columns).select_from(m.User), search))).one()
+        return {name: int(value or 0) for name, value in zip(USER_SEGMENTS, row)}
