@@ -153,6 +153,7 @@ run_node instructions-ui tests/instructions.dom.mjs dashboard
 run_node env-manager-ui tests/env-manager.dom.mjs dashboard
 run_node bots-ui tests/bots.dom.mjs dashboard
 run_node site-content tests/site-content.dom.mjs dashboard
+run_node navigation tests/navigation.dom.mjs dashboard
 run_node sorting tests/sorting.dom.mjs dashboard
 run_node grouping tests/grouping.dom.mjs dashboard
 run_node modules tests/modules.dom.mjs dashboard

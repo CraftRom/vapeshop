@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { api, isAdmin, isSysadmin } from '../api'
 import { ErrorBar, Field, Loading, useToast } from '../components/ui'
@@ -583,7 +584,15 @@ export default function Settings() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const savingRef = useRef(false)
-  const [category, setCategory] = useState(isAdmin() ? 'store' : 'loyalty')
+  // ?section=delivery — пряме посилання на розділ (швидкий пошук Ctrl+K, інструкції).
+  const [params, setParams] = useSearchParams()
+  const linked = params.get('section') || ''
+  const [category, setCategory] = useState(linked || (isAdmin() ? 'store' : 'loyalty'))
+  useEffect(() => { if (linked) setCategory(linked) }, [linked])
+  const openCategory = (id) => {
+    setCategory(id)
+    setParams((current) => { const next = new URLSearchParams(current); next.set('section', id); return next }, { replace: true })
+  }
   const [query, setQuery] = useState('')
   const [sdDicts, setSdDicts] = useState({ statuses: [], payments: [], deliveries: [] })
   const [envPending, setEnvPending] = useState([])
@@ -841,7 +850,7 @@ export default function Settings() {
                     const active = current?.id === item.id && !needle
                     return (
                       <button type="button" key={item.id} className={`settings-nav-item ${active ? 'active' : ''}`}
-                        onClick={() => { setCategory(item.id); setQuery('') }}
+                        onClick={() => { openCategory(item.id); setQuery('') }}
                         aria-current={active ? 'page' : undefined}>
                         <span className="settings-nav-icon" aria-hidden="true">{item.icon}</span>
                         <span className="settings-nav-text">
@@ -896,7 +905,7 @@ export default function Settings() {
                 <strong>Збережено, але ще не діє: {envPending.join(', ')}.</strong>{' '}
                 Сервіси прочитають нові значення після перезапуску.
               </p>
-              <button type="button" className="btn small" onClick={() => setCategory('env')}>Застосувати…</button>
+              <button type="button" className="btn small" onClick={() => openCategory('env')}>Застосувати…</button>
             </div>
           )}
           {envPage ? <EnvironmentManager /> : (
@@ -950,7 +959,7 @@ export default function Settings() {
                 ))}
               </fieldset>
 
-              {isSysadmin() && !needle && current?.id === 'system' && <EnvironmentCard onManage={() => setCategory('env')} />}
+              {isSysadmin() && !needle && current?.id === 'system' && <EnvironmentCard onManage={() => openCategory('env')} />}
 
               {!isSysadmin() && !needle && current?.id === 'system' && (
                 <div className="card settings-note">
