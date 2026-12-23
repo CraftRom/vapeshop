@@ -6,11 +6,11 @@
 //   QA_VISUAL_UPDATE=1 node qa/browser-dashboard-visual.mjs    — переписати еталони після навмисної зміни
 //   QA_GUIDE_SHOTS=1 node qa/browser-dashboard-visual.mjs      — оновити знімки довідки dashboard/public/guide/*.webp
 //
-// На відміну від еталонів сайту, ці не прив'язані до машини, де їх зняли.
-// Обидва знімки зменшуються вчетверо (усереднення 4×4 пікселі) і лише тоді
-// порівнюються. Різне згладжування гліфів між машинами при цьому зникає. Зсув
-// блоку, інший колір чи відступ, зниклий або новий рядок лишаються помітними.
-// Тому еталони можна знімати локально й однаково строго перевіряти на CI.
+// Еталони зняті на CI (ubuntu-latest + Chromium від Playwright), як і для сайту.
+// Інша машина малює гліфи й емодзі інакше (до 2 % і навіть інша висота рядка),
+// тому строго порівнює лише CI; локально різниця зберігається, але прогін не
+// падає. Перед порівнянням обидва знімки зменшуються вчетверо (усереднення 4×4):
+// дрібний шум згладжування зникає, а зсув блоку чи інший колір лишаються.
 import { chromium } from 'playwright'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,8 +26,6 @@ const GUIDE_SHOTS = process.env.QA_GUIDE_SHOTS === '1'
 // Як і для сайту: еталони зняті на CI, строго порівнює лише CI. Локально різниця
 // показується й зберігається, але не валить прогін (інша машина малює гліфи інакше).
 const STRICT = process.env.CI === 'true' || process.env.QA_VISUAL_STRICT === '1'
-// ТИМЧАСОВО: вивести знімки CI в журнал, щоб забрати їх як еталони.
-const DUMP = process.env.CI === 'true'
 const SCALE = 4
 // Комірка 4×4 «інша», якщо сума різниць каналів > CHANNEL_SUM; сторінка — якщо таких > MAX_RATIO.
 const CHANNEL_SUM = 60
@@ -144,10 +142,6 @@ try {
           ? await page.locator(target).screenshot({ animations: 'disabled', caret: 'hide' })
           : await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
         await context.close()
-        if (DUMP) {
-          const b64 = (await import('node:zlib')).gzipSync(shot).toString('base64')
-          for (let i = 0; i < b64.length; i += 60000) console.log(`QA_PNG ${label} ${i / 60000} ${b64.slice(i, i + 60000)}`)
-        }
         check(errors.length === 0, `${label}: без помилок JS ${errors.join('; ')}`)
         if (unknown.size) console.log(`INFO ${label}: без тестових даних — ${[...unknown].join(', ')}`)
         const file = join(BASELINE, `${label}.png`)
@@ -177,6 +171,6 @@ try {
 console.log(`dashboard visual: ${checks - failures.length}/${checks}`)
 if (failures.length) {
   console.error('FAILED:\n' + failures.join('\n'))
-  console.error(`Знімки й різниця: ${OUTPUT}. Якщо зміна навмисна — QA_VISUAL_UPDATE=1 node qa/browser-dashboard-visual.mjs і закомітьте нові еталони.`)
+  console.error(`Знімки й різниця: ${OUTPUT}. Якщо зміна навмисна — покладіть *.actual.png з артефакту CI (shop-qa-logs, тека visual-dashboard) у qa/visual/dashboard під іменами без .actual і закомітьте.`)
   process.exit(1)
 }
