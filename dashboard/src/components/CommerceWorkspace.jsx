@@ -6,23 +6,21 @@ import {ErrorBar,Loading,dateTime,money} from './ui'
 import {useVisiblePolling} from './useVisiblePolling'
 import {waitingLabel} from '../waiting'
 
-// «Потребує дії»: лише те, що має ненульовий лічильник, від найтерміновішого.
+// «Потребує дії»: те, що чекає людини поза чергою замовлень і залишками (їх
+// показують плитки нижче, тож тут вони не повторюються). Лише ненульові пункти.
 export function attentionItems(data){
   const a=data.attention||{}
   const wait=waitingLabel(a.support_oldest)
   return [
     ['support','Клієнти чекають відповіді',a.support_awaiting,'/support?sort=waiting',wait?'Найдовше: '+wait.text.replace('Чекає ',''):'Відкрити підтримку',wait?.level==='late'?'late':''],
-    ['orders','Нові замовлення',data.orders.new,'/orders?queue=new','Підтвердити й узяти в роботу',''],
-    ['tracking','Замовлення без накладної',data.orders.without_tracking,'/orders?queue=without_tracking','Створити ТТН',''],
     ['reviews','Відгуки на перевірці',a.reviews_pending,'/reviews','Схвалити або відхилити',''],
-    ['out','Немає в наявності',data.stock.out,'/catalog?inventory=out','Поповнити або сховати',''],
   ].filter(([, , count])=>Number(count)>0)
 }
 function Attention({data}){
   const items=attentionItems(data)
+  if(!items.length)return null
   return <section className="card commerce-attention" aria-labelledby="commerce-attention-title"><h3 id="commerce-attention-title">Потребує дії</h3>
-    {items.length===0?<p className="commerce-empty">Усе оброблено: нових замовлень, звернень і відгуків немає.</p>
-      :<ul>{items.map(([key,label,count,to,hint,tone])=><li key={key} className={tone}><Link to={to}><strong className="commerce-attention-count">{count}</strong><span>{label}<small>{hint}</small></span></Link></li>)}</ul>}
+    <ul>{items.map(([key,label,count,to,hint,tone])=><li key={key} className={tone}><Link to={to}><strong className="commerce-attention-count">{count}</strong><span>{label}<small>{hint}</small></span></Link></li>)}</ul>
   </section>
 }
 

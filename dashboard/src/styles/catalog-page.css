@@ -73,7 +73,8 @@
   align-items: end;
   justify-content: flex-end;
   gap: 12px;
-  min-width: 0;
+  /* Не стискати нижче вмісту: інакше на 1100–1300 px «Знайдено товарів» ховався під пошук. */
+  min-width: max-content;
 }
 
 .catalog-found {
@@ -104,14 +105,16 @@
 .catalog-list-head,
 .catalog-product {
   display: grid;
+  /* Мінімуми в сумі вміщаються в 930 px робочої області (екран 1280 з меню):
+     раніше лише вони займали ~1230 px, і кнопки дій обрізались до 1550 px. */
   grid-template-columns:
     32px
-    minmax(300px, 2.1fr)
-    minmax(150px, .85fr)
+    minmax(200px, 2.1fr)
+    minmax(100px, .85fr)
     92px
     124px
-    130px
-    minmax(300px, auto);
+    minmax(112px, 130px)
+    minmax(140px, 300px);
   gap: 12px;
   align-items: center;
 }
@@ -331,6 +334,7 @@
 
 .catalog-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 7px;
@@ -417,14 +421,15 @@
 @media (max-width: 1320px) {
   .catalog-list-head,
   .catalog-product {
+    /* Мінімуми ≈ 790 px — стільки робочої області на 1140 px з меню. */
     grid-template-columns:
       28px
-      minmax(260px, 1.8fr)
-      minmax(130px, .8fr)
+      minmax(160px, 1.8fr)
+      minmax(90px, .8fr)
       84px
-      116px
-      118px
-      minmax(260px, auto);
+      108px
+      minmax(118px, 132px)
+      minmax(120px, 190px);
     gap: 9px;
   }
 
