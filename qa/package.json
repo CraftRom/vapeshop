@@ -26,7 +26,10 @@
     "test:visual": "QA_BROWSER_SUITE=visual bash run-browser.sh",
     "test:festive": "QA_BROWSER_SUITE=festive bash run-browser.sh",
     "test:devices": "QA_BROWSER_SUITE=devices bash run-browser.sh",
-    "test:visual:update": "QA_VISUAL_UPDATE=1 QA_BROWSER_SUITE=visual bash run-browser.sh"
+    "test:visual:update": "QA_VISUAL_UPDATE=1 QA_BROWSER_SUITE=visual bash run-browser.sh",
+    "test:visual:dashboard": "QA_BROWSER_SUITE=visual-dashboard bash run-browser.sh",
+    "test:visual:dashboard:update": "QA_VISUAL_UPDATE=1 QA_BROWSER_SUITE=visual-dashboard bash run-browser.sh",
+    "guide:shots": "QA_GUIDE_SHOTS=1 QA_BROWSER_SUITE=visual-dashboard bash run-browser.sh"
   },
   "devDependencies": {
     "@twa-dev/sdk": "8.0.2",

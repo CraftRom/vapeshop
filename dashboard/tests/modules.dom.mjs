@@ -52,26 +52,25 @@ test('waiting label: minutes, hours, days and urgency',()=>{
  assert.deepEqual(waitingLabel(ago(3*1440+5),now),{text:'Чекає 3 д',level:'late'})
 })
 
-test('overview «Потребує дії» lists only non-zero items, most urgent first',async t=>{
+test('overview «Потребує дії» lists waiting clients and pending reviews, not the tile counters',async t=>{
  const view=mount('overview','/')
  t.after(()=>view.dom.window.close())
  view.dom.window.__attention={support_awaiting:3,support_oldest:new Date(Date.now()-5*3600000).toISOString(),reviews_pending:1}
  view.run()
  await waitFor(()=>view.doc.querySelectorAll('.commerce-attention li').length>0)
  const items=[...view.doc.querySelectorAll('.commerce-attention li')]
- assert.deepEqual(items.map(li=>li.querySelector('a').getAttribute('href')),['/support?sort=waiting','/orders?queue=new','/reviews','/catalog?inventory=out'])
+ assert.deepEqual(items.map(li=>li.querySelector('a').getAttribute('href')),['/support?sort=waiting','/reviews'])
  assert.match(items[0].textContent,/^3Клієнти чекають відповідіНайдовше: 5 год/)
  assert.equal(items[0].className,'late')
 })
 
-test('overview says when nothing needs attention',async t=>{
+test('overview hides the block when nothing waits',async t=>{
  const view=mount('overview','/')
  t.after(()=>view.dom.window.close())
  view.dom.window.__attention={support_awaiting:0,support_oldest:null,reviews_pending:0}
  view.run()
- await waitFor(()=>view.doc.querySelector('.commerce-attention'))
- // Нові замовлення й «немає в наявності» з operations() все ще є — тож список не порожній.
- assert.equal(view.doc.querySelectorAll('.commerce-attention li').length,2)
+ await waitFor(()=>view.doc.querySelectorAll('.commerce-tile').length===4)
+ assert.equal(view.doc.querySelector('.commerce-attention'),null)
 })
 
 test('customers export sends the current search, segment and sort; uses the server file name',async t=>{
