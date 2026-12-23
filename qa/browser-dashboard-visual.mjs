@@ -142,10 +142,6 @@ try {
           ? await page.locator(target).screenshot({ animations: 'disabled', caret: 'hide' })
           : await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
         await context.close()
-        if (process.env.CI === 'true') { // ТИМЧАСОВО: знімки CI в журнал
-          const b64 = (await import('node:zlib')).gzipSync(shot).toString('base64')
-          for (let i = 0; i < b64.length; i += 60000) console.log(`QA_PNG ${label} ${i / 60000} ${b64.slice(i, i + 60000)}`)
-        }
         check(errors.length === 0, `${label}: без помилок JS ${errors.join('; ')}`)
         if (unknown.size) console.log(`INFO ${label}: без тестових даних — ${[...unknown].join(', ')}`)
         const file = join(BASELINE, `${label}.png`)
