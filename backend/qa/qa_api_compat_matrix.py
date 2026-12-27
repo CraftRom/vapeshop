@@ -70,7 +70,7 @@ def combo_matrix():
                 check(box.declared_cost == Decimal('199.90'), f'declared amount {delivery}/{payment}')
                 check(box.cod_amount == (Decimal('199.90') if payment=='cod' else 0), f'COD {delivery}/{payment}')
                 check(crm['payment_method'] == ('Накладений платіж' if payment=='cod' else 'Переказ на картку'), 'CRM payment label')
-                check(crm['novaposhta']['ServiceType'] == ('WarehouseDoors' if delivery=='courier' else 'Warehouse'), 'CRM route')
+                check(crm['novaposhta']['ServiceType'] == ('Doors' if delivery=='courier' else 'Warehouse'), 'CRM route')
                 check(('WarehouseNumber' in crm['novaposhta']) == (selected and delivery=='warehouse'), 'CRM selected warehouse')
                 if delivery == 'warehouse' and selected:
                     doc=waybill.document_properties(obj,s,sender,'recipient-ref','contact-ref')

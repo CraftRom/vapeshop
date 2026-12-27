@@ -91,7 +91,7 @@ async def make_order(repo, tg_id, payment="card", with_refs=True, surname="Ше�
         "price": Decimal(349), "stock": 10, "is_active": True,
     })
     order = await repo.create_order(
-        Order(id=0, user_id=user.id, subtotal=Decimal(698), discount=Decimal(50),
+        Order(id=0, user_id=user.id, crm_state="pending", subtotal=Decimal(698), discount=Decimal(50),
               bonus_used=Decimal(48), total=Decimal(600), promo_code_id=None,
               payment_method=payment, contact_name=f"{surname} Тарас Григорович",
               contact_surname=surname, contact_patronymic="Григорович",
@@ -165,7 +165,7 @@ async def scenario():
     r.check((created["lName"], created["fName"], created["mName"], created["phone"])
             == (person.last_name, person.first_name, person.middle_name, person.phone),
             "імʼя й телефон у заявці збігаються з накладною")
-    r.check(created["products"][0]["costPerItem"] == "349" and created["products"][0]["amount"] == "2",
+    r.check(created["products"][0]["costPerItem"] == 349 and created["products"][0]["amount"] == 2,
             "товари з ціною й кількістю", created["products"])
     r.check(created["payment_method"] == "Накладений платіж"
             and created["shipping_method"] == "Нова Пошта", "оплата й доставка — з відповідностей")
@@ -186,6 +186,9 @@ async def scenario():
     r.check("знижка 50" in created["comment"] and "до сплати 600" in created["comment"],
             "знижка й бонуси видно в коментарі заявки", created["comment"])
     r.check(created["statusId"] == "1", "статус заявки — з відповідності")
+
+    r.check(created["getResultData"] == 1 and created["novaposhta"]["payer"] == "recipient",
+            "тип результату й платник за схемою CRM")
 
     print("\n--- відповідності перевіряються на вході ---")
     from api.schemas import ShopSettingsIn
@@ -245,8 +248,37 @@ async def scenario():
         fake.script = [("ok", {"_status": 503})]
         state = await salesdrive.push_order(repo, down.id, shop)
         down = await repo.get_order(down.id)
-    r.check(state == "failed" and "503" in (down.crm_error or ""),
+    r.check(state == "uncertain" and "503" in (down.crm_error or ""),
             "SalesDrive лежить — причина видна в замовленні", down.crm_error)
+
+    async with open_repo() as repo:
+        for response in ({"_status": 401}, {"_status": 403}, {"_status": 429},
+                         {"_status": 502}, {"_status": 404, "message": "Not Found"},
+                         {"success": False, "message": "field not found"}, {}, ["invalid"]):
+            await repo.update_order(down.id, {"crm_state": "uncertain"})
+            fake.calls.clear()
+            fake.script = [("ok", response.copy())]
+            state = await salesdrive.push_order(repo, down.id, shop)
+            r.check(state == "uncertain" and len(fake.calls) == 1
+                    and fake.calls[0][0].endswith("/api/order/update/"),
+                    f"непідтверджене оновлення не створює дубль {response}")
+        await repo.update_order(down.id, {"crm_state": "pending"})
+        r.check((await repo.get_order(down.id)).crm_state == "uncertain",
+                "локальні зміни зберігають невизначений результат створення")
+        await repo.update_order(timeout_order.id, {"crm_state": "pending"})
+        fake.calls.clear()
+        fake.script = [("ok", {"success": True})]
+        await salesdrive.push_order(repo, timeout_order.id, shop)
+        r.check(len(fake.calls) == 1 and fake.calls[0][0].endswith("/api/order/update/"),
+                "підтверджена заявка без crm_id далі оновлюється за externalId")
+
+    async with open_repo() as repo:
+        racing = await make_order(repo, 7997)
+        first = await repo.claim_crm_creation(racing.id, "pending")
+        second = await repo.claim_crm_creation(racing.id, "pending")
+        fake.calls.clear()
+        await salesdrive.push_order(repo, racing.id, shop)
+        r.check(first and not second and not fake.calls, "створення резервується лише один раз")
 
     print("\n--- кожна зміна стає в чергу CRM тим самим записом ---")
     async with open_repo() as repo:
@@ -405,4 +437,4 @@ def salesdrive_secret_fields():
 
 asyncio.run(scenario())
 invalidate_cache()
-r.done()
+raise SystemExit(bool(r.done()))

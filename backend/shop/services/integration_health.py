@@ -35,8 +35,14 @@ async def inspect_integrations(repo, *, live=False):
 
     async def salesdrive():
         from shop.services import salesdrive
-        await salesdrive.status_options(shop, force=True)
-        return 'Ключ і читання статусів перевірено; заявки не змінювали'
+        await salesdrive.dictionary_bundle(shop, force=True)
+        # Тільки явна live-перевірка витрачає один запит квоти заявок.
+        # Не виносимо дані замовлення чи відповідь CRM у звіт.
+        try:
+            await salesdrive._get_json(shop, '/api/orders', params={'page': 1, 'limit': 1})
+        except salesdrive.SalesDriveError as exc:
+            raise RuntimeError('Довідники доступні, але читання заявок SalesDrive не підтверджено') from exc
+        return 'Перевірено читання статусів, оплат, доставок і заявок. Права запису не перевіряли.'
 
     async def cloudflare():
         from shop.services.cloudflare import verify_token

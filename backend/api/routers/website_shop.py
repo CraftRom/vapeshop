@@ -11,6 +11,7 @@ Mini App або підписаним initData.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -47,6 +48,8 @@ SESSION_DAYS = 30
 _GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 _google_jwks = None
 _google_jwks_until = 0.0
+_google_refresh_after = 0.0
+_google_keys_lock = asyncio.Lock()
 
 
 def _money(value) -> str:
@@ -209,34 +212,63 @@ async def session(request: Request, response: Response, repo: Repository = Depen
     return {"csrf": csrf, "account": _display(account), "google_client_id": shop.site("google_client_id")}
 
 
+def _google_cache_ttl(headers) -> int:
+    directives = {}
+    for part in headers.get("cache-control", "").lower().split(","):
+        name, _, value = part.strip().partition("=")
+        directives[name.strip()] = value.strip().strip('"')
+    if "no-store" in directives or "no-cache" in directives:
+        return 0
+    try:
+        age = max(0, int(headers.get("age", 0)))
+        return max(0, min(1800, int(directives.get("max-age", 1800)) - age))
+    except ValueError:
+        return 0
+
+
+async def _google_signing_key(kid: str):
+    global _google_jwks, _google_jwks_until, _google_refresh_after
+    async with _google_keys_lock:
+        now = time.monotonic()
+        if _google_jwks is not None and now < _google_jwks_until:
+            if kid in _google_jwks:
+                return _google_jwks[kid]
+            # Невідомий kid може означати ротацію. Не перечитуємо ключі
+            # для кожного непідтвердженого токена з довільним kid.
+            if now < _google_refresh_after:
+                raise ValueError("Unknown Google signing key")
+        _google_refresh_after = now + 30
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
+            fetched = await client.get(_GOOGLE_CERTS_URL)
+            fetched.raise_for_status()
+        data = fetched.json()
+        if not isinstance(data, dict) or not isinstance(data.get("keys"), list):
+            raise ValueError("Google JWKS malformed")
+        keys = {k["kid"]: k for k in data["keys"] if isinstance(k, dict)
+                and isinstance(k.get("kid"), str) and k["kid"] and k.get("kty") == "RSA"
+                and k.get("use", "sig") == "sig" and k.get("alg", "RS256") == "RS256"}
+        if not keys:
+            raise ValueError("No Google signing keys")
+        ttl = _google_cache_ttl(fetched.headers)
+        _google_jwks = keys if ttl else None
+        _google_jwks_until = time.monotonic() + ttl
+        return keys[kid]
+
+
 async def _google_identity(token: str, client_id: str):
     client_id = (client_id or "").strip()
     if not client_id:
         raise HTTPException(503, "Вхід через Google ще не налаштовано")
-    global _google_jwks, _google_jwks_until
     try:
         header = jwt.get_unverified_header(token)
-        if header.get("alg") != "RS256" or not isinstance(header.get("kid"), str):
+        if header.get("alg") != "RS256" or not isinstance(header.get("kid"), str) or not header["kid"]:
             raise ValueError("Unsupported signing algorithm")
-        if _google_jwks is None or time.monotonic() >= _google_jwks_until:
-            async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
-                fetched = await client.get(_GOOGLE_CERTS_URL)
-                fetched.raise_for_status()
-                keys = fetched.json()
-                if not isinstance(keys.get("keys"), list):
-                    raise ValueError("Google JWKS malformed")
-                _google_jwks = keys
-                _google_jwks_until = time.monotonic() + 1800
-        match = next((k for k in _google_jwks["keys"] if k.get("kid") == header["kid"] and k.get("kty") == "RSA"), None)
-        if not match:
-            # Google змінює ключі: наступний запит перечитає набір.
-            _google_jwks_until = 0
-            raise ValueError("Google signing key changed; retry")
+        match = await _google_signing_key(header["kid"])
         public_key = jwt.PyJWK.from_dict(match).key
         claims = jwt.decode(token, public_key, algorithms=["RS256"], audience=client_id,
                             issuer=["accounts.google.com", "https://accounts.google.com"],
                             options={"require": ["iss", "aud", "exp", "iat", "sub"]}, leeway=30)
-        if not claims.get("email_verified") or not claims.get("sub") or not claims.get("email"):
+        if claims.get("email_verified") is not True or not claims.get("sub") or not claims.get("email"):
             raise ValueError("Google email is not verified")
         if claims.get("azp") and claims["azp"] != client_id:
             raise ValueError("Google authorized party mismatch")

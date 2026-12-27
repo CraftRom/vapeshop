@@ -46,7 +46,7 @@ async def test_checkout_and_payer(env, staff):
     repo = SqlRepository(env.session)
     order = await repo.get_order(placed.json()['order_id'])
     assert order.shipping_promotion == placed.json()['shipping_promotion']
-    assert salesdrive._novaposhta_block(order)['payer'] == 'Sender'
+    assert salesdrive._novaposhta_block(order)['payer'] == 'sender'
     doc = waybill.document_properties(order, await get_shop_settings(repo),
                                       waybill.Sender('s', 'c', '1', 'city', 'wh'), 'p', 'contact')
     assert doc['PayerType'] == 'Sender'

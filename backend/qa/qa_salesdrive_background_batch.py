@@ -14,7 +14,7 @@ compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 
 checks = [
     ("batch helper exists", "async def pull_orders_batch" in sales),
-    ("one order-list request for batch", 'body = await _get_json(shop, "/api/order/list/", params=params)' in sales),
+    ("one order-list request for batch", 'body = await _get_json(shop, "/api/orders", params=params)' in sales),
     ("batch reuses prefetched body", "_prefetched_body=body" in sales),
     ("batch window capped to 100 ids", "high_limit = low + 99" in sales and '"limit": 100' in sales),
     ("scheduler no longer spawns per-order pulls", "asyncio.gather(*(one(order_id)" not in tasks),

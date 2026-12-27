@@ -53,15 +53,18 @@ async def send(origin: str, url_list: list[str]) -> None:
     if not secret or not base or not url_list:
         return
     import httpx
-    body = {"host": urlsplit(base).hostname, "key": secret, "keyLocation": f"{base}/{secret}.txt",
-            "urlList": url_list[:URL_LIMIT]}
+    body = {"host": urlsplit(base).hostname, "key": secret, "keyLocation": f"{base}/{secret}.txt"}
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            response = await client.post(ENDPOINT, json=body)
-        if response.status_code >= 400:
-            log.warning("indexnow rejected %s urls: HTTP %s", len(url_list), response.status_code)
-        else:
-            log.info("indexnow accepted %s urls", len(url_list))
+            for start in range(0, len(url_list), URL_LIMIT):
+                batch = url_list[start:start + URL_LIMIT]
+                response = await client.post(ENDPOINT, json={**body, "urlList": batch})
+                if response.status_code not in (200, 202):
+                    log.warning("indexnow rejected %s urls: HTTP %s", len(batch), response.status_code)
+                    if response.status_code == 429:
+                        break
+                else:
+                    log.info("indexnow accepted %s urls: HTTP %s", len(batch), response.status_code)
     except Exception as exc:  # мережа не має ламати збереження
         log.warning("indexnow unavailable: %s", type(exc).__name__)
 
@@ -69,11 +72,12 @@ async def send(origin: str, url_list: list[str]) -> None:
 async def _flush_later() -> None:
     global _task
     try:
-        await asyncio.sleep(DEBOUNCE_SECONDS)
-        batch = {origin: sorted(items) for origin, items in _pending.items()}
-        _pending.clear()
-        for origin, items in batch.items():
-            await send(origin, items)
+        while _pending:
+            await asyncio.sleep(DEBOUNCE_SECONDS)
+            batch = {origin: sorted(items) for origin, items in _pending.items()}
+            _pending.clear()
+            for origin, items in batch.items():
+                await send(origin, items)
     finally:
         _task = None
 
