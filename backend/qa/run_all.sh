@@ -183,6 +183,7 @@ run_node performance tests/performance.mjs dashboard
 run_node stats-business-ui tests/stats-business.mjs dashboard
 run_node form-chart tests/form-chart-normalization.mjs dashboard
 run_node deep-actions-ui tests/deep-actions.mjs dashboard
+run_node session-recovery tests/session-recovery.mjs dashboard
 run_node promo-domain-ux tests/promo-domain-ux.mjs dashboard
 run_node promo-form tests/promo-form.mjs dashboard
 run_node settings-model tests/settings-model.mjs dashboard

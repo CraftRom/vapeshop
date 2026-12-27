@@ -49,8 +49,19 @@ function isTransientStatus(status) {
 
 function retryAfterSeconds(res) {
   const raw = res.headers?.get?.('Retry-After')
-  const value = Number.parseInt(raw || '', 10)
-  return Number.isFinite(value) && value > 0 ? value : 0
+  if (!raw) return 0
+  const value = /^\d+(?:\.\d+)?$/.test(raw.trim()) ? Number(raw) : (Date.parse(raw) - Date.now()) / 1000
+  return Number.isFinite(value) && value > 0 ? Math.ceil(value) : 0
+}
+
+function retryDelay(status, retryAfter, attempt, path) {
+  if (!isTransientStatus(status) || retryAfter > 2) return null
+  if (status === 502 && path.startsWith('/delivery/')) return null
+  return Math.max(retryAfter * 1000, status === 429 ? 900 : 350 * attempt)
+}
+
+function canRetry() {
+  return document.visibilityState !== 'hidden' && navigator.onLine !== false
 }
 
 async function fetchTimed(url, options, timeoutMs = REQUEST_TIMEOUT_MS) {
@@ -111,7 +122,7 @@ async function performRequest(path, { method = 'GET', body } = {}) {
       })
     } catch (err) {
       const hidden = document.visibilityState === 'hidden'
-      const retry = !hidden && method === 'GET' && attempt < maxAttempts
+      const retry = canRetry() && method === 'GET' && attempt < maxAttempts
       if (retry) {
         clientLog('storefront.api.retry', {
           level: 'warning',
@@ -152,15 +163,14 @@ async function performRequest(path, { method = 'GET', body } = {}) {
       // довідника Нової пошти). Повтор через 350 мс гарантовано впаде й лише
       // затримає покупця — краще одразу показати запасний шлях.
       const retryAfter = retryAfterSeconds(res)
-      const retry = method === 'GET' && attempt < maxAttempts && isTransientStatus(res.status)
-        && !(res.status === 503 && retryAfter > 2)
-      if (retry) {
+      const delay = retryDelay(res.status, retryAfter, attempt, logPath)
+      if (method === 'GET' && attempt < maxAttempts && canRetry() && delay !== null) {
         clientLog('storefront.api.retry', {
           level: 'warning', message: `${detail} — повтор GET`, status: res.status,
           method, endpoint: logPath, attempt,
           durationMs: Math.round(performance.now() - started),
         })
-        await wait(res.status === 429 ? 900 : 350 * attempt)
+        await wait(delay)
         continue
       }
 
@@ -208,12 +218,14 @@ export async function consumeOrderEvents(onOrder, signal) {
   })
   if (!res.ok || !res.body) {
     const detail = await responseDetail(res)
+    if (signal?.aborted) return
     if (res.status === 401) {
       signalAuthFailure(detail)
       throw authFailureError(detail)
     }
     const error = new Error(detail)
     error.status = res.status
+    error.retryAfter = retryAfterSeconds(res)
     throw error
   }
   const reader = res.body.getReader()
@@ -254,8 +266,7 @@ export const api = {
           cache: 'no-store',
         }, 60000)
       } catch (err) {
-        const hidden = document.visibilityState === 'hidden'
-        if (!hidden && attempt <= GET_RETRIES) {
+        if (canRetry() && attempt <= GET_RETRIES) {
           await wait(350 * attempt)
           continue
         }
@@ -266,8 +277,9 @@ export const api = {
         signalAuthFailure(detail)
         throw authFailureError(detail)
       }
-      if (!res.ok && attempt <= GET_RETRIES && isTransientStatus(res.status)) {
-        await wait(res.status === 429 ? 900 : 350 * attempt)
+      const delay = retryDelay(res.status, retryAfterSeconds(res), attempt, endpoint)
+      if (!res.ok && attempt <= GET_RETRIES && canRetry() && delay !== null) {
+        await wait(delay)
         continue
       }
       if (!res.ok) {
@@ -329,7 +341,7 @@ export const api = {
         }, 60000)
       } catch (err) {
         const hidden = document.visibilityState === 'hidden'
-        if (!hidden && attempt <= GET_RETRIES) {
+        if (canRetry() && attempt <= GET_RETRIES) {
           clientLog('storefront.api.retry', {
             level: 'warning', message: 'Вкладення чату: повтор GET',
             errorName: err?.name || '', method: 'GET', endpoint, attempt,
@@ -358,13 +370,14 @@ export const api = {
         signalAuthFailure(detail)
         throw authFailureError(detail)
       }
-      if (!res.ok && attempt <= GET_RETRIES && isTransientStatus(res.status)) {
+      const delay = retryDelay(res.status, retryAfterSeconds(res), attempt, endpoint)
+      if (!res.ok && attempt <= GET_RETRIES && canRetry() && delay !== null) {
         clientLog('storefront.api.retry', {
           level: 'warning', message: `Вкладення чату: HTTP ${res.status} — повтор GET`,
           status: res.status, method: 'GET', endpoint, attempt,
           durationMs: Math.round(performance.now() - started),
         })
-        await wait(res.status === 429 ? 900 : 350 * attempt)
+        await wait(delay)
         continue
       }
       if (!res.ok) {

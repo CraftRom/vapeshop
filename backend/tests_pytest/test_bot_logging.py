@@ -88,3 +88,22 @@ def test_heartbeat_recovery_is_logged_once(tmp_path, monkeypatch, caplog):
     run_pulse(monkeypatch, tmp_path, ['fail', 'fail', 'ok', 'ok', 'ok'])
     events = [getattr(r, 'event', '') for r in caplog.records]
     assert events.count('worker.heartbeat.failed') == 1 and events.count('worker.heartbeat.recovered') == 1
+
+
+@pytest.mark.parametrize('message,event', [
+    ('Received SIGTERM signal', 'telegram.polling.stop'),
+    ('Sleep for 8.010000 seconds and try again... (tryings = 1, bot id = 7)', 'telegram.polling.backoff'),
+])
+def test_normal_dispatcher_lifecycle_is_info_only_for_exact_messages(message, event):
+    entry = record(message, logging.WARNING)
+    TransientPollingFilter().filter(entry)
+    assert entry.levelno == logging.INFO and entry.event == event
+    for other in (record(message + ' failed', logging.WARNING), record(message, logging.WARNING, 'other')):
+        TransientPollingFilter().filter(other)
+        assert other.levelno == logging.WARNING
+
+
+def test_critical_is_never_downgraded():
+    entry = record('Failed to fetch updates - TelegramNetworkError: offline', logging.CRITICAL)
+    TransientPollingFilter().filter(entry)
+    assert entry.levelno == logging.CRITICAL

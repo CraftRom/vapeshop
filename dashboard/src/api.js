@@ -8,10 +8,14 @@ const TOKEN_KEY = 'shop_dashboard_token'
 const SESSION_KEY = 'shop_dashboard_session'
 
 // Authentication lives in an HttpOnly cookie. This marker only controls UI routing.
+let sessionRevision = 0
+let restoring = null
 let authenticated = false
 let csrfToken = ''
 export const getToken = () => authenticated
 const resetSession = () => {
+  sessionRevision += 1
+  restoring = null
   authenticated = false
   csrfToken = ''
   for (const storage of [sessionStorage, localStorage]) {
@@ -21,6 +25,8 @@ const resetSession = () => {
 }
 export const clearToken = () => { clearChatDrafts(); resetSession() }
 export const setSession = (data) => {
+  sessionRevision += 1
+  restoring = null
   activateChatDrafts(data.draft_scope)
   authenticated = true
   csrfToken = data.csrf_token || ''
@@ -34,12 +40,26 @@ export const getSession = () => {
   catch { return { role: 'operator', name: '' } }
 }
 export async function restoreSession() {
+  if (restoring) return restoring
   suspendChatDrafts()
   resetSession()
+  const pending = readSession(sessionRevision)
+  restoring = pending
+  try {
+    return await pending
+  } finally {
+    if (restoring === pending) restoring = null
+  }
+}
+
+async function readSession(revision) {
   const response = await fetch(`${BASE}/auth/session`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(20000), headers: { 'X-Dashboard-Request': '1' } })
+  if (revision !== sessionRevision) return authenticated
   if (response.status === 401) { clearToken(); return false }
   if (!response.ok) throw new Error('Не вдалося перевірити сесію. Спробуйте ще раз.')
-  setSession(await response.json())
+  const data = await response.json()
+  if (revision !== sessionRevision) return authenticated
+  setSession(data)
   return true
 }
 
@@ -51,6 +71,15 @@ export const isAdmin = () => ['admin', 'shop_admin'].includes(getSession().role)
 // розсилки, тихі години й бекапи — тобто те, помилка в чому кладе не
 // окремий відділ роботи, а весь магазин.
 export const isSysadmin = () => getSession().role === 'admin'
+
+// Запізнілий 401 старого запиту не може завершити нову сесію.
+function sessionExpired(revision) {
+  if (revision === sessionRevision) {
+    clearToken()
+    window.location.href = '/login'
+  }
+  throw new ApiError('Сесія завершилась', 401)
+}
 
 class ApiError extends Error {
   constructor(message, status) {
@@ -68,6 +97,7 @@ const REQUEST_TIMEOUT_MS = 20000
  * завислому nginx кнопка могла лишитись у стані «Завантаження…» назавжди.
  */
 export async function authorizedFetch(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const revision = sessionRevision
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const headers = new Headers(options.headers || {})
@@ -77,9 +107,7 @@ export async function authorizedFetch(url, options = {}, timeoutMs = REQUEST_TIM
   try {
     const response = await fetch(url, { ...options, credentials: 'include', cache: 'no-store', headers, signal: controller.signal })
     if (response.status === 401 && !String(url).includes('/auth/browser-login')) {
-      clearToken()
-      window.location.href = '/login'
-      throw new ApiError('Сесія завершилась', 401)
+      sessionExpired(revision)
     }
     return response
   } catch (err) {
@@ -93,6 +121,7 @@ export async function authorizedFetch(url, options = {}, timeoutMs = REQUEST_TIM
 }
 
 export async function consumeOrderEvents(onOrder, signal, onSupport = () => {}) {
+  const revision = sessionRevision
   const token = getToken()
   if (!token) throw new ApiError('Сесія завершилась', 401)
   const url = new URL(`${BASE}/realtime/orders`, window.location.origin)
@@ -102,11 +131,7 @@ export async function consumeOrderEvents(onOrder, signal, onSupport = () => {}) 
     cache: 'no-store',
     signal,
   })
-  if (response.status === 401) {
-    clearToken()
-    window.location.href = '/login'
-    throw new ApiError('Сесія завершилась', 401)
-  }
+  if (response.status === 401) sessionExpired(revision)
   if (!response.ok || !response.body) throw new ApiError(`Realtime HTTP ${response.status}`, response.status)
 
   const reader = response.body.getReader()

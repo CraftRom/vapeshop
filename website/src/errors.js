@@ -57,6 +57,21 @@ export function reportError(event, { message = '', name = '', file = '', line = 
   } catch { /* журнал ніколи не ламає сам магазин */ }
 }
 
+// Для відхиленого Promise браузер не дає filename. Беремо лише координати
+// зібраного скрипта сайту. Сам стек, параметри URL і чужі адреси не надсилаємо.
+function rejectionLocation(reason) {
+  if (typeof reason?.stack !== 'string') return {}
+  for (const frame of reason.stack.slice(0, 4096).split('\n').slice(0, 12)) {
+    const match = frame.match(/(?:^|[ @(])(https?:\/\/[^\s()]+):(\d+):(\d+)\)?\s*$/)
+    if (!match) continue
+    const file = ownFile(match[1])
+    if (file && /^\/assets\/[\w.-]+\.js$/.test(file)) {
+      return { file, line: Number(match[2]), column: Number(match[3]) }
+    }
+  }
+  return {}
+}
+
 export function registerErrorReporting() {
   window.addEventListener('error', (event) => {
     // Помилка завантаження ресурсу (<img>, <script>) теж приходить як error, але без message.
@@ -70,6 +85,6 @@ export function registerErrorReporting() {
     const reason = event.reason
     // Відмови fetch через офлайн чи переривання навігації — не помилки коду.
     if (reason?.name === 'AbortError' || (reason?.name === 'TypeError' && navigator.onLine === false)) return
-    reportError('site.runtime.unhandled_rejection', { message: reason?.message || String(reason ?? ''), name: reason?.name })
+    reportError('site.runtime.unhandled_rejection', { message: reason?.message || String(reason ?? ''), name: reason?.name, ...rejectionLocation(reason) })
   })
 }

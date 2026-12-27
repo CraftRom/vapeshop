@@ -43,7 +43,14 @@ check('Retry-After parsed', retryAfterSeconds(res('20')) === 20)
 check('missing Retry-After is 0', retryAfterSeconds(res(null)) === 0)
 check('garbage Retry-After is 0', retryAfterSeconds(res('soon')) === 0)
 
-check('GET is not retried into a known pause', api.includes("!(res.status === 503 && retryAfter > 2)"))
+const retryDelay = new Function(`${extract(api, 'function isTransientStatus(')}
+  ${extract(api, 'function retryDelay(')}; return retryDelay`)()
+check('long server pauses stop automatic GET retries', [429, 503].every(status => retryDelay(status, 20, 1, '/cart') === null))
+check('short Retry-After is respected', retryDelay(429, 2, 1, '/cart') === 2000 && retryDelay(503, 1, 1, '/cart') === 1000)
+check('HTTP date is accepted', retryAfterSeconds(res(new Date(Date.now() + 60000).toUTCString())) >= 59)
+check('delivery rejection needs a different query', retryDelay(502, 0, 1, '/delivery/cities') === null)
+check('generic gateway failure may still recover', retryDelay(502, 0, 1, '/products') === 350)
+check('no new quote for order replay or empty cart', checkout.includes('if (replayPending || !cart?.lines?.length)'))
 check('error carries retryAfter', api.includes('error.retryAfter = retryAfter'))
 check('both directory searches use the outage rule',
   (checkout.match(/if \(directoryUnavailable\(err\)\) setDirectoryDown\(true\)/g) || []).length === 2)

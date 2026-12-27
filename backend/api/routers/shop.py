@@ -1310,6 +1310,9 @@ def _directory_error(exc: "np.NovaPoshtaError") -> HTTPException:
     одразу пропонує ручне введення, а не повторює запит у паузу, коли він
     гарантовано впаде. Відмова на конкретний запит лишається 502.
     """
+    if isinstance(exc, np.NovaPoshtaKeyRejected):
+        return HTTPException(503, "Довідник Нової пошти недоступний. Введіть адресу вручну.",
+                             headers={"Retry-After": str(exc.retry_after)})
     if isinstance(exc, np.NovaPoshtaUnavailable):
         headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
         return HTTPException(503, str(exc), headers=headers)

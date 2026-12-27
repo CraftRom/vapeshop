@@ -6,6 +6,17 @@ from shop.config import settings
 from shop.logging_setup import setup
 from shop.services.backup_jobs import configured_store
 from shop.worker_outage import log_failure
+from shop.worker_health import pulse
+
+
+async def job_pulse(store, stop: asyncio.Event, interval: float = 5):
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(store.heartbeat)
+        except Exception:
+            log_failure(logging.getLogger('maintenance.jobs'), 'Не вдалося оновити стан служби резервних копій')
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(stop.wait(), interval)
 
 
 async def main():
@@ -16,17 +27,9 @@ async def main():
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         with suppress(NotImplementedError): loop.add_signal_handler(sig, stop.set)
-    async def pulse():
-        from shop.worker_health import beat
-        while not stop.is_set():
-            await asyncio.to_thread(store.heartbeat)
-            # Shared module-readiness heartbeat (A04); the job-store one stays for its UI.
-            with suppress(Exception): await asyncio.to_thread(beat, 'maintenance')
-            # Нові ENV з панелі: мʼякий перезапуск через власний обробник SIGTERM
-            from shop.worker_health import restart_if_requested
-            with suppress(Exception): restart_if_requested('maintenance')
-            with suppress(asyncio.TimeoutError): await asyncio.wait_for(stop.wait(), 5)
-    heartbeat = asyncio.create_task(pulse())
+
+    heartbeat = asyncio.create_task(pulse('maintenance', stop))
+    job_heartbeat = asyncio.create_task(job_pulse(store, stop))
     try:
         while not stop.is_set():
             try:
@@ -48,7 +51,8 @@ async def main():
                 await run_pending(stop=stop)
             except Exception: log_failure(logging.getLogger(), 'Не вдалося продовжити імпорт каталогу')
     finally:
-        stop.set(); await heartbeat
+        stop.set()
+        await asyncio.gather(heartbeat, job_heartbeat)
 
 
 if __name__ == '__main__':

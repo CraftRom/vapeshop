@@ -145,14 +145,16 @@ try {
   {
     const { page, context, state } = await setup()
     state.checkoutMode = 'lost'
+    const quoteCount = state.quoteCalls.length
     await page.getByRole('button', { name: 'Підтвердити замовлення', exact: true }).click()
     await page.getByRole('button', { name: 'Перевірити замовлення', exact: true }).waitFor()
     await page.getByRole('checkbox').check()
-    await page.getByRole('button', { name: 'Повторити розрахунок', exact: true }).waitFor()
+    await page.getByText(/Зміни у формі до нього не застосуються/).waitFor()
     await page.locator('#surname').fill('')
     check(await page.getByRole('button', { name: 'Перевірити замовлення', exact: true }).isEnabled(), 'після втрати відповіді повтор доступний навіть із порожнім серверним кошиком')
     await page.getByRole('button', { name: 'Перевірити замовлення', exact: true }).click()
     await page.locator('.order-success').getByText('179,91 грн', { exact: true }).waitFor()
+    check(state.quoteCalls.length === quoteCount, 'під час перевірки замовлення порожній кошик не перераховується')
     check(JSON.stringify(state.checkoutCalls[0]) === JSON.stringify(state.checkoutCalls[1]), 'невідомий результат перевіряється повтором незмінного payload і ключа')
     await context.close()
   }
