@@ -55,7 +55,17 @@ export default defineConfig({
   plugins: [react(), releasePlugin('website'), debugConsolePlugin()],
   base: '/',
   build: single
-    ? { outDir: 'dist-test', sourcemap: false, modulePreload: false, rolldownOptions: { output: { format: 'iife' } } }
+    ? {
+        outDir: 'dist-test',
+        sourcemap: false,
+        modulePreload: false,
+        rolldownOptions: {
+          output: { format: 'iife' },
+          // JSDOM виконує один класичний скрипт через eval. Для помічника
+          // Vite адреси визначає документ, резолвера ES-модулів тут немає.
+          transform: { define: { 'import.meta.resolve': 'undefined', 'import.meta.url': 'document.baseURI' } },
+        },
+      }
     : { outDir: 'dist', sourcemap: false },
   server: { proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true }, '/media': { target: 'http://127.0.0.1:8000', changeOrigin: true } } },
 })
