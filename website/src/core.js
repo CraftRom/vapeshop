@@ -55,6 +55,20 @@ export function session(force = false) {
 
 // ------------------------------------------------------------------ сховища
 
+// Доступ до сховища вкладки може бути заборонений або вичерпано квоту.
+// Запис повертає ознаку успіху, щоб не зациклити перезавантаження сторінки.
+export const tabStorage = {
+  get(key) {
+    try { return sessionStorage.getItem(key) } catch { return null }
+  },
+  set(key, value) {
+    try { sessionStorage.setItem(key, value); return true } catch { return false }
+  },
+  remove(key) {
+    try { sessionStorage.removeItem(key) } catch { /* сховище недоступне */ }
+  },
+}
+
 function store(key, initial) {
   let value = initial
   try { const raw = localStorage.getItem(key); if (raw) value = JSON.parse(raw) } catch { value = initial }

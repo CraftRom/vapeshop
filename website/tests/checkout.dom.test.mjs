@@ -236,3 +236,81 @@ test('previous courier address is never silently restored as a warehouse', async
     } finally { app.close() }
   }
 })
+
+test('an unconfirmed checkout keeps the cart, draft and key until the order is found', async () => {
+  let found = false
+  const app = mount({ path: '/checkout', storage: cart, routes: url => {
+    if (url.pathname === '/api/web/checkout/quote') return response(QUOTE)
+    if (url.pathname === '/api/web/checkout') return found ? response({}, 502) : new Response('<html>maintenance</html>')
+    if (url.pathname === '/api/web/checkout/status') return response(found ? { found, order_id: 42 } : { found })
+  } })
+  try {
+    const submit = () => byText(app.document, 'button', 'Підтвердити замовлення')
+    await waitFor(submit)
+    fill(app)
+    submit().click()
+    await waitFor(() => app.document.getElementById('checkout-failure'))
+    assert.equal(app.window.location.pathname, '/checkout')
+    assert.ok(app.window.sessionStorage.getItem('vapora.checkout-draft'))
+    assert.deepEqual(JSON.parse(app.window.localStorage.getItem('vapora.cart')), cart['vapora.cart'])
+    const key = app.window.sessionStorage.getItem('vapora.checkout-key')
+    assert.ok(key)
+    found = true
+    submit().click()
+    await waitFor(() => app.window.location.pathname === '/order/42')
+    const calls = app.calls.filter(c => c.url.pathname === '/api/web/checkout')
+    assert.deepEqual(calls.map(c => c.body.checkout_key), [key, key])
+    const checks = app.calls.filter(c => c.url.pathname === '/api/web/checkout/status')
+    assert.deepEqual(checks.map(c => c.url.searchParams.get('checkout_key')), [key, key])
+    assert.equal(app.window.localStorage.getItem('vapora.cart'), '[]')
+    assert.equal(app.window.sessionStorage.getItem('vapora.checkout-key'), null)
+  } finally { app.close() }
+})
+
+test('checkout with blocked session storage can retry with the same key', async () => {
+  const keys = []
+  const app = mount({ path: '/checkout', storage: cart, setup: window => {
+    Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('blocked') } })
+  }, routes: (url, method, body) => {
+    if (url.pathname === '/api/web/checkout/quote') return response(QUOTE)
+    if (url.pathname === '/api/web/checkout') {
+      keys.push(body.checkout_key)
+      return keys.length === 1 ? response({}, 503) : response({ order_id: 42 })
+    }
+    if (url.pathname === '/api/web/checkout/status') return response({ found: false })
+  } })
+  try {
+    const submit = () => byText(app.document, 'button', 'Підтвердити замовлення')
+    await waitFor(submit)
+    fill(app)
+    submit().click()
+    await waitFor(() => app.document.getElementById('checkout-failure'))
+    submit().click()
+    await waitFor(() => app.window.location.pathname === '/order/42')
+    assert.match(keys[0], /^web-[a-f0-9]{32}$/)
+    assert.deepEqual(keys, [keys[0], keys[0]])
+  } finally { app.close() }
+})
+
+test('a double submit sends one order and preserves a newer cart from another tab', async () => {
+  let finish
+  const app = mount({ path: '/checkout', storage: cart, routes: url => {
+    if (url.pathname === '/api/web/checkout/quote') return response(QUOTE)
+    if (url.pathname === '/api/web/checkout') return new Promise(resolve => { finish = resolve })
+  } })
+  try {
+    await waitFor(() => byText(app.document, 'button', 'Підтвердити замовлення на'))
+    fill(app)
+    const form = app.document.querySelector('form.checkout-form')
+    form.requestSubmit()
+    form.requestSubmit()
+    await waitFor(() => finish)
+    assert.equal(app.calls.filter(c => c.url.pathname === '/api/web/checkout').length, 1)
+    const next = JSON.stringify([{ product_id: 9, qty: 1, price: '900.00', name: 'Лайт' }])
+    app.window.localStorage.setItem('vapora.cart', next)
+    app.window.dispatchEvent(new app.window.StorageEvent('storage', { key: 'vapora.cart', newValue: next }))
+    finish(response({ order_id: 43 }))
+    await waitFor(() => app.window.location.pathname === '/order/43')
+    assert.equal(app.window.localStorage.getItem('vapora.cart'), next)
+  } finally { app.close() }
+})

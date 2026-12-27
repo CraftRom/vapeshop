@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect } from 'react'
 import { RouterProvider, useHeadSync, useRoute } from './router.jsx'
-import { idFrom, session, useConfig } from './core.js'
+import { idFrom, session, tabStorage, useConfig } from './core.js'
 import { AgeGate, BottomNav, ErrorState, Footer, Header, MiniCart, Maintenance, NotFound, loadMarkdown } from './ui.jsx'
 import { Snow } from './Snow.jsx'
 import { Catalog, Category, Favorites, Home, Product, Search } from './pages/shop.jsx'
@@ -14,9 +14,8 @@ const loadContent = () => import('./pages/content.jsx')
 // Тоді один раз перезавантажуємо сторінку (нова index.html знає нові імена); вдруге — показуємо помилку.
 const RELOADED = 'vapora.chunk-reload'
 function fresh(load) {
-  return () => load().then((module) => { sessionStorage.removeItem(RELOADED); return module }, (error) => {
-    if (sessionStorage.getItem(RELOADED)) throw error
-    sessionStorage.setItem(RELOADED, '1')
+  return () => load().then((module) => { tabStorage.remove(RELOADED); return module }, (error) => {
+    if (tabStorage.get(RELOADED) || !tabStorage.set(RELOADED, '1')) throw error
     location.reload()
     return new Promise(() => {})
   })

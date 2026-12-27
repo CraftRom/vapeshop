@@ -125,6 +125,11 @@ class User(Base):
 WEBSITE_CHANNEL = "elfar_website"
 
 
+def checkout_channel(attribution: dict | None) -> str:
+    """Правила публікації для розрахунку кошика та резервування товарів."""
+    return "site" if (attribution or {}).get("channel") == WEBSITE_CHANNEL else "miniapp"
+
+
 class WebsiteAccount(Base):
     """Покупець сайту. Незалежний від Telegram ID і облікових записів панелі.
 

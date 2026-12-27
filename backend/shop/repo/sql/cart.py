@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from shop.repo.sql._common import *  # noqa: F401,F403
 from shop.repo.sql._common import CHANNEL_FLAGS, _groups_allow
+from shop.services.product_quality import site_ready
 
 
 class CartMixin:
@@ -32,6 +33,8 @@ class CartMixin:
         """Locked ORM row: individual flag plus parent groups (A08)."""
         if product is None or not product.is_active:
             return False
+        if channel == "site" and not site_ready(product):
+            return False
         return (await self._parents_active_map([product.id], channel)).get(product.id, False)
 
     async def change_cart_qty_atomic(self, user_id: int, product_id: int, delta: int):
@@ -44,14 +47,17 @@ class CartMixin:
         try:
             user_row = await self.s.scalar(
                 select(m.User).where(m.User.id == user_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
             if not user_row:
                 await self.s.rollback()
                 return None
             product = await self.s.scalar(
                 select(m.Product).where(m.Product.id == product_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
-            if delta >= 0 and not await self._row_published(product, "miniapp"):
+            published = await self._row_published(product, "miniapp")
+            if delta >= 0 and not published:
                 await self.s.rollback()
                 return None
             row = await self.s.scalar(
@@ -63,12 +69,13 @@ class CartMixin:
                 # заблокований окремим SELECT вище, тому лочимо тільки cart_items.
                 .options(lazyload(m.CartItem.product))
                 .with_for_update(of=m.CartItem)
+                .execution_options(populate_existing=True)
             )
             current = int(row.qty) if row else 0
             # Removing an existing line must not depend on catalog activity.
             # Missing/inactive products still have a customer-owned cart row.
             new_qty = max(current + int(delta), 0)
-            if await self._row_published(product, "miniapp"):
+            if published:
                 new_qty = min(new_qty, max(int(product.stock or 0), 0))
             if new_qty <= 0:
                 if row:
@@ -93,12 +100,14 @@ class CartMixin:
         try:
             user_row = await self.s.scalar(
                 select(m.User).where(m.User.id == user_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
             if not user_row:
                 await self.s.rollback()
                 return
             product = await self.s.scalar(
                 select(m.Product).where(m.Product.id == product_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
             row = await self.s.scalar(
                 select(m.CartItem)
@@ -109,6 +118,7 @@ class CartMixin:
                 # заблокований окремим SELECT вище, тому лочимо тільки cart_items.
                 .options(lazyload(m.CartItem.product))
                 .with_for_update(of=m.CartItem)
+                .execution_options(populate_existing=True)
             )
             capped = min(max(int(qty), 0), int(product.stock or 0)) if await self._row_published(product, "miniapp") else 0
             if capped <= 0:
@@ -142,12 +152,13 @@ class CartMixin:
             rows = (await self.s.scalars(
                 select(m.Product).where(m.Product.id.in_(product_ids))
                 .order_by(m.Product.id).with_for_update()
+                .execution_options(populate_existing=True)
             )).all()
             products = {product.id: product for product in rows}
-            parents = await self._parents_active_map(list(products))
+            parents = await self._parents_active_map(list(products), "site")
             for pid, qty in items:
                 product = products.get(pid)
-                if not product or not product.is_active or not parents.get(pid) or product.price <= 0:
+                if not product or not product.is_active or not parents.get(pid) or not site_ready(product):
                     raise ValueError("Деякі товари більше не продаються")
                 if int(product.stock or 0) < qty:
                     raise ValueError(f"«{product.name}»: залишилось {product.stock or 0} шт.")
@@ -163,6 +174,7 @@ class CartMixin:
         try:
             user_row = await self.s.scalar(
                 select(m.User).where(m.User.id == user_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
             if not user_row:
                 await self.s.rollback()
