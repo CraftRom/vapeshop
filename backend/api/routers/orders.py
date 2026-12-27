@@ -412,7 +412,9 @@ async def retry_crm_sync(order_id: int, repo: Repository = Depends(get_repo)):
     # спершу пробуємо оновити, щоб не створити дубль. Інакше — створюємо.
     if order.crm_id:
         state = salesdrive.STATE_SYNCED
-    elif order.crm_state in (salesdrive.STATE_UNCERTAIN, salesdrive.STATE_CREATING):
+    elif order.crm_state == salesdrive.STATE_CREATING:
+        raise HTTPException(409, "Створення заявки SalesDrive ще не завершено")
+    elif order.crm_state in (salesdrive.STATE_UNCERTAIN, salesdrive.STATE_SYNCED) or order.crm_synced_at:
         state = salesdrive.STATE_UNCERTAIN
     else:
         state = salesdrive.STATE_PENDING

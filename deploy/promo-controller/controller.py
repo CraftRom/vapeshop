@@ -36,7 +36,7 @@ _PUBLIC_IP_CACHE = {"at": 0.0, "ipv4": None, "ipv6": None, "sources": {}, "error
 
 IP_ENDPOINTS = {
     4: (
-        "https://api4.ipify.org",
+        "https://api.ipify.org",
         "https://ipv4.icanhazip.com",
         "https://ifconfig.me/ip",
     ),

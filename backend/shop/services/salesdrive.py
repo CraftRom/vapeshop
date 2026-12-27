@@ -22,8 +22,7 @@ externalId (номер замовлення) і crm_id (номер заявки)
 заявки. Тому такий стан позначається uncertain, і наступна спроба спершу
 оновлює заявку за externalId; створює нову, лише якщо оновлювати нічого.
 
-Джерело контракту — офіційна база знань SalesDrive (Swagger у кабінеті
-недоступний без облікового запису): order-update-api, order-list, webhook.
+Джерело контракту — https://api.salesdrive.me/api/docs/.
 Значення статусів, способів оплати й доставки в кожному акаунті свої, тому
 відповідності задаються в налаштуваннях, а не зашиті в коді.
 """
@@ -250,16 +249,14 @@ def _comment(order: Order, shop) -> str:
 def _novaposhta_block(order: Order) -> dict:
     """Дані Нової пошти для ``POST /handler/`` SalesDrive.
 
-    Важливо не плутати цей контракт із Nova Poshta InternetDocument API:
-    SalesDrive для доставки у відділення документує ``ServiceType=Warehouse``.
-    Для адресної доставки лишаємо сумісне значення ``WarehouseDoors``, яке
-    описує фактичний маршрут від нашого відділення-відправника до дверей;
-    текстова адреса також завжди передається у ``shipping_address``.
+    SalesDrive приймає Warehouse/Doors і платника малими літерами.
+    У прямому API перевізника діють інші значення. Вільний текст адреси
+    передаємо у shipping_address без спроб вгадати номер будинку.
     """
     where = shipment.destination(order)
     block = {
-        "ServiceType": "WarehouseDoors" if where.to_door else "Warehouse",
-        "payer": "Sender" if getattr(order, "shipping_promotion", None) else "Recipient",
+        "ServiceType": "Doors" if where.to_door else "Warehouse",
+        "payer": "sender" if getattr(order, "shipping_promotion", None) else "recipient",
     }
     if where.city_ref:
         block["city"] = where.city_ref
@@ -279,7 +276,7 @@ def create_payload(order: Order, shop) -> dict:
     statuses = mapping(shop.salesdrive_status_map)
     payload = {
         "form": shop.salesdrive_form_key,
-        "getResultData": "1",
+        "getResultData": 1,
         "externalId": str(order.id),
         "fName": person.first_name,
         "lName": person.last_name,
@@ -289,8 +286,8 @@ def create_payload(order: Order, shop) -> dict:
             {
                 "id": str(line.product_id) if line.product_id else f"line-{line.id or 0}",
                 "name": line.name,
-                "costPerItem": shipment.money(line.price),
-                "amount": str(line.qty),
+                "costPerItem": _json_number(shipment.money(line.price)),
+                "amount": _json_number(line.qty),
             }
             for line in order.items
         ],
@@ -577,7 +574,7 @@ async def _get_json_once(shop, path: str, *, params: dict | None = None, client:
     if not getattr(shop, "salesdrive_api_connected", False):
         raise SalesDriveError("Не задано API-ключ SalesDrive", temporary=False)
     cooldowns = _read_cooldowns.setdefault(asyncio.get_running_loop(), {})
-    scope = (_cache_key(shop), 'orders' if path == '/api/order/list/' else 'dictionaries')
+    scope = (_cache_key(shop), 'orders' if path == '/api/orders' else 'dictionaries')
     remaining = cooldowns.get(scope, 0) - time.monotonic()
     if remaining > 0:
         raise SalesDriveError('SalesDrive: триває пауза після обмеження частоти запитів', retry_after=remaining)
@@ -644,10 +641,23 @@ async def _get_json_once(shop, path: str, *, params: dict | None = None, client:
         reason = _reason(error_body)
         message = f"SalesDrive відповів {response.status_code} для {path}: {reason}"
         raise SalesDriveError(message, temporary=False)
+    if not response.is_success:
+        raise SalesDriveError(f"Неочікувана відповідь SalesDrive ({response.status_code})")
     try:
-        return response.json()
+        body = response.json()
     except ValueError as exc:
         raise SalesDriveError("SalesDrive повернув некоректну JSON-відповідь", temporary=False) from exc
+    if isinstance(body, dict) and _rejected(body):
+        raise SalesDriveError(f"SalesDrive відхилив читання: {_reason(body)}", temporary=False)
+    rows = body
+    if isinstance(body, dict):
+        rows = next((body[k] for k in ("data", "items", "list", "results")
+                     if isinstance(body.get(k), list)), None)
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise SalesDriveError(f"SalesDrive повернув некоректний список для {path}")
+    if path == "/api/statuses" and not dictionary_items(body):
+        raise SalesDriveError("SalesDrive не повернув придатних статусів")
+    return body
 
 
 async def dictionary_bundle(shop, *, force: bool = False) -> dict:
@@ -667,9 +677,9 @@ async def dictionary_bundle(shop, *, force: bool = False) -> dict:
     try:
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=False) as client:
             raw_statuses, raw_payments, raw_deliveries = await asyncio.gather(
-                _get_json(shop, "/api/statuses/", client=client),
-                _get_json(shop, "/api/payment-methods/", client=client),
-                _get_json(shop, "/api/delivery-methods/", client=client),
+                _get_json(shop, "/api/statuses", client=client),
+                _get_json(shop, "/api/payment-methods", client=client),
+                _get_json(shop, "/api/shipping-methods", client=client),
             )
         value = {
             "statuses": dictionary_items(raw_statuses),
@@ -708,7 +718,7 @@ async def status_options(shop, *, force: bool = False) -> list[dict]:
         return value
 
     try:
-        value = dictionary_items(await _get_json(shop, "/api/statuses/"))
+        value = dictionary_items(await _get_json(shop, "/api/statuses"))
         _status_cache[key] = {"stored": now, "value": value}
         return value
     except SalesDriveError:
@@ -829,6 +839,15 @@ def _manager_name(data: dict, body=None) -> str:
     return ""
 
 
+class _MissingExternalOrder(SalesDriveError):
+    """CRM явно повідомила, що заявки за externalId немає."""
+
+
+def _rejected(body: dict) -> bool:
+    return (body.get("success") is False
+            or str(body.get("status") or "").strip().casefold() in {"error", "fail", "failed"})
+
+
 async def _send(shop, path: str, payload: dict) -> dict:
     # ``formId`` потрібен нам як guard для створення/webhook, але
     # /api/order/update/ працює за id/externalId і X-Api-Key. Старий глобальний
@@ -845,24 +864,36 @@ async def _send(shop, path: str, payload: dict) -> dict:
         # Запит міг дійти й виконатись — відповіді просто не дочекались.
         raise SalesDriveError("SalesDrive не відповів вчасно", uncertain=True) from exc
     except httpx.HTTPError as exc:
-        raise SalesDriveError(f"SalesDrive недоступний: {type(exc).__name__}") from exc
+        raise SalesDriveError(f"SalesDrive недоступний: {type(exc).__name__}", uncertain=True) from exc
 
     if response.status_code in (401, 403):
         raise SalesDriveError("SalesDrive відхилив ключ форми або API-ключ", temporary=False)
-    if response.status_code == 429 or response.status_code >= 500:
-        raise SalesDriveError(f"SalesDrive тимчасово відмовив ({response.status_code})")
+    if response.status_code == 429:
+        raise SalesDriveError("SalesDrive тимчасово відмовив (429)")
+    if response.status_code >= 500 or response.status_code == 408 or response.status_code < 200 or response.is_redirect:
+        raise SalesDriveError(f"SalesDrive не підтвердив запис ({response.status_code})", uncertain=True)
     try:
         body = response.json()
     except ValueError:
-        body = {}
-    if response.status_code >= 400:
-        raise SalesDriveError(f"SalesDrive відхилив запит ({response.status_code}): "
-                              f"{_reason(body)}", temporary=False)
-    if isinstance(body, dict):
-        status_word = str(body.get("status") or "").strip().casefold()
-        if body.get("success") is False or status_word in {"error", "fail", "failed"}:
-            raise SalesDriveError(f"SalesDrive відхилив запит: {_reason(body)}", temporary=False)
-    return body if isinstance(body, dict) else {}
+        body = None
+    rejected = isinstance(body, dict) and _rejected(body)
+    if response.status_code >= 400 or rejected:
+        # Ні загальний HTTP 404 від проксі, ні відмова в доступі, ні помилка
+        # невідомого поля не доводять відсутності заявки.
+        missing = (path == "/api/order/update/" and "externalId" in payload
+                   and response.status_code in (200, 400, 404) and rejected
+                   and _reason(body).strip().casefold().rstrip(".") in {
+                       "order not found", "заявку не знайдено", "замовлення не знайдено",
+                   })
+        error = _MissingExternalOrder if missing else SalesDriveError
+        raise error(f"SalesDrive відхилив запит ({response.status_code}): {_reason(body)}", temporary=False)
+    if not isinstance(body, dict) or not (
+        body.get("success") is True or str(body.get("status") or "").strip().casefold() == "success"
+    ):
+        raise SalesDriveError("SalesDrive не підтвердив виконання запиту", uncertain=True)
+    if path == "/handler/" and not _crm_id_from(body):
+        raise SalesDriveError("SalesDrive не повернув номер створеної заявки", uncertain=True)
+    return body
 
 
 def _reason(body) -> str:
@@ -886,8 +917,10 @@ def _crm_id_from(body: dict) -> str | None:
     for container in (body.get("data") if isinstance(body.get("data"), dict) else {}, body):
         for key in ("orderId", "id", "order_id"):
             value = container.get(key)
-            if value not in (None, "", 0):
-                return str(value)
+            if isinstance(value, (int, str)):
+                ident = str(value).strip()
+                if 0 < len(ident) <= 32 and ident.isascii() and ident.isdigit() and ident.strip("0"):
+                    return ident
     return None
 
 
@@ -910,20 +943,25 @@ async def push_order(repo, order_id: int, shop=None) -> str:
         # Вимкнено — позначка лишається в черзі й поїде після ввімкнення.
         return order.crm_state
 
+    if order.crm_state == STATE_CREATING or not (order.crm_state or order.crm_id):
+        return order.crm_state
+    # Успішне оновлення за externalId може не повертати числовий crm_id.
+    # Наступна локальна зміна переводить таку заявку в pending.
+    known = order.crm_id or order.crm_synced_at or order.crm_state == STATE_SYNCED
+    recovering = order.crm_state == STATE_UNCERTAIN
     try:
-        if order.crm_id or order.crm_state in (STATE_SYNCED, STATE_UNCERTAIN):
+        if known or recovering:
             try:
                 await _send(shop, "/api/order/update/", update_payload(order, shop))
-            except SalesDriveError as exc:
-                if order.crm_state != STATE_UNCERTAIN or exc.temporary:
+            except _MissingExternalOrder:
+                if known:
                     raise
-                # Заявки за externalId немає — створення тоді не дійшло.
                 return await _create(repo, order, shop)
             await _mark(repo, order, STATE_SYNCED)
             return STATE_SYNCED
         return await _create(repo, order, shop)
     except SalesDriveError as exc:
-        state = STATE_UNCERTAIN if exc.uncertain else STATE_FAILED
+        state = STATE_UNCERTAIN if exc.uncertain or recovering or (known and not order.crm_id) else STATE_FAILED
         await repo.update_order(order.id, {
             "crm_state": state,
             "crm_error": str(exc)[:500],
@@ -938,7 +976,9 @@ async def push_order(repo, order_id: int, shop=None) -> str:
 async def _create(repo, order: Order, shop) -> str:
     # Позначка «створюється» до запиту: якщо процес упаде посеред нього,
     # планувальник побачить незавершене створення й не продублює заявку.
-    await repo.update_order(order.id, {"crm_state": STATE_CREATING})
+    if not await repo.claim_crm_creation(order.id, order.crm_state):
+        fresh = await repo.get_order(order.id)
+        return fresh.crm_state if fresh else ""
     body = await _send(shop, "/handler/", create_payload(order, shop))
     crm_id = _crm_id_from(body)
     manager_id = _created_manager_id(body)
@@ -1041,7 +1081,7 @@ def _delivery_rows(data: dict) -> list[dict]:
     """Нормалізує актуальний ``ord_delivery_data`` SalesDrive до списку.
 
     У старих webhook/акаунтах деталі перевізника приходять окремими
-    ``ord_novaposhta`` / ``ord_ukrposhta``. Поточний ``/api/order/list/``
+    ``ord_novaposhta`` / ``ord_ukrposhta``. Поточний ``/api/orders``
     також може повертати універсальний масив ``ord_delivery_data`` з
     ``provider``, ``trackingNumber`` і ``trackingNumberRef``. Не зводимо
     масив до dict: в одній заявці може бути більше однієї накладної.
@@ -1271,7 +1311,7 @@ async def handle_webhook(repo, payload: dict, *, bot=None) -> dict:
     # Webhook SalesDrive гарантовано дає нам statusId, а назва залежить від
     # конфігурації webhook. Тут навмисно НЕ робимо другий HTTP-запит у CRM:
     # webhook має швидко підтвердити приймання, інакше SalesDrive повторить
-    # доставку. Актуальну назву панель бере з /api/statuses/, а картка заявки
+    # доставку. Актуальну назву панель бере з /api/statuses, а картка заявки
     # — під час прямого refresh. Якщо ID змінився без назви, стару назву
     # очищаємо нижче, щоб UI ніколи не підписав новий ID старим текстом.
     cached_bundle = cached_dictionary_bundle(shop)
@@ -1603,7 +1643,7 @@ def _snapshot(data: dict, statuses: dict[str, str] | None = None, *,
 def _merge_webhook_snapshot(previous: dict | None, incoming: dict, raw: dict) -> dict:
     """Накладає webhook на останній повний read-side snapshot.
 
-    Webhook SalesDrive може бути коротшим за ``/api/order/list/``. Повністю
+    Webhook SalesDrive може бути коротшим за ``/api/orders``. Повністю
     замінювати snapshot означало втрачати назву менеджера, розширені дані
     товарів та вже розв'язані опції після звичайної зміни статусу. Водночас
     не можна сліпо зберігати старе значення, якщо CRM явно надіслала порожнє.
@@ -1687,7 +1727,7 @@ def _snapshot_age_seconds(order: Order) -> float | None:
 async def pull_orders_batch(repo, order_ids: list[int], shop=None, *, bot=None) -> dict:
     """Один read-запит SalesDrive для порції локальних замовлень.
 
-    ``/api/order/list/`` має жорстку квоту (10/хв, 100/год, 1000/добу).
+    ``/api/orders`` має жорстку квоту (10/хв, 100/год, 1000/добу).
     Старий worker робив по одному GET на кожну заявку, тому вже 11 локальних
     замовлень гарантовано виходили за хвилинний ліміт. Тут один діапазон CRM
     ID (не ширший за 100 можливих ID) читається одним GET, а далі той самий
@@ -1759,7 +1799,7 @@ async def pull_orders_batch(repo, order_ids: list[int], shop=None, *, bot=None) 
 
     deferred = max(0, len(orders) - len(selected))
     try:
-        body = await _get_json(shop, "/api/order/list/", params=params)
+        body = await _get_json(shop, "/api/orders", params=params)
     except SalesDriveError as exc:
         message = f"Не вдалося оновити дані SalesDrive: {exc}"[:500]
         now = datetime.now(timezone.utc)
@@ -1800,7 +1840,7 @@ async def pull_orders_batch(repo, order_ids: list[int], shop=None, *, bot=None) 
 async def pull_order(repo, order_id: int, shop=None, *, force: bool = False, bot=None, _prefetched_body=None) -> Order:
     """Читає фактичний стан вже пов'язаної заявки SalesDrive.
 
-    ``force=False`` захищає ліміт ``/api/order/list/`` від фонового polling:
+    ``force=False`` захищає ліміт ``/api/orders`` від фонового polling:
     якщо snapshot щойно читав інший менеджер/вкладка, повертаємо його. Ручна
     кнопка «Оновити з CRM» передає ``force=True``. No-backfill: без crm_id —
     відмова.
@@ -1829,7 +1869,7 @@ async def pull_order(repo, order_id: int, shop=None, *, force: bool = False, bot
         body = _prefetched_body
     else:
         try:
-            body = await _get_json(shop, "/api/order/list/", params=params)
+            body = await _get_json(shop, "/api/orders", params=params)
         except SalesDriveError as exc:
             # Фоновий refresh у браузері тихий, тому причина має лишитися у
             # самій картці замовлення. Успішне наступне читання очистить її.

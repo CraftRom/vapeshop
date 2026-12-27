@@ -6,7 +6,7 @@ scheduler container is temporarily unavailable.
 
 The API process and scheduler may both call :func:`refresh_once`; a Redis
 lease shared by the already configured Redis instance guarantees that only
-one of them performs a SalesDrive ``/api/order/list/`` batch in a refresh
+one of them performs a SalesDrive ``/api/orders`` batch in a refresh
 window. No new environment variable is required.
 """
 from __future__ import annotations

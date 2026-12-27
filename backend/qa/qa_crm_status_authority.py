@@ -15,7 +15,7 @@ customers_ui = (root / 'dashboard/src/pages/Customers.jsx').read_text()
 overview_ui = (root / 'dashboard/src/pages/Overview.jsx').read_text()
 
 checks = {
-    'status dictionary comes directly from CRM': 'await _get_json(shop, "/api/statuses/")' in sd,
+    'status dictionary comes directly from CRM': 'await _get_json(shop, "/api/statuses")' in sd,
     'order refresh filters exact CRM id range': '"filter[id][from]": str(order.crm_id)' in sd and '"filter[id][to]": str(order.crm_id)' in sd,
     'browser status name is not authoritative': 'навмисно НЕ довіряємо йому' in sd and 'status_name_from_options(sid, options)' in sd,
     'staff has a working CRM status endpoint': '@router.get("/salesdrive-statuses")' in orders_api and 'await salesdrive.status_options(shop)' in orders_api,

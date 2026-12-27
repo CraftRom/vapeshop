@@ -215,7 +215,7 @@ async def scenario():
             return httpx.Response(303, headers={'Location': '/v2.0/json/redirect'})
         return httpx.Response(200, json={'success': True, 'data': []})
     with patch('shop.services.novaposhta.httpx.AsyncClient', side_effect=lambda **kw: real_client(transport=httpx.MockTransport(redirect_response), **kw)):
-        await original_post({'apiKey': KEY})
+        await original_post({'apiKey': KEY, 'modelName': 'Address', 'calledMethod': 'getWarehouses'})
     r.check(len(redirect_calls) == 2 and all(request.method == 'POST' for request in redirect_calls),
             "клієнт обробляє редирект і зберігає метод POST")
 

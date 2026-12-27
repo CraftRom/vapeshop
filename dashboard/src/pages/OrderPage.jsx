@@ -486,12 +486,16 @@ function WaybillPanel({ order, busy, onChanged }) {
 const CRM_DELIVERY = {
   Warehouse: 'У відділення Нової пошти',
   WarehouseWarehouse: 'У відділення Нової пошти',
+  Doors: 'Адресна доставка курʼєром Нової пошти',
   WarehouseDoors: 'Адресна доставка курʼєром Нової пошти',
   DoorsDoors: 'Курʼєром від адреси до адреси',
   DoorsWarehouse: 'До відділення від адреси',
 }
 
-const CRM_NP_PARTY = { Recipient: 'Одержувач', Sender: 'Відправник' }
+const CRM_NP_PARTY = {
+  Recipient: 'Одержувач', Sender: 'Відправник',
+  recipient: 'Одержувач', sender: 'Відправник',
+}
 const CRM_NP_PAYMENT = { Cash: 'Готівка', NonCash: 'Безготівково' }
 const CRM_NP_CARGO = {
   Parcel: 'Посилка', Cargo: 'Вантаж', Documents: 'Документи',

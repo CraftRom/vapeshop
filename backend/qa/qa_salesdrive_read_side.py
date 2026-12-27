@@ -5,7 +5,7 @@ r=(root/'backend/api/routers/orders.py').read_text()
 ui=(root/'dashboard/src/pages/OrderPage.jsx').read_text()
 checks={
  'read only linked CRM orders': 'if not order.crm_id' in sd and 'Legacy-замовлення не читається' in sd,
- 'uses SalesDrive order list': '/api/order/list/' in sd,
+ 'uses SalesDrive order list': '/api/orders' in sd,
  'stores CRM snapshot': 'crm_snapshot' in sd and 'crm_fetched_at' in sd,
  # Behavioural guard: the CRM read path never writes products; the UI says so.
  'does not write catalog from snapshot': 'update_product' not in sd and 'create_product' not in sd

@@ -12,6 +12,15 @@ ORDER_SORTS = {
     'total-asc': (m.Order.total.asc(), m.Order.id.asc()),
 }
 
+
+def _queued_crm_state(row, requested):
+    # Локальні зміни статусу, ТТН і скасування не мають стирати сліди
+    # непідтвердженої відправки, навіть коли інший процес уже почав запис.
+    if requested == "pending" and not row.crm_id and row.crm_state in ("uncertain", "creating"):
+        return row.crm_state
+    return requested
+
+
 class OrdersMixin:
     async def create_order(self, order: Order, lines: list[OrderLine]) -> Order:
         row = m.Order(
@@ -388,7 +397,7 @@ class OrdersMixin:
         for key, value in data.items():
             if key in {"business_state", "business_state_at"}:
                 continue
-            setattr(row, key, value)
+            setattr(row, key, _queued_crm_state(row, value) if key == "crm_state" else value)
 
         next_state = requested_business_state
         if "crm_status_name" in data:
@@ -450,7 +459,7 @@ class OrdersMixin:
             for key, value in patch.items():
                 if key in {"status", "business_state", "business_state_at"}:
                     continue
-                setattr(row, key, value)
+                setattr(row, key, _queued_crm_state(row, value) if key == "crm_state" else value)
 
             next_state = requested_business_state
             if "crm_status_name" in patch:
@@ -552,7 +561,7 @@ class OrdersMixin:
                 row.business_state = "refusal"
                 row.business_state_at = datetime.now(timezone.utc)
             if mark_crm_pending and (row.crm_id or row.crm_state):
-                row.crm_state = "pending"
+                row.crm_state = _queued_crm_state(row, "pending")
             record_completion(row, was_closed)
             await self.s.commit()
             loaded = await self.s.scalar(
@@ -574,6 +583,18 @@ class OrdersMixin:
             .options(selectinload(m.Order.items), selectinload(m.Order.user))
         )
         return _order(row, with_user=True)
+
+    async def claim_crm_creation(self, order_id: int, expected_state: str) -> bool:
+        if expected_state not in ("pending", "failed", "uncertain"):
+            return False
+        result = await self.s.execute(
+            update(m.Order).where(
+                m.Order.id == order_id, m.Order.crm_state == expected_state,
+                m.Order.crm_id.is_(None), m.Order.crm_synced_at.is_(None),
+            ).values(crm_state="creating", updated_at=datetime.now(timezone.utc))
+        )
+        await self.s.commit()
+        return result.rowcount == 1
 
     async def orders_for_crm_sync(self, states, limit: int = 50) -> list[Order]:
         from datetime import datetime, timedelta, timezone

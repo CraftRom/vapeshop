@@ -33,7 +33,7 @@ def main() -> None:
     assert 'networks: [promo_control, promo_egress]' in compose and 'internal: true' in compose
     assert 'cap_add: ["KILL"]' in compose and 'pid: "service:nginx"' in compose
     assert 'promo-nginx-conf:/promo-conf' in compose and 'promo-nginx-conf:/etc/nginx/promo.d:ro' in compose
-    assert 'PUBLIC_IPV4_OVERRIDE' in controller and 'public_ip_info' in controller and 'api4.ipify.org' in controller
+    assert 'PUBLIC_IPV4_OVERRIDE' in controller and 'public_ip_info' in controller and 'api.ipify.org' in controller
     assert 'autoDetected' in controller and 'dnsRequirements' in controller
     assert 'public_resolver_info' in controller and 'wrongAddresses' in controller and 'propagating' in controller
     assert 'observed_set.issubset(expected_set)' in controller

@@ -219,6 +219,15 @@ def _store(key: str, value: list | dict, *, age: float = 0) -> None:
 # --------------------------------------------------------------- виклики
 
 
+# Один транспорт POST використовується і для довідників, і для запису.
+# Новий метод за замовчуванням не отримує автоматичних повторів.
+_READ_METHODS = {
+    ("Address", "searchSettlements"), ("Address", "getWarehouses"),
+    ("Address", "searchSettlementStreets"), ("InternetDocument", "getDocumentPrice"),
+    ("Counterparty", "getCounterparties"), ("Counterparty", "getCounterpartyContactPersons"),
+}
+
+
 async def _post(payload: dict) -> dict:
     """Один HTTP-запит до довідника. Винесено окремо — так набір
     перевірок підставляє свої відповіді, не чіпаючи логіки навколо."""
@@ -236,6 +245,8 @@ async def _post(payload: dict) -> dict:
                     return response.json()
                 except ValueError:
                     raise NovaPoshtaError('Нова пошта повернула нечитабельну JSON-відповідь') from None
+            if (payload.get("modelName"), payload.get("calledMethod")) not in _READ_METHODS:
+                raise NovaPoshtaError("Нова пошта перенаправила запит на запис")
             target = urljoin(url, response.headers.get('Location', ''))
             parsed = urlsplit(target)
             origin = urlsplit(API_URL)
@@ -289,7 +300,7 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         # WarehouseId), ще більше перевищував ліміт і віддавав покупцю 502.
         match = _THROTTLE_AFTER.search(detail)
         requested = min(3600, float(match.group(1))) if match else 0.5
-        if throttled == THROTTLE_RETRIES or requested > THROTTLE_MAX_DELAY:
+        if (model, method) not in _READ_METHODS or throttled == THROTTLE_RETRIES or requested > THROTTLE_MAX_DELAY:
             delay = _pause_provider(scope, max(3, math.ceil(requested)))
             log.warning("novaposhta.throttled %s.%s: %s", model, method, detail)
             raise NovaPoshtaUnavailable("Нова пошта просить повторити запит трохи пізніше",
@@ -352,8 +363,9 @@ async def _post_with_retry(payload: dict, scope: str, model: str, method: str):
             # повтори вітрини гарантовано падали. Один швидкий повтор
             # прибирає більшість таких випадків. Тайм-аут і 429 не
             # повторюємо: це лише подовжило б очікування покупця.
-            retryable = attempt == 1 and not isinstance(exc, httpx.TimeoutException) and not (
-                isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429)
+            read_only = (model, method) in _READ_METHODS
+            retryable = (read_only and attempt == 1 and not isinstance(exc, httpx.TimeoutException)
+                         and (not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code >= 500))
             if retryable:
                 log.info("novaposhta.retry %s.%s: %s", model, method, type(exc).__name__)
                 await asyncio.sleep(RETRY_DELAY_SECONDS)
@@ -368,8 +380,9 @@ async def _post_with_retry(payload: dict, scope: str, model: str, method: str):
             # відрізняється від «нічого не знайшлося», але в журналі має
             # лишитися саме причина, інакше шукатимемо помилку в себе.
             log.warning("novaposhta.unreachable %s.%s: %s", model, method, type(exc).__name__)
-            raise NovaPoshtaUnavailable("Довідник Нової пошти зараз недоступний",
-                                        retry_after=delay) from exc
+            message = ("Довідник Нової пошти зараз недоступний" if read_only else
+                       "Нова пошта не підтвердила операцію. Перед повтором перевірте результат у кабінеті.")
+            raise NovaPoshtaUnavailable(message, retry_after=delay) from exc
 
     return data
 

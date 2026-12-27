@@ -290,6 +290,10 @@ class Repository(ABC):
         """Замовлення за номером заявки в SalesDrive — з ним приходить вебхук."""
 
     @abstractmethod
+    async def claim_crm_creation(self, order_id: int, expected_state: str) -> bool:
+        """Атомарно резервує створення однієї заявки між API та планувальником."""
+
+    @abstractmethod
     async def orders_for_crm_sync(self, states, limit: int = 50) -> list[Order]:
         """Замовлення, які чекають відправки в CRM або впали на ній."""
 

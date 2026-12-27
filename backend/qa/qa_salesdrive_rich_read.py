@@ -80,7 +80,7 @@ checks.update({
     "current API auth header": headers.get("X-Api-Key") == "api-key",
     "legacy auth header retained": headers.get("Form-Api-Key") == "api-key",
     "SalesDrive warehouse service type": warehouse_np.get("ServiceType") == "Warehouse" and warehouse_np.get("WarehouseNumber") == "wh-ref",
-    "courier route remains explicit": courier_np.get("ServiceType") == "WarehouseDoors" and "WarehouseNumber" not in courier_np,
+    "courier route remains explicit": courier_np.get("ServiceType") == "Doors" and "WarehouseNumber" not in courier_np,
 })
 
 # force-refresh/health checks must never be satisfied by a stale cache.
