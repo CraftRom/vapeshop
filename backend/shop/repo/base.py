@@ -25,6 +25,10 @@ class PromoCodeConflict(ValueError):
     """A normalized promo code is already assigned to another promotion."""
 
 
+class BonusBalanceConflict(ValueError):
+    """Ручна зміна вивела б бонусний баланс за допустимі межі."""
+
+
 class Repository(ABC):
     """Одна одиниця роботи. Створюється на запит, закривається після нього."""
 
@@ -64,6 +68,12 @@ class Repository(ABC):
 
     @abstractmethod
     async def set_blocked(self, user_id: int, blocked: bool) -> User | None: ...
+
+    @abstractmethod
+    async def edit_customers_atomic(
+        self, ids: list[int], *, blocked: bool | None, bonus_delta: Decimal | None, reason: str,
+    ) -> dict[int, tuple[User, bool]]:
+        """Повертає для кожного знайденого клієнта оновлені дані й ознаку зміни блокування."""
 
     @abstractmethod
     async def add_bonus(

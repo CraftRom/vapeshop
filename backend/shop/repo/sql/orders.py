@@ -72,8 +72,11 @@ class OrdersMixin:
             # checkout того самого покупця. Після lock ще раз звіряємо кошик:
             # snapshot, який сервіс порахував до транзакції, не можна мовчки
             # оформити, якщо інша вкладка встигла його змінити.
+            # FOR UPDATE блокує рядок, але сам по собі не оновлює об'єкти,
+            # які SQLAlchemy вже завантажила в цю сесію до блокування.
             user_row = await self.s.scalar(
                 select(m.User).where(m.User.id == order.user_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
             if not user_row:
                 await self.s.rollback()
@@ -151,13 +154,17 @@ class OrdersMixin:
             # однаковими товарами, доданими в різному порядку, інакше могли
             # отримати взаємний deadlock. Під lock повторно звіряємо active,
             # stock і ціну — validate_cart() був лише попереднім snapshot.
+            channel = m.checkout_channel(order.attribution)
             locked_lines = []
             for line in sorted(lines, key=lambda item: int(item.product_id)):
                 product = await self.s.scalar(
                     select(m.Product).where(m.Product.id == line.product_id).with_for_update()
                     .execution_options(populate_existing=True)
                 )
-                if not await self._row_published(product) or int(product.stock or 0) < int(line.qty):
+                if not await self._row_published(product, channel) or product.name != line.name:
+                    await self.s.rollback()
+                    return None, "cart"
+                if int(product.stock or 0) < int(line.qty):
                     await self.s.rollback()
                     return None, "stock"
                 if Decimal(str(product.price)) != Decimal(str(line.price)):
@@ -193,7 +200,7 @@ class OrdersMixin:
                 bonus_used=order.bonus_used, total=order.total,
                 promo_code_id=order.promo_code_id, payment_method=order.payment_method,
                 attribution=order.attribution, checkout_key=order.checkout_key, crm_state=order.crm_state,
-            bot_id=order.bot_id,
+                bot_id=order.bot_id,
                 contact_name=order.contact_name, contact_surname=order.contact_surname,
                 contact_patronymic=order.contact_patronymic, contact_phone=order.contact_phone,
                 delivery_city=order.delivery_city, delivery_address=order.delivery_address,
@@ -368,6 +375,7 @@ class OrdersMixin:
         """
         row = await self.s.scalar(
             select(m.Order).where(m.Order.id == order_id).with_for_update()
+            .execution_options(populate_existing=True)
             .options(selectinload(m.Order.items), selectinload(m.Order.user))
         )
         if not row:
@@ -417,6 +425,7 @@ class OrdersMixin:
         try:
             row = await self.s.scalar(
                 select(m.Order).where(m.Order.id == order_id).with_for_update()
+                .execution_options(populate_existing=True)
                 .options(selectinload(m.Order.items), selectinload(m.Order.user))
             )
             if not row:
@@ -483,6 +492,7 @@ class OrdersMixin:
         try:
             row = await self.s.scalar(
                 select(m.Order).where(m.Order.id == order_id).with_for_update()
+                .execution_options(populate_existing=True)
                 .options(selectinload(m.Order.items), selectinload(m.Order.user))
             )
             if not row:
@@ -504,6 +514,7 @@ class OrdersMixin:
             # User, паралельний cart (User → Product) утворював би deadlock.
             user_row = await self.s.scalar(
                 select(m.User).where(m.User.id == row.user_id).with_for_update()
+                .execution_options(populate_existing=True)
             )
 
             # Products у стабільному порядку: скасування двох різних
@@ -513,6 +524,7 @@ class OrdersMixin:
                     continue
                 product = await self.s.scalar(
                     select(m.Product).where(m.Product.id == item.product_id).with_for_update()
+                    .execution_options(populate_existing=True)
                 )
                 if product:
                     product.stock = int(product.stock or 0) + int(item.qty or 0)

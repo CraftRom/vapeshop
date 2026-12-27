@@ -283,8 +283,8 @@ async def create_order(
     lines = await repo.get_cart(user.id)
     shop = await get_shop_settings(repo)
     # Сайт і Telegram мають власні правила показу (Category.show_on_site / show_in_miniapp).
-    from shop.models import WEBSITE_CHANNEL
-    channel = "site" if (attribution or {}).get("channel") == WEBSITE_CHANNEL else "miniapp"
+    from shop.models import checkout_channel
+    channel = checkout_channel(attribution)
     try:
         quote = await checkout_quote(repo, user, promo_code=promo_code,
                                      use_bonus=use_bonus, lines=lines, shop=shop, channel=channel)

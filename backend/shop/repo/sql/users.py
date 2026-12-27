@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from shop.repo.base import BonusBalanceConflict
 from shop.repo.sql._common import *  # noqa: F401,F403
 
 
@@ -112,6 +113,38 @@ class UsersMixin:
         await self.s.commit()
         return _user(row)
 
+    async def edit_customers_atomic(
+        self, ids: list[int], *, blocked: bool | None, bonus_delta: Decimal | None, reason: str,
+    ) -> dict[int, tuple[User, bool]]:
+        # Порядок блокувань однаковий для груп, що перетинаються. Баланс
+        # звіряємо під тим самим блокуванням, що й під час оформлення.
+        try:
+            rows = await self.s.scalars(
+                select(m.User).where(m.User.id.in_(ids)).order_by(m.User.id)
+                .with_for_update().execution_options(populate_existing=True)
+            )
+            result = {}
+            for row in rows:
+                block_changed = blocked is not None and row.is_blocked != blocked
+                if block_changed:
+                    row.is_blocked = blocked
+                if bonus_delta:
+                    balance = row.bonus_balance + bonus_delta
+                    if balance < 0:
+                        raise BonusBalanceConflict(
+                            f"На балансі лише {row.bonus_balance} бонусів — більше списати не можна"
+                        )
+                    if balance > Decimal("9999999999.99"):  # Numeric(12, 2)
+                        raise BonusBalanceConflict(f"Перевищено ліміт бонусів клієнта №{row.id}")
+                    row.bonus_balance = balance
+                    self.s.add(m.BonusTx(user_id=row.id, amount=bonus_delta, reason=reason))
+                result[row.id] = (_user(row), block_changed)
+            await self.s.commit()
+            return result
+        except Exception:
+            await self.s.rollback()
+            raise
+
     async def add_bonus(self, user_id, amount, reason, order_id=None) -> None:
         self.s.add(m.BonusTx(user_id=user_id, amount=amount, reason=reason, order_id=order_id))
         await self.s.execute(
@@ -151,6 +184,7 @@ class UsersMixin:
 
         user_row = await self.s.scalar(
             select(m.User).where(m.User.id == row.user_id).with_for_update()
+            .execution_options(populate_existing=True)
         )
         amount = Decimal(str(row.total or 0))
         if user_row and previous == BUSINESS_SALE and normalized != BUSINESS_SALE:
@@ -178,6 +212,7 @@ class UsersMixin:
         try:
             row = await self.s.scalar(
                 select(m.Order).where(m.Order.id == order_id).with_for_update()
+                .execution_options(populate_existing=True)
                 .options(selectinload(m.Order.items), selectinload(m.Order.user))
             )
             if not row:

@@ -7,7 +7,7 @@ const Reviews = lazy(() => import('../growth.jsx').then((m) => ({ default: m.Rev
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
   availability, categoryCovers, categoryPath, subcategoryPath, favoritesStore, historyStore, idFrom, plural, rememberSearch,
-  searchProducts, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
+  searchProducts, tabStorage, toggleFavorite, uah, useCatalog, useConfig, useLoad, useStore, api, date,
 } from '../core.js'
 import { Breadcrumbs, CategoryTile, Empty, ErrorState, Icon, NotFound, Photo, ProductGrid, ReadMore, SkeletonGrid, StockAlert, Text, responsive } from '../ui.jsx'
 import { addAndShow } from '../motion.js'
@@ -177,12 +177,12 @@ const shownKey = (path, search) => 'vapora.shown:' + path + (search ? '?' + sear
 /** Скільки карток розкрито для цього списку; памʼятає це в межах вкладки, щоб «назад» з товару повертав на те саме місце. */
 function useShown(path, search) {
   const key = shownKey(path, search)
-  const read = () => Math.max(PAGE_SIZE, Number(sessionStorage.getItem(key)) || 0)
+  const read = () => Math.max(PAGE_SIZE, Number(tabStorage.get(key)) || 0)
   const [state, setState] = useState(() => ({ key, shown: read() }))
   const shown = state.key === key ? state.shown : read()
   const more = () => {
     const next = shown + PAGE_SIZE
-    sessionStorage.setItem(key, String(next))
+    tabStorage.set(key, String(next))
     setState({ key, shown: next })
   }
   return [shown, more]

@@ -9,7 +9,7 @@ from api.auth import Principal, require_admin, require_staff
 from shop import models as m
 from shop import security_log as security
 from api.schemas import CustomerBulkIn, CustomerOut, CustomerPatch, CustomerPage
-from shop.repo.base import Repository
+from shop.repo.base import BonusBalanceConflict, Repository
 from shop.repo.factory import get_repo
 from shop.services import order_business
 from shop.services.website_identity import _owned_user_ids
@@ -67,6 +67,15 @@ async def export_customers(
     return csv_response(f"customers_{stamp()}.csv", header, rows)
 
 
+async def _edit_customers(repo, ids, *, blocked, bonus_delta, reason):
+    try:
+        return await repo.edit_customers_atomic(
+            ids, blocked=blocked, bonus_delta=bonus_delta, reason=reason,
+        )
+    except BonusBalanceConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/bulk")
 async def bulk_customers(data: CustomerBulkIn, who: Principal = Depends(require_staff),
                          repo: Repository = Depends(get_repo)):
@@ -80,21 +89,20 @@ async def bulk_customers(data: CustomerBulkIn, who: Principal = Depends(require_
             raise HTTPException(403, "Групове нарахування бонусів доступне лише адміністратору")
         if not data.bonus_delta:
             raise HTTPException(422, "Вкажіть, скільки бонусів нарахувати")
+    bonus = data.action == "bonus"
+    blocked = None if bonus else data.action == "block"
+    updated = await _edit_customers(
+        repo, data.ids, blocked=blocked, bonus_delta=data.bonus_delta if bonus else None,
+        reason=data.bonus_reason,
+    )
     changed, skipped = [], []
     for customer_id in dict.fromkeys(data.ids):
-        customer = await repo.get_user(customer_id)
-        if not customer:
+        if customer_id not in updated or (not bonus and not updated[customer_id][1]):
             skipped.append(customer_id)
             continue
-        if data.action == "bonus":
-            await repo.add_bonus(customer_id, data.bonus_delta, data.bonus_reason)
+        if bonus:
             reason = f"бонуси {data.bonus_delta:+} (групово)"
         else:
-            blocked = data.action == "block"
-            if customer.is_blocked == blocked:
-                skipped.append(customer_id)
-                continue
-            await repo.set_blocked(customer_id, blocked)
             reason = ("заблоковано" if blocked else "розблоковано") + " (групово)"
         changed.append(customer_id)
         security.record("security.customer.changed", actor=who.login,
@@ -126,22 +134,17 @@ async def patch_customer(
     customer_id: int, data: CustomerPatch,
     who: Principal = Depends(require_staff), repo: Repository = Depends(get_repo),
 ):
-    customer = await repo.get_user(customer_id)
-    if not customer:
+    updated = await _edit_customers(
+        repo, [customer_id], blocked=data.is_blocked, bonus_delta=data.bonus_delta,
+        reason=data.bonus_reason,
+    )
+    if customer_id not in updated:
         raise HTTPException(404, "Клієнта не знайдено")
-
-    # Списання не може зробити баланс від'ємним: інакше наступне
-    # нарахування мовчки «гасило б» борг, якого покупець не бачив.
-    if data.bonus_delta and data.bonus_delta < 0 and customer.bonus_balance + data.bonus_delta < 0:
-        raise HTTPException(409, f"На балансі лише {customer.bonus_balance} бонусів — більше списати не можна")
-
+    customer, block_changed = updated[customer_id]
     changes = []
-    if data.is_blocked is not None and data.is_blocked != customer.is_blocked:
-        await repo.set_blocked(customer_id, data.is_blocked)
-        changes.append("заблоковано" if data.is_blocked else "розблоковано")
-
+    if block_changed:
+        changes.append("заблоковано" if customer.is_blocked else "розблоковано")
     if data.bonus_delta:
-        await repo.add_bonus(customer_id, data.bonus_delta, data.bonus_reason)
         changes.append(f"бонуси {data.bonus_delta:+}")
 
     if changes:
@@ -150,7 +153,7 @@ async def patch_customer(
         security.record("security.customer.changed", actor=who.login,
                         role=who.role.value, customer=customer_id, reason=", ".join(changes))
     from shop.services.customer_profile import enrich
-    return (await enrich(repo, [await repo.get_user(customer_id)]))[0]
+    return (await enrich(repo, [customer]))[0]
 
 
 @router.get("/{customer_id}/wishlists")

@@ -1,8 +1,8 @@
 import ShippingOffers from '../ShippingOffers'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
-  ApiError, accountStore, api, cartStore, clearCart, productPath, removeLine, session, setQty, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
+  ApiError, accountStore, api, cartStore, clearCart, productPath, removeLine, session, setQty, tabStorage, uah, useCatalog, useConfig, useLoad, useStore, MAX_QTY, date,
 } from '../core.js'
 import { Breadcrumbs, Empty, ErrorState, Icon, Photo, Qty } from '../ui.jsx'
 import { useLeaving } from '../motion.js'
@@ -118,21 +118,22 @@ export function Cart() {
 
 // Чернетка форми у вкладці: переживає оновлення сторінки й перехід на оферту, зникає з вкладкою.
 // Галочки згоди не зберігаються: їх покупець ставить свідомо щоразу.
+const CHECKOUT_KEY = 'vapora.checkout-key'
 const DRAFT_KEY = 'vapora.checkout-draft'
 const DRAFT_FIELDS = ['contact_surname', 'contact_name', 'contact_patronymic', 'contact_phone', 'city', 'address',
   'delivery_method', 'delivery_city_ref', 'delivery_warehouse_ref', 'payment_method', 'comment']
 function readDraft() {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
+    const raw = JSON.parse(tabStorage.get(DRAFT_KEY) || 'null')
     if (!raw || typeof raw !== 'object') return null
     const form = Object.fromEntries(DRAFT_FIELDS.filter((k) => typeof raw.form?.[k] === 'string').map((k) => [k, raw.form[k]]))
     return { form, promo: typeof raw.promo === 'string' ? raw.promo : '', settlement: typeof raw.settlement === 'string' ? raw.settlement : '' }
   } catch { return null }
 }
 function writeDraft(form, promo, settlement) {
-  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ form: Object.fromEntries(DRAFT_FIELDS.map((k) => [k, form[k]])), promo, settlement })) } catch { /* приватний режим */ }
+  tabStorage.set(DRAFT_KEY, JSON.stringify({ form: Object.fromEntries(DRAFT_FIELDS.map((k) => [k, form[k]])), promo, settlement }))
 }
-const clearDraft = () => { try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* приватний режим */ } }
+const clearDraft = () => tabStorage.remove(DRAFT_KEY)
 
 /** Вузький екран (≤ 900 px): підсумок переїжджає з бічної колонки у форму, перед кнопкою. */
 function useNarrow() {
@@ -151,14 +152,14 @@ function useNarrow() {
 /** Клавіатура для списку підказок: стрілки, Enter — вибір, Esc — закрити. */
 function useListKeys(items, open, setOpen, pick) {
   const [active, setActive] = useState(-1)
-  useEffect(() => { setActive(-1) }, [items, open])
+  useLayoutEffect(() => { setActive(-1) }, [items, open])
   function onKeyDown(event) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (!items.length) return
       event.preventDefault()
       setOpen(true)
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive((i) => (i + step + items.length) % items.length)
+      setActive((i) => i < 0 && step < 0 ? items.length - 1 : (i + step + items.length) % items.length)
     } else if (event.key === 'Enter' && open && active >= 0 && items[active]) {
       event.preventDefault()
       pick(items[active])
@@ -240,7 +241,11 @@ export function Checkout() {
   const [whOpen, setWhOpen] = useState(false)
   // Обране відділення з довідника: тип (поштомат) і CityRef для розрахунку доставки.
   const [pickedWh, setPickedWh] = useState(null)
-  const keyRef = useRef(sessionStorage.getItem('vapora.checkout-key') || newKey())
+  const [checkoutKey] = useState(() => {
+    const saved = tabStorage.get(CHECKOUT_KEY)
+    return /^web-[0-9a-f]{32}$/.test(saved || '') ? saved : newKey()
+  })
+  const submitting = useRef(false)
   const delivery = config.data?.delivery
   const { data: defaults } = useLoad(async () => {
     await session()
@@ -274,7 +279,7 @@ export function Checkout() {
     }
   }
   useEffect(() => { if (items.length) requote() }, [JSON.stringify(items)])
-  useEffect(() => { sessionStorage.setItem('vapora.checkout-key', keyRef.current) }, [])
+  useEffect(() => { tabStorage.set(CHECKOUT_KEY, checkoutKey) }, [checkoutKey])
   useEffect(() => { writeDraft(form, promo, citySettlement) }, [form, promo, citySettlement])
   // The destination is one unit. Late defaults must never complete a different city.
   useEffect(() => {
@@ -328,6 +333,7 @@ export function Checkout() {
 
   async function submit(event) {
     event.preventDefault()
+    if (submitting.current) return
     const found = validate(form, delivery)
     setErrors(found)
     if (Object.keys(found).length) {
@@ -336,41 +342,48 @@ export function Checkout() {
       return
     }
     if (!quote || promo !== quote.appliedCode) { await requote(); return }
+    submitting.current = true
     setSending(true); setFailure('')
     // Згода з офертою — текстом над кнопкою, як у Mini App: натискання «Підтвердити» і є згодою.
     const body = { ...form, terms_accepted: true, contact_patronymic: form.contact_patronymic || null, comment: form.comment || null,
       promo_code: promo || null, delivery_city_ref: form.delivery_city_ref || null,
       delivery_warehouse_ref: form.delivery_method === 'warehouse' ? form.delivery_warehouse_ref || null : null,
-      checkout_key: keyRef.current, quote_token: quote.quote_token,
+      checkout_key: checkoutKey, quote_token: quote.quote_token,
       attribution: { source: 'elfar_website', medium: 'website' } }
+    const confirmed = order => Number.isSafeInteger(order?.order_id) && order.order_id > 0
+    let order
     try {
-      const order = await api('/api/web/checkout', { method: 'POST', body })
-      track('purchase')
-      clearCart()
-      clearDraft()
-      sessionStorage.removeItem('vapora.checkout-key')
-      go(`/order/${order.order_id}?new=1`)
+      order = await api('/api/web/checkout', { method: 'POST', body })
+      if (!confirmed(order)) throw new ApiError('Не вдалося підтвердити замовлення. Повторіть спробу.', 0)
     } catch (error) {
       if (error.status === 409) {
         // Ціна, наявність чи знижка змінилися: показуємо новий розрахунок.
         setFailure(`${error.message}. Перевірте оновлений підсумок і підтвердіть ще раз.`)
         await requote()
-      } else if (error.status === 0) {
-        // Звʼязок обірвався: замовлення могло створитися. Ключ той самий — повтор не задублює.
+        return
+      }
+      // Відповідь могла обірватися і після запису замовлення. Перевіряємо
+      // той самий ключ без повторного POST, зокрема при 502/504 від проксі.
+      if (!error.status || error.status >= 500) {
         try {
-          const status = await api(`/api/web/checkout/status?checkout_key=${keyRef.current}`)
-          if (status.found) {
-            track('purchase')
-            sessionStorage.removeItem('vapora.checkout-key')
-            clearDraft()
-            clearCart()
-            go(`/order/${status.order_id}?new=1`)
-            return
-          }
-        } catch { /* лишаємо повідомлення нижче */ }
+          const status = await api(`/api/web/checkout/status?checkout_key=${checkoutKey}`)
+          if (status?.found && confirmed(status)) order = status
+        } catch { /* зберігаємо чернетку й ключ для наступної спроби */ }
+      }
+      if (!confirmed(order)) {
         setFailure(error.message)
-      } else setFailure(error.message)
-    } finally { setSending(false) }
+        return
+      }
+    } finally {
+      submitting.current = false
+      setSending(false)
+    }
+    track('purchase')
+    tabStorage.remove(CHECKOUT_KEY)
+    clearDraft()
+    // Поки запит був у дорозі, інша вкладка могла вже зібрати новий кошик.
+    if (cartStore.get() === cart) clearCart()
+    go(`/order/${order.order_id}?new=1`)
   }
 
   if (!cart.length) return (
