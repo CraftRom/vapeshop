@@ -17,7 +17,7 @@ import { createPhotoCache } from './photoCache'
 // найбільшу копію для кожної картки, і вебвікно Telegram, декодуючи десятки
 // таких фото разом, відкидало частину з них («render_failed» пачками по 6).
 const WIDTHS = [320, 640, 960, 1600]
-const LIMITS = { 'detail-image': 1600, 'detail-thumbnail-image': 320 }
+const LIMITS = { 'detail-image': 1600, 'detail-thumbnail-image': 320, 'store-card-image': 640 }
 const SIZES = { 'detail-image': '100vw', 'detail-thumbnail-image': '80px', 'store-card-image': '50vw' }
 const MEDIA = /^\/media\/((?:(?:products|categories|blog|broadcasts|promo|site|other)\/)?[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|gif))$/i
 
@@ -36,14 +36,28 @@ export function responsive(src, className = '') {
 
 /** Друга спроба після помилки: одна невелика копія без srcset і з іншою
  * адресою, щоб WebKit не взяв той самий зіпсований запис із кешу. */
-export function retrySource(src) {
+export function retrySource(src, width = 640) {
   const media = String(src || '').match(MEDIA)
-  if (media) return `/api/public/media/${media[1]}?w=640&retry=1`
+  if (media) return `/api/public/media/${media[1]}?w=${width}&retry=1`
   if (/^blob:/.test(String(src || ''))) return src
   return String(src || '') + (String(src || '').includes('?') ? '&' : '?') + 'retry=1'
 }
 
 export const RETRY_DELAY_MS = 700
+
+// Старий каталог може ще вказувати на файл з кореня до перенесення в папку.
+// Беремо адресу лише з картки цього ж товару, без пошуку за схожим імʼям.
+async function freshPhoto(src, id) {
+  const media = String(src).match(MEDIA)
+  if (!id || !media || media[1].includes('/')) return src
+  try {
+    const product = await api.product(id)
+    if (product?.id === id && MEDIA.test(product.photo_url)) return product.photo_url
+  } catch {
+    // Остання спроба зі старою адресою залишається доступною.
+  }
+  return src
+}
 
 /** Адреса для журналу: наші шляхи повністю, чужі — без параметрів (підписи). */
 function logSource(src) {
@@ -64,14 +78,18 @@ export function Photo({ product, className = 'product-photo', loading = 'lazy' }
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const retryTimer = useRef(null)
+  const [replacement, setReplacement] = useState(null)
 
-  useEffect(() => () => clearTimeout(retryTimer.current), [])
+  useEffect(() => () => {
+    clearTimeout(retryTimer.current)
+    retryTimer.current = null
+  }, [product.id, product.photo_url, product.has_photo])
 
   useEffect(() => {
     setBlobUrl(null)
     setFailed(false)
     setAttempt(0)
-    clearTimeout(retryTimer.current)
+    setReplacement(null)
     // has_photo приходить із ProductOut. Без цієї перевірки кожен товар без
     // картинки робив зайвий GET /photo → 404, що засмічувало мережу й журнал.
     if (product.photo_url || !product.has_photo) return undefined
@@ -101,13 +119,13 @@ export function Photo({ product, className = 'product-photo', loading = 'lazy' }
   }, [product.id, product.photo_url, product.has_photo])
 
   if (!product.has_photo && !product.photo_url) return null
-  const src = product.photo_url || blobUrl
+  const src = replacement || product.photo_url || blobUrl
   if (failed) return null
   if (!src) return <div className={`${className} skeleton`} />
 
   const attrs = attempt === 0
     ? (product.photo_url ? responsive(src, className) : { src })
-    : { src: retrySource(src) }
+    : { src: className === 'store-card-image' ? retrySource(src, 320) : retrySource(src) }
   return (
     <img
       key={attempt}
@@ -121,7 +139,14 @@ export function Photo({ product, className = 'product-photo', loading = 'lazy' }
         if (attempt === 0) {
           // Перша помилка на iOS здебільшого тимчасова: пробуємо ще раз
           // меншою копією, а не ховаємо фото одразу.
-          retryTimer.current = setTimeout(() => setAttempt(1), RETRY_DELAY_MS)
+          if (retryTimer.current !== null) return
+          const timer = setTimeout(async () => {
+            const fresh = await freshPhoto(src, product.id)
+            if (retryTimer.current !== timer) return
+            setReplacement(fresh)
+            setAttempt(1)
+          }, RETRY_DELAY_MS + Math.random() * 400)
+          retryTimer.current = timer
           return
         }
         setFailed(true)

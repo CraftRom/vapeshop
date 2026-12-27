@@ -52,7 +52,8 @@ _THROTTLE_AFTER = re.compile(r"after\s+([0-9]+(?:\.[0-9]+)?)\s*sec", re.I)
 # Відмова через сам ключ (прострочений, недійсний). Таке не минає саме:
 # у грудні ключ пролежав простроченим кілька днів, і про це ніхто не знав,
 # бо в журналі це лише warning.
-_KEY_PROBLEM = re.compile(r"api\s*key|apikey|ключ", re.I)
+_KEY_PROBLEM = re.compile(r"\bapi[ _-]*key\b|\bключ(?:а|ем|у)?\b", re.I)
+KEY_RECHECK_SECONDS = 300
 KEY_ALERT_INTERVAL = 6 * 3600
 _key_alert_at: float | None = None
 
@@ -98,6 +99,14 @@ class NovaPoshtaUnavailable(NovaPoshtaError):
 
 class NovaPoshtaRejected(NovaPoshtaError):
     """Перевізник відповів, але відмовив саме цьому запиту."""
+
+
+class NovaPoshtaKeyRejected(NovaPoshtaRejected):
+    """Зміна параметрів адреси не допоможе, доки ключ не прийнято."""
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 @dataclass
@@ -150,6 +159,8 @@ class Warehouse:
 
 _cache: dict[str, tuple[float, list | dict]] = {}
 _locks = WeakValueDictionary()
+_disk_retry_at = 0.0
+_key_rejected_until: dict[str, float] = {}
 _provider_unavailable_until: dict[str, float] = {}
 
 
@@ -160,10 +171,13 @@ def reset_cache() -> None:
     старим ключем, і людина, яка щойно вписала новий, вирішила б, що він
     не застосувався.
     """
+    global _disk_retry_at
+    _disk_retry_at = 0.0
     _cache.clear()
     _disk_cache("")
     _locks.clear()
     _provider_unavailable_until.clear()
+    _key_rejected_until.clear()
     global _key_alert_at
     _key_alert_at = None
 
@@ -236,15 +250,28 @@ def _scope(api_key):
     return hashlib.sha256(api_key.encode()).hexdigest()[:16]
 
 
+def _check_pause(scope: str) -> None:
+    now = time.monotonic()
+    for deadlines, error in ((_key_rejected_until, NovaPoshtaKeyRejected),
+                             (_provider_unavailable_until, NovaPoshtaUnavailable)):
+        remaining = deadlines.get(scope, 0) - now
+        if remaining > 0:
+            raise error("Довідник Нової пошти тимчасово недоступний",
+                        retry_after=math.ceil(remaining))
+        deadlines.pop(scope, None)
+
+
+def _pause_provider(scope: str, delay: int) -> int:
+    now = time.monotonic()
+    until = max(_provider_unavailable_until.get(scope, 0), now + delay)
+    _provider_unavailable_until[scope] = until
+    return math.ceil(until - now)
+
+
 async def _call(api_key: str, model: str, method: str, properties: dict) -> list[dict]:
     if not api_key:
         raise NovaPoshtaError("Ключ API Нової пошти не заданий у налаштуваннях")
     scope = _scope(api_key)
-    remaining = _provider_unavailable_until.get(scope, 0) - time.monotonic()
-    if remaining > 0:
-        raise NovaPoshtaUnavailable("Довідник Нової пошти тимчасово недоступний",
-                                    retry_after=math.ceil(remaining))
-
     payload = {
         "apiKey": api_key,
         "modelName": model,
@@ -252,6 +279,7 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         "methodProperties": properties,
     }
     for throttled in range(THROTTLE_RETRIES + 1):
+        _check_pause(scope)
         data = await _post_with_retry(payload, scope, model, method)
         detail = _rejection(data, api_key)
         if detail is None or not _THROTTLE.search(detail):
@@ -259,11 +287,14 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         # Ліміт частоти перевізника — не відмова саме цьому запиту. Раніше
         # пошук відділень одразу пробував наступний варіант (SettlementRef,
         # WarehouseId), ще більше перевищував ліміт і віддавав покупцю 502.
-        if throttled == THROTTLE_RETRIES:
-            log.warning("novaposhta.throttled %s.%s: %s", model, method, detail)
-            raise NovaPoshtaUnavailable("Нова пошта просить повторити запит трохи пізніше", retry_after=1)
         match = _THROTTLE_AFTER.search(detail)
-        pause = min(THROTTLE_MAX_DELAY, float(match.group(1)) if match else 0.5) * (throttled + 1)
+        requested = min(3600, float(match.group(1))) if match else 0.5
+        if throttled == THROTTLE_RETRIES or requested > THROTTLE_MAX_DELAY:
+            delay = _pause_provider(scope, max(3, math.ceil(requested)))
+            log.warning("novaposhta.throttled %s.%s: %s", model, method, detail)
+            raise NovaPoshtaUnavailable("Нова пошта просить повторити запит трохи пізніше",
+                                        retry_after=delay)
+        pause = min(THROTTLE_MAX_DELAY, max(0.5, requested) * (throttled + 1))
         log.info("novaposhta.throttle_wait %s.%s: %.1fs", model, method, pause)
         await asyncio.sleep(pause)
 
@@ -273,7 +304,9 @@ async def _call(api_key: str, model: str, method: str, properties: dict) -> list
         # «перевищено ліміт», а це різні дії адміністратора.
         log.warning("novaposhta.rejected %s.%s: %s", model, method, detail)
         if _KEY_PROBLEM.search(detail):
+            _key_rejected_until[scope] = time.monotonic() + KEY_RECHECK_SECONDS
             _alert_key_problem(detail)
+            raise NovaPoshtaKeyRejected(f"Нова пошта відмовила: {detail}", KEY_RECHECK_SECONDS)
         raise NovaPoshtaRejected(f"Нова пошта відмовила: {detail}")
 
     result = data.get('data')
@@ -298,7 +331,9 @@ def _rejection(data, api_key: str) -> str | None:
     reasons = []
     for field in ("errors", "warnings", "info"):
         value = (data or {}).get(field)
-        if isinstance(value, list):
+        if isinstance(value, str) and value:
+            reasons.append(value)
+        elif isinstance(value, list):
             reasons += [str(v) for v in value if v]
         elif isinstance(value, dict):
             reasons += [str(v) for v in value.values() if v]
@@ -309,7 +344,6 @@ async def _post_with_retry(payload: dict, scope: str, model: str, method: str):
     for attempt in (1, 2):
         try:
             data = await _post(payload)
-            _provider_unavailable_until.pop(scope, None)
             break
         except (httpx.HTTPError, NovaPoshtaError) as exc:
             # Одиничний обрив з'єднання або 502/503 перевізника трапляється
@@ -323,12 +357,13 @@ async def _post_with_retry(payload: dict, scope: str, model: str, method: str):
             if retryable:
                 log.info("novaposhta.retry %s.%s: %s", model, method, type(exc).__name__)
                 await asyncio.sleep(RETRY_DELAY_SECONDS)
+                _check_pause(scope)
                 continue
             delay = OUTAGE_COOLDOWN_SECONDS
             if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
                 from shop.http_utils import retry_after_seconds
                 delay = max(delay, retry_after_seconds(exc.response.headers.get('Retry-After'), default=60))
-            _provider_unavailable_until[scope] = time.monotonic() + delay
+            delay = _pause_provider(scope, delay)
             # Мережа лягла або перевізник віддав 5xx. Для покупця це не
             # відрізняється від «нічого не знайшлося», але в журналі має
             # лишитися саме причина, інакше шукатимемо помилку в себе.
@@ -357,6 +392,9 @@ def _cache_file():
 
 def _disk_cache(key: str, value: dict | None = None):
     """Спільний кеш довідника. Помилка диска не блокує оформлення."""
+    global _disk_retry_at
+    if key and time.monotonic() < _disk_retry_at:
+        return None
     try:
         _cache_file().parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(_cache_file(), timeout=0.5)) as db, db:
@@ -403,6 +441,11 @@ def _disk_cache(key: str, value: dict | None = None):
                        "(SELECT rowid FROM addresses ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                        (4096,))
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
+        # Після відмови диска використовуємо памʼять. Зіпсований окремий
+        # рядок чи коротке блокування SQLite не вимикають весь кеш.
+        if isinstance(exc, OSError) or getattr(exc, "sqlite_errorcode", None) in (
+                sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY):
+            _disk_retry_at = time.monotonic() + OUTAGE_COOLDOWN_SECONDS
         log.warning("novaposhta.disk_cache_error %s: %s (%s)", type(exc).__name__, exc, _cache_file().parent)
 
 
@@ -593,6 +636,9 @@ async def warehouses(api_key: str, city_ref: str, settlement_ref: str = "",
                         props = {**ref_props, **variant, "Page": str(page), "Limit": str(limit)}
                         try:
                             rows = await _call(api_key, "Address", "getWarehouses", props)
+                        except NovaPoshtaKeyRejected as exc:
+                            last_error = exc
+                            break
                         except NovaPoshtaRejected as exc:
                             # Відмова стосується саме цього запиту: для сіл
                             # CityRef часто «невалідний», а SettlementRef
@@ -622,9 +668,10 @@ async def warehouses(api_key: str, city_ref: str, settlement_ref: str = "",
                             best_rows = rows
                             provider_has_more = page_full
                             break
-                    if best_rows or isinstance(last_error, NovaPoshtaUnavailable):
+                    if best_rows or isinstance(last_error, (NovaPoshtaUnavailable, NovaPoshtaKeyRejected)):
                         break
-                if best_rows or (answered and isinstance(last_error, NovaPoshtaRejected)):
+                if best_rows or (answered and isinstance(last_error, NovaPoshtaRejected)
+                                 and not isinstance(last_error, NovaPoshtaKeyRejected)):
                     # Хоч один варіант відповів: «нічого не знайдено» чесніше
                     # за помилку з іншого варіанта.
                     last_error = None

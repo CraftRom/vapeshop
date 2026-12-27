@@ -43,3 +43,23 @@ test('unhandled promise rejections are reported, aborted requests are not', asyn
     assert.equal(logs(app)[0].body.message, 'quote failed')
   } finally { app.close() }
 })
+
+test('a rejected promise includes only the source location of a local bundle', async () => {
+  const app = mount()
+  try {
+    await waitFor(() => app.document.querySelector('h1'))
+    const event = new app.window.Event('unhandledrejection')
+    const reason = new Error('missing field')
+    reason.stack = [
+      'Error: missing field',
+      '    at foreign (https://external.example/assets/vendor.js:22:5)',
+      '    at render (https://vapora.example/assets/index-X_01.js?secret=hidden:7:42)',
+    ].join('\n')
+    event.reason = reason
+    app.window.dispatchEvent(event)
+    await waitFor(() => logs(app).length === 1)
+    const { body } = logs(app)[0]
+    assert.deepEqual(body.details, { file: '/assets/index-X_01.js', line: 7, column: 42 })
+    assert.doesNotMatch(JSON.stringify(body), /external\.example|hidden:7|secret=|at render/)
+  } finally { app.close() }
+})

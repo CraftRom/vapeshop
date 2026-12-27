@@ -55,8 +55,8 @@ const frames = [
 let readIndex = 0
 const reader = { async read() { if (readIndex >= frames.length) return {done:true}; const size = readIndex % 4 + 1; const slice = frames.slice(readIndex, readIndex + size); readIndex += slice.length; return { done: false, value: encoder.encode(slice) } } }
 const fakeFetch = async () => ({ok:true,status:200,body:{getReader:()=>reader}})
-const consume = new Function('getToken','BASE','window','fetch','TextDecoder','ApiError', `${fn}\nreturn consumeOrderEvents`)(
-  () => true, '/api', { location:{origin:'https://elfar.example'} }, fakeFetch, TextDecoder, Error,
+const consume = new Function('getToken','BASE','window','fetch','TextDecoder','ApiError','sessionRevision', `${fn}\nreturn consumeOrderEvents`)(
+  () => true, '/api', { location:{origin:'https://elfar.example'} }, fakeFetch, TextDecoder, Error, 1,
 )
 const orderEvents=[], supportEvents=[]
 await consume(payload => orderEvents.push(payload), {aborted:false}, payload => supportEvents.push(payload))

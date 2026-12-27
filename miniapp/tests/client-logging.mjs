@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const logger = fs.readFileSync('src/logger.js', 'utf8')
@@ -50,3 +51,22 @@ check(fs.readFileSync('src/main.jsx', 'utf8').includes('authBridged: Boolean(ini
 
 console.log(`\nЖУРНАЛ ВІТРИНИ: ${failed ? `ПРОВАЛЕНО: ${failed}` : 'усе витримано'}`)
 if (failed) process.exit(1)
+
+// Виконуємо ті самі функції, що готують src та srcset у WebView.
+const calls = []
+const images = new Function('api', `
+  ${photo.slice(photo.indexOf('const WIDTHS'), photo.indexOf('function logSource')).replaceAll('export ', '')}
+  return { responsive, retrySource, freshPhoto }
+`)({ product: async (id) => {
+  calls.push(id)
+  return { id: 42, photo_url: '/media/products/current.webp' }
+} })
+const oldURL = '/media/old-0123456789ab.webp'
+const newURL = await images.freshPhoto(oldURL, 42)
+assert.equal(newURL, '/media/products/current.webp')
+assert.equal(await images.freshPhoto(newURL, 42), newURL)
+assert.equal(await images.freshPhoto(oldURL, 41), oldURL)
+assert.deepEqual(calls, [42, 41])
+assert.equal(images.retrySource(newURL, 320), '/api/public/media/products/current.webp?w=320&retry=1')
+assert.doesNotMatch(images.responsive(newURL, 'store-card-image').srcSet, /960w|1600w/)
+assert.match(images.responsive(newURL, 'detail-image').srcSet, /1600w/)

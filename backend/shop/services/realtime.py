@@ -19,6 +19,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, aclosing
 from urllib.parse import quote
 
 from shop.config import settings
@@ -27,6 +28,7 @@ log = logging.getLogger(__name__)
 
 CHANNEL = "elfar:orders:realtime:v1"
 HEARTBEAT_SECONDS = 15.0
+RECONNECT_SECONDS = 30.0
 
 # In-process fallback для локального запуску без Redis. У production основний
 # канал Redis, бо API/bot/scheduler живуть у різних контейнерах.
@@ -105,21 +107,43 @@ def emit_support_changed(thread_id: int, *, direction: str = 'update') -> None:
 
 
 async def _publish_payload(payload: dict) -> None:
+    # Після збою підписник ще може слухати лише локальну чергу, навіть
+    # коли Redis вже приймає публікації. Підписки взаємовиключні.
+    await _publish_local(payload)
     url = _redis_url()
     if not url:
-        await _publish_local(payload)
         return
     try:
+        from shop.redis_dns import ensure_resolvable
         import redis.asyncio as redis
+        from redis.asyncio.retry import Retry
+        from redis.backoff import NoBackoff
+        from redis import exceptions
+
+        # Повторюємо лише інвалідацію з тим самим eventId, у межах
+        # спільного бюджету для DNS, підключення і надсилання.
         client = redis.from_url(url, encoding="utf-8", decode_responses=True,
-                                socket_connect_timeout=0.4, socket_timeout=0.6, health_check_interval=30)
-        try:
-            await client.publish(CHANNEL, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-        finally:
-            await client.aclose()
+                                socket_connect_timeout=0.4, socket_timeout=0.6,
+                                retry=Retry(NoBackoff(), 0))
+        async with aclosing(client):
+            async with asyncio.timeout(1.5):
+                for attempt in range(2):
+                    try:
+                        await ensure_resolvable(url, 0.4)
+                        await client.publish(CHANNEL, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+                        return
+                    except exceptions.AuthenticationError:
+                        raise
+                    except (ConnectionError, exceptions.ConnectionError, exceptions.TimeoutError):
+                        if attempt:
+                            raise
+                        await asyncio.sleep(0.05)
     except Exception as exc:
-        await _publish_local(payload)
-        log.warning("Redis realtime publish failed: %s", exc)
+        log.warning(
+            "Redis не прийняв live-подію %s: %s", payload["kind"], type(exc).__name__,
+            extra={"event": "realtime.publish.failed", "orderId": payload.get("orderId"),
+                   "errorType": type(exc).__name__},
+        )
 
 
 async def publish_order_changed(
@@ -131,38 +155,7 @@ async def publish_order_changed(
 ) -> None:
     """Best-effort подія після успішного COMMIT замовлення."""
     payload = _event("order.created" if created else "order.changed", order_id, user_id, fields)
-    url = _redis_url()
-    if not url:
-        await _publish_local(payload)
-        return
-
-    try:
-        from shop.redis_dns import ensure_resolvable
-        await ensure_resolvable(url, 0.4)
-        import redis.asyncio as redis
-
-        client = redis.from_url(
-            url,
-            encoding="utf-8",
-            decode_responses=True,
-            socket_connect_timeout=0.4,
-            socket_timeout=0.6,
-            health_check_interval=30,
-        )
-        try:
-            await client.publish(CHANNEL, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-        finally:
-            await client.aclose()
-    except Exception as exc:
-        # Redis не має права затримати/зірвати зміну статусу. У процесі API
-        # local fallback усе одно дасть live-update вкладкам цього інстансу.
-        await _publish_local(payload)
-        log.warning(
-            "Live-подію замовлення %s не вдалося відправити через Redis: %s",
-            order_id,
-            exc,
-            extra={"event": "realtime.publish.failed", "orderId": order_id},
-        )
+    await _publish_payload(payload)
 
 
 def emit_order_changed(
@@ -216,16 +209,27 @@ async def subscribe_order_events() -> AsyncIterator[dict | None]:
     Назва функції збережена для старих клієнтів, які читали лише замовлення.
     """
     url = _redis_url()
-    if not url:
-        local_stream = _local_events()
-        try:
-            async for item in local_stream:
+    while True:
+        if url:
+            try:
+                async with aclosing(_redis_events(url)) as stream:
+                    async for item in stream:
+                        yield item
+            except Exception as exc:
+                log.warning(
+                    "Redis live-stream недоступний, використовую local fallback: %s",
+                    type(exc).__name__, extra={"event": "realtime.subscribe.fallback"},
+                )
+        reconnect_at = time.monotonic() + RECONNECT_SECONDS
+        async with aclosing(_local_events()) as local:
+            async for item in local:
                 yield item
-        finally:
-            await local_stream.aclose()
-        return
+                if url and time.monotonic() >= reconnect_at:
+                    break
 
-    try:
+
+async def _redis_events(url: str) -> AsyncIterator[dict | None]:
+    async with AsyncExitStack() as stack:
         from shop.redis_dns import ensure_resolvable
         await ensure_resolvable(url, 1.0)
         import redis.asyncio as redis
@@ -238,43 +242,24 @@ async def subscribe_order_events() -> AsyncIterator[dict | None]:
             socket_timeout=None,
             health_check_interval=30,
         )
+        stack.push_async_callback(client.aclose)
         pubsub = client.pubsub(ignore_subscribe_messages=True)
+        stack.push_async_callback(pubsub.aclose)
         await pubsub.subscribe(CHANNEL)
-        try:
-            while True:
-                message = await pubsub.get_message(
-                    ignore_subscribe_messages=True,
-                    timeout=HEARTBEAT_SECONDS,
-                )
-                if not message:
-                    yield None
-                    continue
-                raw = message.get("data")
-                if not isinstance(raw, str):
-                    continue
-                try:
-                    payload = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(payload, dict) and (payload.get("orderId") or payload.get("threadId")):
-                    yield payload
-        finally:
+        while True:
+            message = await pubsub.get_message(
+                ignore_subscribe_messages=True,
+                timeout=HEARTBEAT_SECONDS,
+            )
+            if not message:
+                yield None
+                continue
+            raw = message.get("data")
+            if not isinstance(raw, str):
+                continue
             try:
-                await pubsub.unsubscribe(CHANNEL)
-            finally:
-                await pubsub.aclose()
-                await client.aclose()
-    except asyncio.CancelledError:
-        raise
-    except Exception as exc:
-        log.warning(
-            "Redis live-stream недоступний, використовую local fallback: %s",
-            exc,
-            extra={"event": "realtime.subscribe.fallback"},
-        )
-        local_stream = _local_events()
-        try:
-            async for item in local_stream:
-                yield item
-        finally:
-            await local_stream.aclose()
+                payload = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict) and (payload.get("orderId") or payload.get("threadId")):
+                yield payload

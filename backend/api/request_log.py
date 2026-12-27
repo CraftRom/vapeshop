@@ -154,12 +154,17 @@ class RequestLogMiddleware:
         actor, actor_role = _identify(request)
 
         status = 500
+        seo_redirect = False
 
         async def send_with_id(message: Message) -> None:
-            nonlocal status
+            nonlocal status, seo_redirect
             if message["type"] == "http.response.start":
                 status = message["status"]
-                MutableHeaders(scope=message)["X-Request-Id"] = request_id
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-Id"] = request_id
+                # nginx auth_request перетворює саме цю відповідь на 301.
+                seo_redirect = (status == 401 and request.url.path == "/api/public/seo/exists"
+                                and bool(headers.get("X-Seo-Redirect")))
             await send(message)
 
         try:
@@ -177,7 +182,7 @@ class RequestLogMiddleware:
             quiet = request.url.path.startswith(QUIET_PATHS)
             log.log(
                 logging.DEBUG if (quiet and status < 400) else
-                logging.INFO if status in EXPECTED_STATUS.get(request.url.path, ()) else
+                logging.INFO if seo_redirect or status in EXPECTED_STATUS.get(request.url.path, ()) else
                 logging.WARNING if status >= 400 else logging.INFO,
                 "%s %s → %s", request.method, safe_path(request.url.path), status,
                 extra={

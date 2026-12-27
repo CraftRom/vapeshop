@@ -100,7 +100,8 @@ async function run(device) {
   const button = page.locator('.checkout-submit button')
   check(await button.count() === 1, label('кнопка «Підтвердити замовлення» є у формі'))
   await button.scrollIntoViewIfNeeded()
-  await page.waitForTimeout(150)
+  // Перевіряємо і після відкладеної прокрутки поля при появі клавіатури.
+  await page.waitForTimeout(500)
   const box = await button.boundingBox()
   const viewport = page.viewportSize()
   check(box && box.y >= 0 && box.y + box.height <= viewport.height + 1, label('кнопку можна прокрутити в межі екрана'))

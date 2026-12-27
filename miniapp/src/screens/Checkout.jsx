@@ -262,6 +262,9 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
     bonus: [config.bonus_enabled, config.bonus_max_percent],
   })
   useEffect(() => {
+    // Після втрати відповіді кошик на сервері вже може бути порожнім.
+    // Перевіряємо попереднє замовлення з його ключем, без нового розрахунку.
+    if (replayPending || !cart?.lines?.length) return undefined
     let alive = true
     setQuoteState((previous) => ({ ...previous, input: '', error: '' }))
     api.checkoutQuote({ promo_code: promoCode, use_bonus: form.use_bonus })
@@ -272,7 +275,7 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
         if (alive) setQuoteState((previous) => ({ ...previous, input: '', error: err.message }))
       })
     return () => { alive = false }
-  }, [quoteInput, quoteRetry])
+  }, [quoteInput, quoteRetry, replayPending])
   const quoteReady = quoteState.input === quoteInput && Boolean(quoteState.data?.quote_token)
 
   // Довідник Нової пошти. Обраний пункт тримаємо окремо від форми: щоб
@@ -1059,7 +1062,9 @@ export function Checkout({ config, cart, profile, onDone, onLegal, onBack, initi
       </section>
 
       <div className="summary">
-        {!quoteReady && (
+        {replayPending && <p role="status" className="field-note">Натисніть «Перевірити замовлення», щоб дізнатися результат. Зміни у формі до нього не застосуються.</p>}
+        {!replayPending && !cart?.lines?.length && <p role="status">Кошик порожній. Поверніться до каталогу.</p>}
+        {!replayPending && cart?.lines?.length > 0 && !quoteReady && (
           <div role="status" className="field-note">
             {quoteState.error || 'Оновлюємо суму замовлення…'}
             {quoteState.error && <button className="secondary" onClick={() => setQuoteRetry((value) => value + 1)}>Повторити розрахунок</button>}

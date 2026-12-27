@@ -198,21 +198,36 @@ export default function App() {
    * затримкою на анімацію клавіатури: до неї вікно ще старої висоти.
    */
   useEffect(() => {
-    const typing = (node) => Boolean(node) && (
-      node.tagName === 'INPUT' || node.tagName === 'TEXTAREA'
-    )
+    let pending
+    const typing = (node) => node?.tagName === 'TEXTAREA' ||
+      (node?.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'file'].includes(node.type))
+    const cancelReveal = () => clearTimeout(pending)
     const reveal = () => {
       const node = document.activeElement
       if (!typing(node)) return
+      const rect = node.getBoundingClientRect()
+      const top = window.visualViewport?.offsetTop || 0
+      const bottom = top + (window.visualViewport?.height || window.innerHeight)
+      if (rect.top >= top && rect.bottom <= bottom) return
       node.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }
-    const revealSoon = (e) => {
-      if (typing(e.target)) setTimeout(reveal, 320)
+    const revealSoon = ({ target }) => {
+      cancelReveal()
+      if (!typing(target)) return
+      // Поки відкривалася клавіатура, людина вже могла перейти до
+      // іншого поля чи прокрутити форму до кнопки підтвердження.
+      const startY = window.scrollY
+      pending = setTimeout(() => {
+        if (target === document.activeElement && window.scrollY === startY) reveal()
+      }, 320)
     }
     document.addEventListener('focusin', revealSoon)
+    document.addEventListener('focusout', cancelReveal)
     window.visualViewport?.addEventListener('resize', reveal)
     return () => {
+      cancelReveal()
       document.removeEventListener('focusin', revealSoon)
+      document.removeEventListener('focusout', cancelReveal)
       window.visualViewport?.removeEventListener('resize', reveal)
     }
   }, [])
@@ -358,6 +373,7 @@ export default function App() {
     let retryTimer = null
     let refreshTimer = null
     let retryMs = 1000
+    let retryAt = 0
 
     const refreshOrderState = async () => {
       if (stopped || liveRefreshRef.current || document.hidden || navigator.onLine === false || !isMiniAppActive()) return
@@ -383,7 +399,7 @@ export default function App() {
     const scheduleReconnect = () => {
       if (stopped || document.hidden || navigator.onLine === false || !isMiniAppActive()) return
       if (retryTimer) clearTimeout(retryTimer)
-      retryTimer = setTimeout(connect, retryMs)
+      retryTimer = setTimeout(connect, Math.max(retryMs, retryAt - Date.now()))
       retryMs = Math.min(15000, retryMs * 2)
     }
 
@@ -395,16 +411,24 @@ export default function App() {
     const connect = async () => {
       if (stopped || document.hidden || navigator.onLine === false || !isMiniAppActive()) return
       stopConnection()
-      controller = new AbortController()
+      if (Date.now() < retryAt) {
+        scheduleReconnect()
+        return
+      }
+      const current = new AbortController()
+      controller = current
       try {
-        await consumeOrderEvents(onOrder, controller.signal)
+        await consumeOrderEvents(onOrder, current.signal)
+        if (controller !== current || current.signal.aborted) return
         retryMs = 1000
       } catch (err) {
+        if (controller !== current || current.signal.aborted) return
+        if (err?.retryAfter) retryAt = Date.now() + Math.min(err.retryAfter, 3600) * 1000
         if (err?.name === 'AbortError' || stopped || err?.authFailure || err?.status === 401) return
         // Telegram/Android обриває довгі fetch під час згортання WebView.
         // Якщо стан змінився вже після старту read(), це очікуване закриття,
         // а не збій realtime.
-        if (!document.hidden && navigator.onLine !== false) {
+        if (!document.hidden && navigator.onLine !== false && isMiniAppActive()) {
           clientLog('storefront.orders.realtime_disconnected', {
             level: 'warning', message: err?.message || 'Realtime connection failed',
             status: err?.status || null,
