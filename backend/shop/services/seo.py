@@ -665,6 +665,7 @@ async def _home_keywords(repo, ctx: Context, meta: dict) -> None:
 
 
 async def head_for(repo, raw_path: str) -> str:
+    from shop.config import settings
     from shop.services.shop_settings import get_shop_settings
     ctx = Context(await get_shop_settings(repo))
     path = _clean(raw_path)
@@ -695,6 +696,8 @@ async def head_for(repo, raw_path: str) -> str:
     if meta is None:
         meta = {"title": ctx.title("Сторінку не знайдено"), "noindex": True,
                 "description": "Перевірте адресу або поверніться на головну."}
+    if settings.staging:
+        meta["noindex"] = True
     return render(meta, ctx)
 
 

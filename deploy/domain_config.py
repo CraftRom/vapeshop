@@ -14,13 +14,18 @@ def domain(value):
     return value
 
 
-def load(path):
+def env_values(path):
     values = {}
     for line in Path(path).read_text().splitlines():
         line = line.strip()
         if line and not line.startswith('#') and '=' in line:
             key, val = line.split('=', 1)
             values[key.strip()] = val.strip().strip('\"\'')
+    return values
+
+
+def load(path):
+    values = env_values(path)
     parsed = urlsplit(values.get('PUBLIC_URL', ''))
     if parsed.scheme not in ('http', 'https') or parsed.username or parsed.password or parsed.port not in (None, 80, 443):
         raise ValueError('PUBLIC_URL must be an HTTP(S) domain URL without credentials or custom port')
@@ -35,12 +40,8 @@ def load(path):
 
 def load_site(path):
     """Optional public website domain (SITE_DOMAIN); '' when the site is not deployed."""
-    for line in Path(path).read_text().splitlines():
-        line = line.strip()
-        if line.startswith('SITE_DOMAIN=') :
-            value = line.split('=', 1)[1].strip().strip('"\'')
-            return domain(value) if value else ''
-    return ''
+    value = env_values(path).get('SITE_DOMAIN', '')
+    return domain(value) if value else ''
 
 
 # The Vapora website lives on its own domain. Only the storefront APIs
