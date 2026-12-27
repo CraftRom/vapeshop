@@ -150,3 +150,21 @@ async def test_maintenance_job_heartbeat_survives_write_failure(monkeypatch):
     await asyncio.wait_for(worker.job_pulse(store, stop, interval=0.01), 2)
     failure.assert_called_once()
     assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_failed_volume_does_not_disable_destination_checks_on_new_volume(directory, monkeypatch, tmp_path):
+    first = tmp_path / 'first'
+    first.mkdir()
+    (first / 'cache').write_text('unavailable')
+    monkeypatch.setattr(np, 'DATA_ROOT', first)
+    np._disk_cache('scope:streets:old')
+    monkeypatch.setattr(np, 'DATA_ROOT', tmp_path / 'second')
+    post = AsyncMock(return_value={'success': True, 'data': [
+        {'Ref': 'wh1', 'Number': '1', 'CityRef': 'kyiv', 'Description': 'Відділення №1'}
+    ]})
+    monkeypatch.setattr(np, '_post', post)
+    await np.warehouses('key-a', 'kyiv')
+    np._cache.clear()
+    assert await np.cached_warehouse_city('key-a', 'wh1') == 'kyiv'
+    assert await np.cached_warehouse_city('key-b', 'wh1') is None

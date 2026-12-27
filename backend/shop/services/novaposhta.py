@@ -24,6 +24,7 @@ from urllib.parse import urljoin, urlsplit
 from weakref import WeakValueDictionary
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
 
 import httpx
 
@@ -159,7 +160,7 @@ class Warehouse:
 
 _cache: dict[str, tuple[float, list | dict]] = {}
 _locks = WeakValueDictionary()
-_disk_retry_at = 0.0
+_disk_retry_at: dict[Path, float] = {}
 _key_rejected_until: dict[str, float] = {}
 _provider_unavailable_until: dict[str, float] = {}
 
@@ -171,8 +172,7 @@ def reset_cache() -> None:
     старим ключем, і людина, яка щойно вписала новий, вирішила б, що він
     не застосувався.
     """
-    global _disk_retry_at
-    _disk_retry_at = 0.0
+    _disk_retry_at.clear()
     _cache.clear()
     _disk_cache("")
     _locks.clear()
@@ -392,12 +392,14 @@ def _cache_file():
 
 def _disk_cache(key: str, value: dict | None = None):
     """Спільний кеш довідника. Помилка диска не блокує оформлення."""
-    global _disk_retry_at
-    if key and time.monotonic() < _disk_retry_at:
+    # Збій одного тому не повинен завадити запису зв’язку між
+    # відділенням і містом у новому каталозі після зміни сховища.
+    path = _cache_file()
+    if key and time.monotonic() < _disk_retry_at.get(path, 0.0):
         return None
     try:
-        _cache_file().parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(_cache_file(), timeout=0.5)) as db, db:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(path, timeout=0.5)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS addresses "
                        "(id TEXT PRIMARY KEY, saved REAL NOT NULL, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS warehouse_cities "
@@ -445,8 +447,8 @@ def _disk_cache(key: str, value: dict | None = None):
         # рядок чи коротке блокування SQLite не вимикають весь кеш.
         if isinstance(exc, OSError) or getattr(exc, "sqlite_errorcode", None) in (
                 sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY):
-            _disk_retry_at = time.monotonic() + OUTAGE_COOLDOWN_SECONDS
-        log.warning("novaposhta.disk_cache_error %s: %s (%s)", type(exc).__name__, exc, _cache_file().parent)
+            _disk_retry_at[path] = time.monotonic() + OUTAGE_COOLDOWN_SECONDS
+        log.warning("novaposhta.disk_cache_error %s: %s (%s)", type(exc).__name__, exc, path.parent)
 
 
 def _warehouse_city(scope: str, ref: str) -> str | None:
