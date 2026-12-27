@@ -70,3 +70,32 @@ assert.deepEqual(calls, [42, 41])
 assert.equal(images.retrySource(newURL, 320), '/api/public/media/products/current.webp?w=320&retry=1')
 assert.doesNotMatch(images.responsive(newURL, 'store-card-image').srcSet, /960w|1600w/)
 assert.match(images.responsive(newURL, 'detail-image').srcSet, /1600w/)
+
+// Run the actual connection handler with deterministic lifecycle events.
+const connectBody = app.split('const connect = async () => {')[1].split('const wake =')[0]
+const simulate = new Function('document', 'navigator', 'active', 'cancelled', 'status', `
+  let stopped = false, controller = null, retryAt = 0, retryMs = 1000
+  let warnings = 0, reconnects = 0
+  const stopConnection = () => {}
+  const onOrder = () => {}
+  const isMiniAppActive = () => active.value
+  const clientLog = () => { warnings++ }
+  const scheduleReconnect = () => { reconnects++ }
+  const consumeOrderEvents = async () => {
+    if (cancelled) controller.abort()
+    document.hidden = document.after
+    navigator.onLine = navigator.after
+    active.value = active.after
+    throw Object.assign(new Error('disconnect'), { status })
+  }
+  const connect = async () => {${connectBody}
+  return connect().then(() => ({ warnings, reconnects, retryAt }))
+`)
+const disconnect = (hidden, online, active, cancelled = false, status = 503) =>
+  simulate({ hidden: false, after: hidden }, { onLine: true, after: online }, { value: true, after: active }, cancelled, status)
+assert.equal((await disconnect(false, true, true)).warnings, 1)
+assert.equal((await disconnect(true, true, true)).warnings, 0)
+assert.equal((await disconnect(false, false, true)).warnings, 0)
+assert.equal((await disconnect(false, true, false)).warnings, 0)
+assert.deepEqual(await disconnect(false, true, true, true), { warnings: 0, reconnects: 0, retryAt: 0 })
+assert.deepEqual(await disconnect(false, true, true, false, 401), { warnings: 0, reconnects: 0, retryAt: 0 })
