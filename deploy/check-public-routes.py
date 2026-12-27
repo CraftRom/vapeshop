@@ -8,7 +8,7 @@ import socket
 import ssl
 import sys
 from urllib.parse import urlsplit
-from domain_config import check_site, load, load_site
+from domain_config import check_site, env_values, load, load_site
 
 
 class OriginHTTPS(http.client.HTTPSConnection):
@@ -23,6 +23,43 @@ class OriginHTTPS(http.client.HTTPSConnection):
         except BaseException:
             sock.close()
             raise
+
+
+def valid_robots(response, site='', *, staging=False):
+    """Check our literal directives, allowing Cloudflare to prepend its own groups."""
+    status, headers, body = response
+    if status != 200 or headers.get('content-type', '').split(';')[0].strip().lower() != 'text/plain':
+        return False
+    if re.search(rb'<(?:!doctype|html|head|body|script)\b', body, re.I):
+        return False
+    agents, rules, sitemaps = set(), set(), set()
+    has_rules = False
+    for line in body.decode('utf-8-sig', 'replace').splitlines():
+        key, _, value = line.partition('#')[0].partition(':')
+        key, value = key.strip().lower(), value.strip()
+        if key == 'user-agent':
+            if has_rules:
+                agents.clear()
+                has_rules = False
+            agents.add(value)
+        elif key in ('allow', 'disallow'):
+            has_rules = True
+            if '*' in agents:
+                rules.add((key, value))
+        elif key == 'sitemap':
+            sitemaps.add(value)
+    if staging:
+        return ('disallow', '/') in rules and not any(k == 'allow' and v for k, v in rules) and not sitemaps
+    if ('disallow', '/') in rules or ('disallow', '/api/') not in rules:
+        return False
+    if any(('allow', path) in rules for key, path in rules if key == 'disallow'):
+        return False
+    if not site:
+        return True
+    private = ('/search', '/favorites', '/cart', '/checkout', '/order', '/login', '/profile')
+    return (sitemaps == {f'https://{site}/sitemap.xml'}
+            and ('allow', '/') in rules and ('allow', '/api/public/') in rules
+            and all(('disallow', path) in rules for path in private))
 
 
 def run(args):
@@ -54,8 +91,11 @@ def run(args):
             raise RuntimeError(f'{host} {urlsplit(path).path}: status={status}, cf-ray={headers.get("cf-ray", "none")}')
 
     if args.site:
-        return check_site_routes(site, get, require)
+        staging = env_values(args.env).get('STAGING', '').lower() in ('true', 'yes', '1', 'on', 'y', 't')
+        return check_site_routes(site, get, require, staging=staging)
 
+    robots = get(primary, '/robots.txt')
+    require(valid_robots(robots), primary, '/robots.txt', robots)
     health = get(primary, '/api/health')
     require(health[0] == 200 and 'application/json' in health[1].get('content-type', ''), primary, '/api/health', health)
     if not isinstance(json.loads(health[2]), dict):
@@ -77,7 +117,7 @@ def run(args):
     print(f'OK {primary}: API JSON, storefront HTML and application asset; TLS=' + ('verified' if args.external or args.ca_file else 'loopback bootstrap probe'))
 
 
-def check_site_routes(site, get, require):
+def check_site_routes(site, get, require, *, staging=False):
     """Vapora website: own host, HTML + asset, storefront API; panel API closed."""
     plain = get(site, '/', secure=False)
     require(plain[0] in (301, 308) and plain[1].get('location', '').startswith('https://' + site + '/'), site, '/ (http)', plain)
@@ -102,7 +142,7 @@ def check_site_routes(site, get, require):
     if '<!--#' in html:
         raise RuntimeError(f'{site} /: SSI is off — <head> tags are not inserted (ssi on in the site server block)')
     robots = get(site, '/robots.txt')
-    require(robots[0] == 200 and b'Sitemap: https://' + site.encode() in robots[2], site, '/robots.txt', robots)
+    require(valid_robots(robots, site, staging=staging), site, '/robots.txt', robots)
     # /sitemap.xml — індекс розділів (як у ACCORD); розділ товарів — справжній urlset.
     sitemap = get(site, '/sitemap.xml')
     require(sitemap[0] == 200 and b'<sitemapindex' in sitemap[2]

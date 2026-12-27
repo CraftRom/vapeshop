@@ -122,6 +122,23 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml` (лише індекс — розділи Google знайде сам), Bing Webmaster
 Tools → той самий sitemap.
 
+### Перевірка robots.txt за Cloudflare
+
+[Bot Preference Sync](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/)
+може додати власні групи й Content-Signal перед відповіддю сервера з кодом 200.
+Не копіюйте їх у шаблон Nginx. Перевіряйте обидва домени окремо.
+
+- На `PUBLIC_URL` Nginx повертає `text/plain` з обмеженням для `/api/`. HTML панелі й Mini App
+  містять HTTP-заголовок `X-Robots-Tag: noindex, nofollow`. Сторінки доступні для обходу,
+  щоб пошуковики могли прочитати цей заголовок.
+- На `SITE_DOMAIN` мають залишитися правила магазину, дозвіл для `/api/public/`
+  та точна адреса карти сайту. Для [staging](STAGING.md) очікується заборона обходу без карти сайту.
+
+З каталогу `deploy` запустіть `python3 check-public-routes.py --external` для панелі
+та `python3 check-public-routes.py --external --site` для сайту. Без `--external`
+запити йдуть до локального Nginx. Якщо після деплою тільки зовнішня відповідь містить старий
+HTML, перевірте кеш Cloudflare для конкретного URL `/robots.txt`.
+
 ## Продажі: відгуки, «з цим купують», воронка
 
 `api/routers/storefront.py`, `shop/services/storefront_growth.py`, на сайті `website/src/rating.jsx`

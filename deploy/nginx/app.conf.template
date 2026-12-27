@@ -316,11 +316,19 @@ server {
         proxy_read_timeout 120s;
     }
 
+    # Cloudflare додає правила перед відповіддю 200. Сюди не має потрапити
+    # index.html панелі. Самі сторінки віддають noindex для пошуковиків.
+    location = /robots.txt {
+        default_type text/plain;
+        return 200 "User-agent: *\nDisallow: /api/\n";
+    }
+
     # Вітрина Mini App. Має стояти перед кореневим location, інакше
     # запити з'їдала б панель.
     location /app {
         proxy_pass $miniapp_static;
         proxy_set_header Host $host;
+        add_header X-Robots-Tag "noindex, nofollow" always;
 
         # add_header у location скасовує всі успадковані від server —
         # це не доповнення, а заміна. Тому загальні заголовки тут
@@ -350,6 +358,7 @@ server {
     location / {
         proxy_pass $dashboard_static;
         proxy_set_header Host $host;
+        add_header X-Robots-Tag "noindex, nofollow" always;
 
         include /etc/nginx/hsts.d/*.conf;
         add_header X-Content-Type-Options "nosniff" always;

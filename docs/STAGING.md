@@ -69,9 +69,14 @@ cd /opt/elfar/deploy && sudo ./backup.sh && sudo ./staging/make-staging-dump.sh
 
 ### Відмінності `.env` на staging
 
+Обмежте доступ до тестового сайту автентифікацією. Правила `robots.txt` не захищають дані.
+Перевірте зовнішній `/robots.txt` після змін у Cloudflare. Якщо для `User-agent: *`
+додано `Allow: /`, він конфліктує з `Disallow: /`. Перевірка `check-public-routes.py --site --external`
+з таким файлом завершується помилкою. Не застосовуйте цей дозвіл до тестового сайту.
+
 | Змінна | Значення на staging |
 |---|---|
-| `STAGING` | `true` — `robots.txt` забороняє індексацію всього сайту |
+| `STAGING` | `true` — `robots.txt` забороняє обхід, а SEO-теги сторінок містять `noindex` |
 | `BOT_TOKEN` | **окремий тестовий бот** від @BotFather, ніколи не production-токен |
 | `TELEGRAM_TEST_ENV` | `true`, якщо бот створено в тестовому середовищі Telegram (див. нижче) |
 | `ADMIN_CHAT_ID`, `ADMIN_IDS` | тестова група і ваш Telegram ID |

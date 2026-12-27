@@ -303,6 +303,53 @@ def test_compose_and_shared_edge_reserve_the_site_service():
     assert "up -d --no-deps vapora-website" in script and "check-public-routes.py\" --env \"$ENV_FILE\" --site" in script
 
 
+MANAGED = (b"# BEGIN Cloudflare Managed content\nUser-agent: *\n"
+           b"Content-Signal: search=yes,ai-train=no,use=reference\nAllow: /\n\n"
+           b"User-agent: GPTBot\nDisallow: /\n# END Cloudflare Managed Content\n\n")
+SITE_ROBOTS = (b"User-agent: *\nAllow: /\nAllow: /api/public/\nDisallow: /api/\n"
+               b"Disallow: /search\nDisallow: /favorites\nDisallow: /cart\nDisallow: /checkout\n"
+               b"Disallow: /order\nDisallow: /login\nDisallow: /profile\n\n"
+               b"Sitemap: https://shop.example.com/sitemap.xml\n")
+PLAIN = {"content-type": "text/plain; charset=utf-8"}
+
+
+def test_panel_robots_is_plain_text_before_dashboard_fallback():
+    dc, deploy = _deploy_module("domain_config")
+    routes, _ = _deploy_module("check_public_routes")
+    out = dc.render((deploy / "nginx/app.conf.template").read_text(), "panel.example.com", [])
+    panel = out.rsplit("server_name panel.example.com;", 1)[1]
+    assert "location = /robots.txt {" in panel
+    block = panel.split("location = /robots.txt {", 1)[1].split("}", 1)[0]
+    assert "default_type text/plain;" in block
+    body = re.search(r'return 200 "([^"]+)";', block).group(1).replace(r"\n", "\n").encode()
+    for prefix in (b"", MANAGED):
+        assert routes.valid_robots((200, PLAIN, prefix + body))
+        assert not routes.valid_robots((200, PLAIN, prefix + body + b"<!doctype html><html>"))
+    assert not routes.valid_robots((200, PLAIN, MANAGED + b"<!doctype html><html>"))
+    assert not routes.valid_robots((200, PLAIN, MANAGED + b"User-agent: GPTBot\nDisallow: /api/\n"))
+    for location in ("location /app {", "location / {"):
+        assert 'add_header X-Robots-Tag "noindex, nofollow" always;' in panel.split(location)[1].split("}")[0]
+
+
+def test_site_robots_with_cloudflare_and_staging():
+    routes, _ = _deploy_module("check_public_routes")
+    site = "shop.example.com"
+    staging = b"User-agent: *\nDisallow: /\n"
+    assert routes.valid_robots((200, PLAIN, staging), site, staging=True)
+    assert not routes.valid_robots((200, PLAIN, MANAGED + staging), site, staging=True)
+    assert not routes.valid_robots((200, PLAIN, staging), site)
+    for prefix in (b"", MANAGED):
+        body = prefix + SITE_ROBOTS
+        assert routes.valid_robots((200, PLAIN, body), site)
+        assert not routes.valid_robots((200, {"content-type": "text/html"}, body), site)
+        assert not routes.valid_robots((404, PLAIN, body), site)
+        for bad in (body.replace(b"example.com/", b"example.com.evil/"),
+                    body.replace(b"Allow: /api/public/", b""),
+                    body.replace(b"Disallow: /cart", b""),
+                    body + b"Allow: /cart\n", body + staging, body + b"<html>"):
+            assert not routes.valid_robots((200, PLAIN, bad), site)
+
+
 def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
     routes, _ = _deploy_module("check_public_routes")
     html = b'<div id="root"></div><script type="module" src="/assets/index-1.js"></script>'
@@ -312,7 +359,7 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
         ("/assets/index-1.js", True): (200, {"content-type": "text/javascript"}, b""),
         ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vapora"}'),
         ("/api/orders", True): (404, {}, b""),
-        ("/robots.txt", True): (200, {}, b"User-agent: *\nSitemap: https://shop.example.com/sitemap.xml\n"),
+        ("/robots.txt", True): (200, PLAIN, MANAGED + SITE_ROBOTS),
         ("/sitemap.xml", True): (200, {}, b"<sitemapindex><sitemap><loc>https://shop.example.com/sitemap-products.xml</loc>"
                                           b"</sitemap></sitemapindex>"),
         ("/sitemap-products.xml", True): (200, {}, b"<urlset></urlset>"),
@@ -324,6 +371,12 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
             raise RuntimeError(path)
 
     routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    production = answers[("/robots.txt", True)]
+    answers[("/robots.txt", True)] = (200, PLAIN, b"User-agent: *\nDisallow: /\n")
+    routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require, staging=True)
+    with pytest.raises(RuntimeError, match="/robots.txt"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/robots.txt", True)] = production
     # Без ssi on nginx віддає директиви як є — теги <head> не підставлено.
     answers[("/", True)] = (200, {"content-type": "text/html"}, html + b'<!--# include virtual="/__seo_head" -->')
     with pytest.raises(RuntimeError, match="SSI is off"):
@@ -442,6 +495,11 @@ async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
     assert 'Sitemap: https://shop.example.com/sitemap.xml' in robots
     # Рендерер Google мусить отримати дані SPA: site-config, каталог, документи, блог.
     assert 'Allow: /api/public/\n' in robots and 'Disallow: /api/\n' in robots
+    routes, _ = _deploy_module("check_public_routes")
+    assert routes.valid_robots((200, PLAIN, MANAGED + robots.encode()), "shop.example.com")
+    assert 'content="index, follow' in head
+    monkeypatch.setattr(settings, "staging", True)
+    assert 'content="noindex, follow"' in await seo.head_for(repo, '/product/1')
     assert seo.slugify("Рідина Ґудзик з'їсти 30 мл") == 'ridyna-gudzyk-zisty-30-ml'
 
 
