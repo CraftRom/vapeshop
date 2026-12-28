@@ -1,7 +1,4 @@
 User-agent: *
-Disallow: /cart
-Disallow: /checkout
-Disallow: /profile
-Disallow: /order/
-Disallow: /login
+Allow: /
+Allow: /api/public/
 Disallow: /api/

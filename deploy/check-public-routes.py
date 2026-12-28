@@ -56,10 +56,8 @@ def valid_robots(response, site='', *, staging=False):
         return False
     if not site:
         return True
-    private = ('/search', '/favorites', '/cart', '/checkout', '/order', '/login', '/profile')
     return (sitemaps == {f'https://{site}/sitemap.xml'}
-            and ('allow', '/') in rules and ('allow', '/api/public/') in rules
-            and all(('disallow', path) in rules for path in private))
+            and ('allow', '/') in rules and ('allow', '/api/public/') in rules)
 
 
 def run(args):
@@ -151,6 +149,9 @@ def check_site_routes(site, get, require, *, staging=False):
     require(products[0] == 200 and b'<urlset' in products[2], site, '/sitemap-products.xml (must reach the API, not the static site)', products)
     missing = get(site, '/product/999999999-check')
     require(missing[0] == 404, site, '/product/999999999 (unknown page must be HTTP 404)', missing)
+    # Кошик не заборонено в robots.txt, тож від пошуку його закриває саме noindex.
+    cart = get(site, '/cart')
+    require(cart[0] == 200 and re.search(rb'<meta name="robots" content="noindex', cart[2]), site, '/cart (must be noindex)', cart)
     print(f'OK site {site}: HTML, asset, site-config, SEO (SSI, robots, sitemap, 404); panel API closed')
 
 

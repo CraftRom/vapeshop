@@ -300,3 +300,25 @@ def test_unavailable_media_folder_does_not_break_the_product_page(monkeypatch):
         raise PermissionError(13, 'Permission denied', '/data')
     monkeypatch.setattr(media_store, 'path_of', denied)
     assert image_variants.dimensions('products/1.jpg') is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('content_type, expected', [
+    (b'application/json', [b'noindex']), (b'application/xml; charset=utf-8', []), (b'image/webp', [])])
+async def test_storefront_json_is_not_a_search_page(content_type, expected):
+    """JSON вітрини відкритий для рендерингу, але не для індексу; sitemap і фото без обмежень."""
+    from api.security_middleware import SecurityMiddleware
+    sent = []
+
+    async def app(scope, receive, send):
+        await send({'type': 'http.response.start', 'status': 200, 'headers': [(b'content-type', content_type)]})
+        await send({'type': 'http.response.body', 'body': b''})
+
+    async def receive():
+        return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+    async def send(message):
+        sent.append(message)
+
+    await SecurityMiddleware(app)({'type': 'http', 'method': 'GET', 'path': '/api/public/x', 'headers': [], 'query_string': b''}, receive, send)
+    assert [v for k, v in sent[0]['headers'] if k == b'x-robots-tag'] == expected

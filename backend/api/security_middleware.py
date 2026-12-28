@@ -155,6 +155,10 @@ class SecurityMiddleware:
                         response_headers = [(k, v) for k, v in response_headers if k.lower() != b"cache-control"]
                         response_headers.append((b"cache-control", b"no-store"))
                     response_headers.extend([(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")])
+                    # JSON вітрини відкритий для рендерингу Google, але сам не сторінка пошуку.
+                    names = {k.lower(): v for k, v in response_headers}
+                    if names.get(b"content-type", b"").startswith(b"application/json") and b"x-robots-tag" not in names:
+                        response_headers.append((b"x-robots-tag", b"noindex"))
                     message = {**message, "headers": response_headers}
                 await send(message)
             await self.app(scope, bounded_receive, protected_send)

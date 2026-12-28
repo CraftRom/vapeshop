@@ -67,8 +67,9 @@ async def audit(repo) -> dict:
     if not ctx.origin:
         setup.append({"label": "Адреса сайту не задана", "href": "/settings", "detail": "Без неї немає canonical, sitemap і структурованих даних."})
     if not ctx.verification:
-        setup.append({"label": "Немає підтвердження Google Search Console", "href": "/settings",
-                       "detail": "Вставте content тегу google-site-verification: так видно індексацію, помилки й запити."})
+        setup.append({"label": "Немає тегу Google Search Console", "href": "/settings",
+                       "detail": "Якщо домен підтверджено TXT-записом у DNS (Cloudflare), тег не потрібен. "
+                                 "Інакше вставте content тегу google-site-verification: так видно індексацію, помилки й запити."})
     if not (shop.seller_phone or shop.seller_email):
         setup.append({"label": "Немає телефону чи пошти продавця", "href": "/settings",
                       "detail": "Потрібні для контактів організації (ContactPoint) у структурованих даних."})

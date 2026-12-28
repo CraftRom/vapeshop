@@ -91,7 +91,9 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 - `/sitemap.xml` і `/robots.txt` будує API. Canonical і sitemap — від `https://SITE_DOMAIN`;
 - товар `/product/<id>-<slug>`, категорія `/catalog/<id>-<slug>`; slug — транслітерація назви (та сама
   функція в `website/src/core.js` і `seo.slugify`), тож зміна назви не ламає старі посилання;
-- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex` і `Disallow`;
+- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex`. У `robots.txt` їх
+  навмисно немає: заборонену сторінку Google не читає, тож і `noindex` на ній не бачить. JSON
+  `/api/public/` теж має `X-Robots-Tag: noindex`;
 - `www.<SITE_DOMAIN>` — лише 308 на голий домен (один canonical).
 
 Паритет з ACCORD (1.93.0):
@@ -131,6 +133,21 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 електронних сигарет, рідин і комплектуючих, тож фід для Vaporka буде відхилено (а акаунт ризикує
 блокуванням). `rel=prev/next` не додаємо: Google його не використовує. Логотип в
 `Organization` зʼявиться, коли в `website/public` буде растровий `logo.png` (Google вимагає ≥112 px).
+
+### Google Search Console
+
+- Домен за Cloudflare підтверджують TXT-записом `google-site-verification` у Cloudflare → DNS (ресурс типу
+  «Домен»). Запис не видаляйте: без нього доступ зникне. NS делеговано на Cloudflare, тож записи в кабінеті
+  реєстратора не діють. HTML-тег у панелі потрібен лише для ресурсу «Префікс URL».
+- Що саме в індексі, показує тільки Search Console → «Сторінки». Куди робот уже заходив — журнал nginx
+  (з каталогу `deploy`; у кожному рядку кількість, код і адреса):
+
+  ```bash
+  docker compose -f docker-compose.prod.yml logs --no-log-prefix nginx | grep Googlebot \
+    | awk '{print $9, $7}' | sort | uniq -c | sort -rn | head -50
+  ```
+
+  Назву Googlebot може підставити будь-хто, тож це орієнтир, а не доказ.
 
 Після деплою: `curl -s https://<SITE_DOMAIN>/product/<id> | grep canonical`, Search Console → «Файли
 Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml` (лише індекс — розділи Google знайде сам), Bing Webmaster

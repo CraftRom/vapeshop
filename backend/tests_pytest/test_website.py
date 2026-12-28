@@ -306,9 +306,7 @@ def test_compose_and_shared_edge_reserve_the_site_service():
 MANAGED = (b"# BEGIN Cloudflare Managed content\nUser-agent: *\n"
            b"Content-Signal: search=yes,ai-train=no,use=reference\nAllow: /\n\n"
            b"User-agent: GPTBot\nDisallow: /\n# END Cloudflare Managed Content\n\n")
-SITE_ROBOTS = (b"User-agent: *\nAllow: /\nAllow: /api/public/\nDisallow: /api/\n"
-               b"Disallow: /search\nDisallow: /favorites\nDisallow: /cart\nDisallow: /checkout\n"
-               b"Disallow: /order\nDisallow: /login\nDisallow: /profile\n\n"
+SITE_ROBOTS = (b"User-agent: *\nAllow: /\nAllow: /api/public/\nDisallow: /api/\n\n"
                b"Sitemap: https://shop.example.com/sitemap.xml\n")
 PLAIN = {"content-type": "text/plain; charset=utf-8"}
 
@@ -345,8 +343,8 @@ def test_site_robots_with_cloudflare_and_staging():
         assert not routes.valid_robots((404, PLAIN, body), site)
         for bad in (body.replace(b"example.com/", b"example.com.evil/"),
                     body.replace(b"Allow: /api/public/", b""),
-                    body.replace(b"Disallow: /cart", b""),
-                    body + b"Allow: /cart\n", body + staging, body + b"<html>"):
+                    body.replace(b"Disallow: /api/", b""),
+                    body + b"Allow: /api/\n", body + staging, body + b"<html>"):
             assert not routes.valid_robots((200, PLAIN, bad), site)
 
 
@@ -364,6 +362,7 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
                                           b"</sitemap></sitemapindex>"),
         ("/sitemap-products.xml", True): (200, {}, b"<urlset></urlset>"),
         ("/product/999999999-check", True): (404, {}, b""),
+        ("/cart", True): (200, {}, b'<meta name="robots" content="noindex, follow" />'),
     }
 
     def require(ok, host, path, result):
@@ -396,6 +395,11 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
     with pytest.raises(RuntimeError, match="HTTP 404"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
     answers[("/product/999999999-check", True)] = (404, {}, b"")
+    cart = answers[("/cart", True)]
+    answers[("/cart", True)] = (200, {}, b'<meta name="robots" content="index, follow" />')
+    with pytest.raises(RuntimeError, match="must be noindex"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/cart", True)] = cart
     answers[("/api/orders", True)] = (401, {}, b"")
     with pytest.raises(RuntimeError, match="must be closed"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
@@ -495,6 +499,12 @@ async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
     assert 'Sitemap: https://shop.example.com/sitemap.xml' in robots
     # Рендерер Google мусить отримати дані SPA: site-config, каталог, документи, блог.
     assert 'Allow: /api/public/\n' in robots and 'Disallow: /api/\n' in robots
+    # noindex діє лише там, куди роботу дозволено зайти: PRIVATE не в Disallow.
+    assert robots.count('Disallow:') == 1
+    for path in seo.PRIVATE:
+        assert 'content="noindex, follow"' in await seo.head_for(repo, path), path
+    assert await seo.resolve(repo, '/index.html') == (True, 'https://shop.example.com/')
+    assert await seo.resolve(repo, '/index.html?utm_source=x') == (True, 'https://shop.example.com/?utm_source=x')
     routes, _ = _deploy_module("check_public_routes")
     assert routes.valid_robots((200, PLAIN, MANAGED + robots.encode()), "shop.example.com")
     assert 'content="index, follow' in head

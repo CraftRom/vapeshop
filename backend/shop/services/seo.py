@@ -737,9 +737,11 @@ async def resolve(repo, raw: str) -> tuple[bool, str | None]:
         if path.startswith("/profile"):
             return path in ("/profile", "/profile/orders", "/profile/settings"), None
         return len(parts) == 2, None
+    ctx = Context(await get_shop_settings(repo))
+    if path == "/index.html" and ctx.origin:
+        return True, ctx.url("/") + ("?" + query if query else "")  # копія головної
     if "." in path.rsplit("/", 1)[-1]:
         return True, None  # статичні файли перевіряє сам сервер статики
-    ctx = Context(await get_shop_settings(repo))
     canonical = None
     if _static_meta(path, ctx) is not None:
         canonical = path
@@ -1090,8 +1092,10 @@ async def robots(repo) -> str:
     # Сайт — SPA: Google бачить вміст лише після рендерингу, а рендерер
     # дотримується robots.txt. Тому весь публічний API (налаштування сайту,
     # каталог, документи, блог, фото товарів) відкритий; закрито решту /api/.
+    # Кошик, кабінет і пошук (PRIVATE) не забороняємо: на них веде меню кожної сторінки,
+    # а noindex діє лише там, куди роботу дозволено зайти. Із Disallow Google міг би
+    # лишити в пошуку голу адресу («Проіндексовано, хоча заблоковано файлом robots.txt»).
     lines = ["User-agent: *", "Allow: /", "Allow: /api/public/", "Disallow: /api/"]
-    lines += [f"Disallow: {path}" for path in PRIVATE if path != "/maintenance"]
     if ctx.origin:
         lines += ["", f"Sitemap: {ctx.origin}/sitemap.xml"]
     return "\n".join(lines) + "\n"
