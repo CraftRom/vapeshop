@@ -115,3 +115,19 @@ test('uploaded photos come as WebP copies sized for the slot (srcset), other URL
     assert.equal(remote.getAttribute('srcset'), null)
   } finally { app.close() }
 })
+
+test('product cards keep names and links for search, but not their status, price and buttons in the snippet', async () => {
+  const home = mount()
+  try {
+    await waitFor(() => home.document.querySelector('article.product'))
+    assert.ok(home.document.querySelector('.grid.products[data-nosnippet] article.product a[href^="/product/"]'))
+  } finally { home.close() }
+  const list = mount({ path: '/catalog' })
+  try {
+    await waitFor(() => list.document.querySelector('article.product'))
+    assert.equal(list.document.querySelector('.grid.products').hasAttribute('data-nosnippet'), false)
+    const card = list.document.querySelector('article.product')
+    for (const part of ['.stock', '.product-foot']) assert.ok(card.querySelector(part).hasAttribute('data-nosnippet'), part)
+    assert.equal(card.querySelector('h3').closest('[data-nosnippet]'), null)
+  } finally { list.close() }
+})

@@ -676,6 +676,8 @@ def _home_ld(ctx: Context) -> list[dict]:
     organization = {"@context": "https://schema.org", **ctx.organization()}
     website = {"@context": "https://schema.org", "@type": "WebSite", "name": ctx.site, "inLanguage": "uk-UA"}
     if ctx.origin:
+        # Друга назва для Google: коли він не певен у першій, показує домен, а не вигадану.
+        website["alternateName"] = urlsplit(ctx.origin).netloc
         website.update({"@id": ctx.origin + "/#website", "url": ctx.origin + "/", "publisher": ctx.publisher(),
                         "potentialAction": {"@type": "SearchAction",
                                             "target": {"@type": "EntryPoint",

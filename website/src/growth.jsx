@@ -49,7 +49,7 @@ export function AlsoBought({ ids, data, title = 'З цим купують', excl
   const byId = useMemo(() => new Map((catalog.data?.products || []).map((p) => [p.id, p])), [catalog.data])
   const products = (related.data?.together || []).filter((id) => !exclude.includes(id)).map((id) => byId.get(id)).filter((p) => p && p.stock > 0)
   if (!products.length) return null
-  return <section aria-labelledby="also-bought"><h2 id="also-bought">{title}</h2><ProductGrid products={products} /></section>
+  return <section aria-labelledby="also-bought"><h2 id="also-bought">{title}</h2><ProductGrid products={products} aside /></section>
 }
 
 // ------------------------------------------------------------------ кабінет: оцінити покупки

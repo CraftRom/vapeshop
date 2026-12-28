@@ -105,7 +105,7 @@ async def _home(repo, config: dict) -> str:
                        f"{seo._plural(counts[c.id], 'позиція', 'позиції', 'позицій')}</li>" for c in categories)
         out.append(f'<section><h2>Категорії</h2><ul class="prerender-list">{rows}</ul></section>')
     if featured:
-        out.append(f"<section><h2>Асортимент</h2>{_products(featured)}</section>")
+        out.append(f"<section><h2>Асортимент</h2><div data-nosnippet>{_products(featured)}</div></section>")
     return "".join(out)
 
 

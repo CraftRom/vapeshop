@@ -322,6 +322,7 @@ export function Stars({ value, size = 16 }) {
 
 // ------------------------------------------------------------------ картки
 
+// data-nosnippet: Google складав сніпет головної з підписів картки («В наявностіАкція. 299 грн400 грн. У кошик»).
 export function ProductCard({ product, onAdd, priority = false }) {
   const favorites = useStore(favoritesStore)
   const alerts = useStore(alertsStore)
@@ -334,9 +335,9 @@ export function ProductCard({ product, onAdd, priority = false }) {
         <span className="meta">{[product.subcategory_name || product.category_name, product.sku].filter(Boolean).join(' · ')}</span>
         <h3>{product.name}</h3>
       </Link>
-      <span className={`stock ${stock.tone}`}>{stock.label}</span>
-      {(product.is_new || product.is_sale) && <span className="badges">{product.is_new && <b className="badge">Новинка</b>}{product.is_sale && <b className="badge sale">Акція</b>}</span>}
-      <div className="product-foot">
+      <span className={`stock ${stock.tone}`} data-nosnippet>{stock.label}</span>
+      {(product.is_new || product.is_sale) && <span className="badges" data-nosnippet>{product.is_new && <b className="badge">Новинка</b>}{product.is_sale && <b className="badge sale">Акція</b>}</span>}
+      <div className="product-foot" data-nosnippet>
         <p className="price">{uah(product.price)}{product.old_price && <s>{uah(product.old_price)}</s>}</p>
         <div className="product-actions">
           <button type="button" className={`icon-btn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? `Прибрати «${product.name}» з обраного` : `Додати «${product.name}» в обране`} onClick={() => toggleFavorite(product.id)}>
@@ -358,8 +359,9 @@ export function ProductCard({ product, onAdd, priority = false }) {
 }
 
 /** priority — скільки перших карток вантажити одразу (перший ряд сітки на першому екрані). */
-export function ProductGrid({ products, priority = 0 }) {
-  return <div className="grid products">{products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < priority} />)}</div>
+export function ProductGrid({ products, priority = 0, aside = false }) {
+  // aside — добірка на сторінці про інше (головна, «Схожі позиції»): її текст не для сніпета цієї сторінки.
+  return <div className="grid products" data-nosnippet={aside ? '' : undefined}>{products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < priority} />)}</div>
 }
 
 /** cover — товар категорії, чиє фото стає її значком (categoryCovers у core.js); без фото — перша літера. */

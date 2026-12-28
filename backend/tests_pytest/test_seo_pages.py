@@ -302,6 +302,20 @@ def test_unavailable_media_folder_does_not_break_the_product_page(monkeypatch):
     assert image_variants.dimensions('products/1.jpg') is None
 
 
+def test_editor_placeholders_are_not_sent_to_google():
+    text = "Соковита чорниця.\n\n- Об'єм: 30 мл.\n- Тип нікотину: потребує уточнення.\n- **PG/VG:** потребує уточнення\n- Міцність: 50 мг."
+    assert phrases.prose(text) == "Соковита чорниця. Об'єм: 30 мл. Міцність: 50 мг."
+    assert phrases.prose('Сумісність потребує уточнення в менеджера.') == 'Сумісність потребує уточнення в менеджера.'
+
+
+@pytest.mark.asyncio
+async def test_home_offers_the_domain_as_second_site_name_and_keeps_cards_out_of_the_snippet(repo):
+    site = ld(await seo.head_for(repo, '/'), 'WebSite')
+    assert (site['name'], site['alternateName']) == ('Vaporka', 'shop.example.com')
+    body = await seo.body_for(repo, '/')
+    assert '<h2>Асортимент</h2><div data-nosnippet><ul' in body and '/product/' in body
+
+
 def test_photo_size_reads_only_the_file_header(tmp_path, monkeypatch):
     """PNG без EXIF не розпаковується: інакше кожна сторінка товару чекала б на десятки мс."""
     from PIL import Image, PngImagePlugin
