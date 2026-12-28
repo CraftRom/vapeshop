@@ -70,6 +70,9 @@ def plain(value, *, markdown: bool = False) -> str:
     return re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", text))
 
 
+_PLACEHOLDER = re.compile(r":\**\s*потребує уточнення\W*$", re.I)
+
+
 def prose(value) -> str:
     """Опис з панелі як звʼязний текст: без підзаголовків і емодзі, пункти списку — окремі речення.
 
@@ -86,6 +89,9 @@ def prose(value) -> str:
             blocks.append([])
         elif re.match(r"^([-*+•]|\d+[.)])\s+", text):
             item = re.sub(r"^([-*+•]|\d+[.)])\s+", "", text)
+            if _PLACEHOLDER.search(item):
+                blocks.append([])  # «Тип нікотину: потребує уточнення» — нотатка редактора, не характеристика
+                continue
             blocks.append([item[:1].upper() + item[1:]])
         else:
             blocks[-1].append(text)

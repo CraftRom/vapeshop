@@ -69,7 +69,9 @@ def _dimensions(path: Path, modified: int) -> tuple[int, int] | None:
         with Image.open(path, formats=["JPEG", "PNG", "GIF", "WEBP"]) as image:  # читає лише заголовок файлу
             width, height = image.size
             # Orientation 5–8: фото повернуте на 90°, на сайті сторони міняються місцями.
-            turned = image.getexif().get(0x0112, 1) in (5, 6, 7, 8)
+            # PNG без EXIF у заголовку Pillow заради нього розпаковує цілком — десятки мс на фото.
+            header_only = image.format != "PNG" or "exif" in image.info
+            turned = header_only and image.getexif().get(0x0112, 1) in (5, 6, 7, 8)
     except (OSError, ValueError, SyntaxError, UnidentifiedImageError, Image.DecompressionBombError):
         return None
     return (height, width) if turned else (width, height)

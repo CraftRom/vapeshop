@@ -46,7 +46,7 @@ export function Home() {
       </section>
       <section aria-labelledby="home-products">
         <div className="section-head"><h2 id="home-products">Асортимент</h2><Link to="/catalog">Увесь каталог <Icon name="chevron" size={16} /></Link></div>
-        {catalog.data ? (featured.length ? <ProductGrid products={featured} priority={4} /> : <Empty title="Каталог оновлюється" text="Позиції зʼявляться найближчим часом." />) : !catalog.error && <SkeletonGrid count={4} />}
+        {catalog.data ? (featured.length ? <ProductGrid products={featured} priority={4} aside /> : <Empty title="Каталог оновлюється" text="Позиції зʼявляться найближчим часом." />) : !catalog.error && <SkeletonGrid count={4} />}
       </section>
       {blog.data?.items?.length > 0 && (
         <section aria-labelledby="home-blog">
@@ -452,7 +452,7 @@ export function Product({ part }) {
         </div>
       </section>
       <Suspense fallback={null}>{together.data && <AlsoBought ids={[p.id]} data={together.data} />}</Suspense>
-      {related.length > 0 && <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} /></section>}
+      {related.length > 0 && <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} aside /></section>}
       <Suspense fallback={null}><Reviews reviews={reviews} /></Suspense>
       {p.stock > 0 && <StickyBuy product={p} qty={qty} target={buyButton} />}
     </>

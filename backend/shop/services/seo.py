@@ -285,10 +285,15 @@ async def site_product(repo, product_id: int):
 
 
 async def site_category(repo, category_id: int):
-    for category in await repo.list_categories(channel="site"):
-        if category.id == category_id:
-            return category
-    return None
+    """Категорія, видима на сайті. За ключем: list_categories рахує товари кожної групи."""
+    category = await repo.get_category(category_id)
+    return category if category and category.is_active and category.show_on_site else None
+
+
+async def _site_sub(repo, category_id: int, subcategory_id: int | None):
+    """Видима субкатегорія саме цієї (уже перевіреної) категорії або None."""
+    sub = await repo.get_subcategory(subcategory_id) if subcategory_id else None
+    return sub if sub and sub.is_active and sub.show_on_site and sub.category_id == category_id else None
 
 
 async def site_subcategory(repo, category_id: int, subcategory_id: int, everything: list | None = None):
@@ -301,8 +306,7 @@ async def site_subcategory(repo, category_id: int, subcategory_id: int, everythi
     category = await site_category(repo, category_id)
     if category is None:
         return None
-    sub = next((s for s in await repo.list_subcategories(channel="site")
-                if s.id == subcategory_id and s.category_id == category_id), None)
+    sub = await _site_sub(repo, category_id, subcategory_id)
     if sub is None:
         return None
     everything = await _site_products(repo) if everything is None else everything
@@ -400,8 +404,7 @@ async def product_crumbs(repo, product) -> list[tuple[str, str]]:
     if category:
         crumbs.append((category.name, category_path(category)))
         # Бренд/лінійка: сторінка субкатегорії — найсильніше внутрішнє посилання з товару.
-        sub = next((s for s in await repo.list_subcategories(channel="site")
-                    if s.id == product.subcategory_id and s.category_id == category.id), None)
+        sub = await _site_sub(repo, category.id, product.subcategory_id)
         if sub:
             crumbs.append((sub.name, subcategory_path(category, sub)))
     return crumbs + [(product.name, product_path(product))]
@@ -673,6 +676,8 @@ def _home_ld(ctx: Context) -> list[dict]:
     organization = {"@context": "https://schema.org", **ctx.organization()}
     website = {"@context": "https://schema.org", "@type": "WebSite", "name": ctx.site, "inLanguage": "uk-UA"}
     if ctx.origin:
+        # Друга назва для Google: коли він не певен у першій, показує домен, а не вигадану.
+        website["alternateName"] = urlsplit(ctx.origin).netloc
         website.update({"@id": ctx.origin + "/#website", "url": ctx.origin + "/", "publisher": ctx.publisher(),
                         "potentialAction": {"@type": "SearchAction",
                                             "target": {"@type": "EntryPoint",
@@ -750,6 +755,8 @@ async def resolve(repo, raw: str) -> tuple[bool, str | None]:
         if product is None:
             return False, None
         canonical = product_path(product)
+    elif path == "/catalog" and "page" not in parse_qs(query, keep_blank_values=True):
+        canonical = path  # без номера сторінки каталог існує завжди: товари читати не треба
     elif found := await list_page(repo, path):
         canonical, category, sub, products = found
         legacy = parse_qs(query).get("sub", [""])[0]
