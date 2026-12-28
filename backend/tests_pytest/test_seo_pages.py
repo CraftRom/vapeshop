@@ -291,3 +291,12 @@ def test_bold_lines_are_headings_and_broken_bold_is_repaired():
     assert phrases.tidy_bold("**Email:**пошта, **Телефон:** 1") == "**Email:** пошта, **Телефон:** 1"
     assert phrases.tidy_bold("2 ** 3 і **не закрито** тут") == "2 ** 3 і **не закрито** тут"
     assert phrases.plain("Rave \u200bMango ( Манго )") == "Rave Mango (Манго)"
+
+
+def test_unavailable_media_folder_does_not_break_the_product_page(monkeypatch):
+    from shop.services import image_variants, media_store
+
+    def denied(name):
+        raise PermissionError(13, 'Permission denied', '/data')
+    monkeypatch.setattr(media_store, 'path_of', denied)
+    assert image_variants.dimensions('products/1.jpg') is None

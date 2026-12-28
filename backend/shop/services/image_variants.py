@@ -78,8 +78,9 @@ def _dimensions(path: Path, modified: int) -> tuple[int, int] | None:
 def dimensions(name: str) -> tuple[int, int] | None:
     """Ширина й висота фото, як їх побачить покупець, або None."""
     from shop.services.media_store import path_of
-    path = path_of(name)
     try:
+        # Тека медіа може бути недоступна: без розмірів сторінка товару все одно працює.
+        path = path_of(name)
         return _dimensions(path, path.stat().st_mtime_ns) if path else None
     except OSError:
         return None
