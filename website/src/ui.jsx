@@ -73,13 +73,15 @@ export function responsive(src, className = '') {
 }
 
 /** priority — фото першого екрана (LCP): без lazy й з fetchpriority=high. */
-export function Photo({ src, alt, label = 'Фото товару', className = '', priority = false }) {
+export function Photo({ src, alt, label = 'Фото товару', className = '', priority = false, width, height }) {
   const [broken, setBroken] = useState(false)
   if (!src || broken) {
     const name = alt || label
     return <div className={`photo placeholder ${className}`} {...(name ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true })}><Icon name="image" size={26} />{label && <span>{label}</span>}</div>
   }
-  return <div className={`photo ${className}`}><img {...responsive(src, className)} alt={alt || ''} {...(priority || className.includes('big') ? { loading: 'eager', fetchpriority: 'high' } : { loading: 'lazy' })} decoding="async" onError={() => setBroken(true)} /></div>
+  // Справжні розміри знає лише сторінка товару; решті — пропорції рамки (.photo у styles.css).
+  const size = width && height ? { width, height } : className.includes('wide') ? { width: 960, height: 540 } : { width: 960, height: 960 }
+  return <div className={`photo ${className}`}><img {...responsive(src, className)} alt={alt || ''} {...size} {...(priority || className.includes('big') ? { loading: 'eager', fetchpriority: 'high' } : { loading: 'lazy' })} decoding="async" onError={() => setBroken(true)} /></div>
 }
 
 // page — порожній стан замість усієї сторінки (порожній кошик): заголовок стає <h1>,
@@ -152,13 +154,29 @@ function PlainText({ text }) {
     .map((part, i) => <p key={i}>{part.replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s+/gm, '').replace(/[*_`]+/g, '')}</p>)
 }
 
+/**
+ * «**Email: **адреса» → «**Email:** адреса» (tidy_bold у backend/shop/services/seo_text.py).
+ * Зірочки з пробілом усередині за CommonMark не жирний текст: сторінка показувала сирі «**».
+ */
+export function tidyBold(text) {
+  return String(text || '').split('\n').map((line) => ((line.split('**').length - 1) % 2 ? line
+    : line.replace(/\*\*([^*]+?)\*\*(?=([\p{L}\p{N}_]?))/gu, (whole, inner, next) => {
+      const core = inner.trim()
+      if (!core) return whole
+      const tail = /\s$/.test(inner) || (next && /[:.,;!?)»]$/.test(core)) ? ' ' : ''
+      return `${/^\s/.test(inner) ? ' ' : ''}**${core}**${tail}`
+    }))).join('\n')
+}
+
 export function Text({ children, breaks = false, className = '' }) {
-  const source = breaks ? softBreaks(children) : children || ''
+  const source = tidyBold(breaks ? softBreaks(children) : children)
   return (
     <div className={('prose ' + className).trim()}>
       <Suspense fallback={<PlainText text={children} />}>
         <Markdown skipHtml urlTransform={(url) => (SAFE_URL.test(url) ? url : '')}
           components={{ a: ({ href, children: inner }) => href?.startsWith('/') ? <Link to={href}>{inner}</Link> : <a href={href} target="_blank" rel="noopener noreferrer">{inner}</a>,
+            // Заголовок сторінки один: «# …» у тексті з панелі показуємо як h2.
+            h1: ({ children: inner }) => <h2 id={headingId(inner)}>{inner}</h2>,
             h2: ({ children: inner }) => <h2 id={headingId(inner)}>{inner}</h2> }}>
           {source}
         </Markdown>
@@ -351,7 +369,7 @@ export function CategoryTile({ category, cover }) {
   return (
     <Link to={categoryPath(category)} className="card category">
       {photo
-        ? <span className="category-mark photo-mark" aria-hidden="true"><img {...photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></span>
+        ? <span className="category-mark photo-mark" aria-hidden="true"><img {...photo} alt="" width="80" height="80" loading="lazy" decoding="async" onError={() => setBroken(true)} /></span>
         : <span className="category-mark" aria-hidden="true">{category.name.slice(0, 1)}</span>}
       <span className="category-name">{category.name}</span>
       <span className="meta">{category.count} {category.count === 1 ? 'позиція' : category.count > 1 && category.count < 5 ? 'позиції' : 'позицій'}</span>
@@ -434,7 +452,7 @@ function MobileMenu({ onClose }) {
 export function Header() {
   const config = useConfig()
   const { path } = useRoute()
-  const siteName = config.data?.shop_name || 'Vapora'
+  const siteName = config.data?.shop_name || 'Vaporka'
   const cart = useStore(cartStore)
   const favorites = useStore(favoritesStore)
   const [menu, setMenu] = useState(false)
@@ -449,7 +467,7 @@ export function Header() {
           <Icon name={menu ? 'close' : 'menu'} size={24} />
         </button>
         {/* Назва посилання — це видимий текст плюс прихована підказка, без aria-label (WCAG 2.5.3
-            «Мітка в назві»): голосова команда «натисни Vapora» має знаходити посилання. */}
+            «Мітка в назві»): голосова команда «натисни Vaporka» має знаходити посилання. */}
         <Link to="/" className="logo">{siteName}<span className="sr-only"> </span><sup>18+</sup><span className="sr-only"> — на головну</span></Link>
         <div className="header-search"><SearchBox /></div>
         <nav className="header-links" aria-label="Особисте">
@@ -472,7 +490,7 @@ export function Header() {
 
 export function Footer() {
   const config = useConfig()
-  const name = config.data?.shop_name || 'Vapora'
+  const name = config.data?.shop_name || 'Vaporka'
   const c = config.data?.contacts || {}
   const age = config.data?.min_age || 18
   return (

@@ -16,7 +16,7 @@ if (!existsSync(join(ROOT, 'index.html'))) { console.error('website/dist is miss
 const BUDGET = { cls: 0.05, lcp: 2500, firstJsKb: 230, cards: 24 }
 const API_DELAY = 300
 
-const pages = [['/', 'головна'], ['/catalog', 'каталог'], ['/catalog/1-ridyny', 'категорія'], ['/product/3-pozytsiia-3', 'товар'], ['/cart', 'кошик']]
+const pages = [['/', 'головна'], ['/catalog', 'каталог'], ['/catalog/1-ridyny', 'категорія'], ['/catalog?page=2', 'каталог, сторінка 2'], ['/product/3-pozytsiia-3', 'товар'], ['/cart', 'кошик']]
 const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {}) })
 let checks = 0
 const failures = []

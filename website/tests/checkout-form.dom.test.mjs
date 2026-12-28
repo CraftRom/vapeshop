@@ -62,7 +62,7 @@ test('the form survives a reload in the same tab, without consent ticks, and is 
 
 test('city suggestions can be chosen with the keyboard, which unlocks the branch list', async () => {
   const np = mount({ path: '/checkout', storage: cart, routes: (url) => url.pathname === '/api/public/site-config'
-    ? response({ shop_name: 'Vapora', min_age: 18, delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: true }, contacts: {}, legal_ready: true })
+    ? response({ shop_name: 'Vaporka', min_age: 18, delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: true }, contacts: {}, legal_ready: true })
     : routes(url) })
   try {
     await waitFor(() => byText(np.document, 'button', 'Підтвердити замовлення'))
@@ -113,7 +113,7 @@ test('the phone is checked as soon as the buyer leaves the field', async () => {
 test('delivery cost is left to the manager and cash on delivery in a parcel locker gets a warning', async () => {
   const prices = []
   const np = mount({ path: '/checkout', storage: cart, routes: (url, method, body) => {
-    if (url.pathname === '/api/public/site-config') return response({ shop_name: 'Vapora', min_age: 18, delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: true }, contacts: {}, legal_ready: true })
+    if (url.pathname === '/api/public/site-config') return response({ shop_name: 'Vaporka', min_age: 18, delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: true }, contacts: {}, legal_ready: true })
     if (url.pathname === '/api/web/delivery/warehouses') return response({ items: [{ ref: 'p5', city_ref: 'c-kyiv', label: 'Поштомат №5', is_postomat: true }] })
     if (url.pathname === '/api/web/delivery/price') {
       if (typeof body === 'string') body = JSON.parse(body)

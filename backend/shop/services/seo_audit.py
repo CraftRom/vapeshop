@@ -21,10 +21,10 @@ import re
 from collections import defaultdict
 
 from shop.services import seo
+from shop.services.seo_text import plain
 
 THIN_PRODUCT = 300        # символів опису: менше — сторінка «тонка» поруч із конкурентами
 THIN_GROUP = 300          # символів тексту категорії чи субкатегорії
-TITLE_VISIBLE = 60        # приблизно стільки символів заголовка показує пошук
 LIMIT = 50                # рядків у кожній перевірці: досить, щоб почати, і не важко для панелі
 _LINK = re.compile(r"\[([^\]]+)\]\((/[^)\s]*)\)")
 
@@ -67,8 +67,9 @@ async def audit(repo) -> dict:
     if not ctx.origin:
         setup.append({"label": "Адреса сайту не задана", "href": "/settings", "detail": "Без неї немає canonical, sitemap і структурованих даних."})
     if not ctx.verification:
-        setup.append({"label": "Немає підтвердження Google Search Console", "href": "/settings",
-                       "detail": "Вставте content тегу google-site-verification: так видно індексацію, помилки й запити."})
+        setup.append({"label": "Немає тегу Google Search Console", "href": "/settings",
+                       "detail": "Якщо домен підтверджено TXT-записом у DNS (Cloudflare), тег не потрібен. "
+                                 "Інакше вставте content тегу google-site-verification: так видно індексацію, помилки й запити."})
     if not (shop.seller_phone or shop.seller_email):
         setup.append({"label": "Немає телефону чи пошти продавця", "href": "/settings",
                       "detail": "Потрібні для контактів організації (ContactPoint) у структурованих даних."})
@@ -79,7 +80,7 @@ async def audit(repo) -> dict:
                          "Робиться один раз у налаштуваннях.", setup))
 
     # --- товари
-    titles = [(seo.product_title(p), _product_item(p)) for p in products]
+    titles = [(seo.product_title(p, ctx), _product_item(p)) for p in products]
     descriptions = [(seo.product_description(p), _product_item(p)) for p in products]
     checks.append(_check("duplicate_titles", "error", "Однакові заголовки товарів",
                          "Google показує й ранжує сторінки з унікальним title. Додайте смак, обʼєм, міцність у назву або задайте SEO-заголовок.",
@@ -88,11 +89,11 @@ async def audit(repo) -> dict:
                          "Сніпет береться з SEO-опису або початку опису. Почніть опис з того, чим саме цей товар відрізняється.",
                          _duplicates(descriptions)))
     long_titles = [_product_item(p, f"{len(t)} симв.: «{t[:90]}»") for p in products
-                   if len(t := seo.product_title(p)) > TITLE_VISIBLE]
+                   if len(t := seo.product_title(p, ctx)) > seo.TITLE_LIMIT]
     checks.append(_check("long_titles", "info", "Задовгі заголовки товарів",
-                         f"Пошук показує ~{TITLE_VISIBLE} символів, решту обрізає. Головне — на початок.", long_titles))
-    thin = [_product_item(p, f"{len(seo._text(p.description, 10 ** 6, markdown=True))} симв.") for p in products
-            if len(seo._text(p.description, 10 ** 6, markdown=True)) < THIN_PRODUCT]
+                         f"Сама назва довша за {seo.TITLE_LIMIT} символів, і пошук сховає її кінець. Головне — на початок або задайте коротший SEO-заголовок.", long_titles))
+    thin = [_product_item(p, f"{len(plain(p.description, markdown=True))} симв.") for p in products
+            if len(plain(p.description, markdown=True)) < THIN_PRODUCT]
     checks.append(_check("thin_products", "warn", "Короткі описи товарів",
                          f"Менше {THIN_PRODUCT} символів. Корисний опис (смак, міцність, обʼєм, сумісність, як користуватися) — головне, що Google оцінює на сторінці товару.",
                          thin))
@@ -114,13 +115,13 @@ async def audit(repo) -> dict:
         by_category[p.category_id].append(p)
     groups_thin = []
     for c in categories:
-        if c.id in by_category and len(seo._text(c.description, 10 ** 6, markdown=True)) < THIN_GROUP:
+        if c.id in by_category and len(plain(c.description, markdown=True)) < THIN_GROUP:
             groups_thin.append({"label": c.name, "href": "/catalog", "url": seo.category_path(c),
                                 "detail": "Категорія: " + ("немає тексту" if not (c.description or "").strip() else "текст короткий")})
     for s in subcategories:
         parent = next((c for c in categories if c.id == s.category_id), None)
         own = [p for p in by_category.get(s.category_id, ()) if p.subcategory_id == s.id]
-        if parent and own and len(seo._text(s.description, 10 ** 6, markdown=True)) < THIN_GROUP:
+        if parent and own and len(plain(s.description, markdown=True)) < THIN_GROUP:
             groups_thin.append({"label": f"{parent.name} › {s.name}", "href": "/catalog",
                                 "url": seo.subcategory_path(parent, s), "detail": f"Субкатегорія, {len(own)} поз.: немає власного тексту"})
     checks.append(_check("thin_groups", "warn", "Категорії й бренди без тексту",

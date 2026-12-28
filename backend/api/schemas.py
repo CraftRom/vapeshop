@@ -45,7 +45,7 @@ class CategoryIn(BaseModel):
     description: str | None = None
     sort_order: int = 0
     is_active: bool = True
-    # Канали: сайт Vapora і Telegram (бот + Mini App). Прихована в каналі
+    # Канали: сайт Vaporka і Telegram (бот + Mini App). Прихована в каналі
     # група ховає там і всі свої товари; сам товар не змінюється.
     show_on_site: bool = True
     show_in_miniapp: bool = True
@@ -1062,7 +1062,7 @@ class ShopSettingsOut(BaseModel):
     site_url: str = ""
     google_client_id: str = ""
     site_age_gate: bool = True
-    site_name: str = "Vapora"
+    site_name: str = "Vaporka"
     blog_enabled: bool = True
     google_site_verification: str = ""
     site_hero_title: str = ""

@@ -11,7 +11,7 @@ test('logo accessible name starts with the visible text (WCAG 2.5.3)', async () 
     await waitFor(() => app.document.querySelector('.logo'))
     const logo = app.document.querySelector('.logo')
     assert.equal(logo.getAttribute('aria-label'), null, 'the name comes from the visible text')
-    assert.equal(logo.textContent.replace(/\s+/g, ' ').trim(), 'Vapora 18+ — на головну')
+    assert.equal(logo.textContent.replace(/\s+/g, ' ').trim(), 'Vaporka 18+ — на головну')
   } finally { app.close() }
 })
 

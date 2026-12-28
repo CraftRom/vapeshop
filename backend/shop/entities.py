@@ -147,7 +147,7 @@ class Product:
         return bool(self.is_active and self.parent_active)
 
     def published_in(self, channel: str | None) -> bool:
-        """Опубліковано в каналі: "site" — сайт Vapora, "miniapp" — бот і Mini App."""
+        """Опубліковано в каналі: "site" — сайт Vaporka, "miniapp" — бот і Mini App."""
         if not self.is_published:
             return False
         if channel == "site":

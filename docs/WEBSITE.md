@@ -1,6 +1,6 @@
-# Сайт Vapora
+# Сайт Vaporka
 
-Публічний сайт магазину (назва Vapora; бот і Mini App лишаються ELFAR) — окремий React-застосунок `website/` на власному домені. Каталог, ціни, залишки,
+Публічний сайт магазину (назва Vaporka; бот і Mini App лишаються ELFAR) — окремий React-застосунок `website/` на власному домені. Каталог, ціни, залишки,
 замовлення, бонуси й менеджери — ті самі, що в боті й Mini App.
 
 ## Запуск
@@ -37,7 +37,7 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
    треба. Повернутися на Let's Encrypt: `site-cert.sh --replace-origin`.
 5. `python3 deploy/check-public-routes.py --site --external` — редирект на HTTPS, SPA (а не чужий upstream),
    `site-config`, закритий `/api/orders`.
-6. Панель → Налаштування → «Сайт»: назва сайту (`site_name`, за замовчуванням Vapora), заголовок головної,
+6. Панель → Налаштування → «Сайт»: назва сайту (`site_name`, за замовчуванням Vaporka), заголовок головної,
    графік, соцмережі, віковий діалог; «Реквізити продавця» обовʼязкові для юридичних сторінок.
    Тексти сторінок — Панель → «Документи».
 
@@ -70,24 +70,40 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
 
 - `index.html` містить SSI-include `/__seo_head`; nginx передає адресу в `X-Site-Path`, API віддає title,
   description, robots, canonical, Open Graph і JSON-LD. Якщо API не відповів — лишаються типові теги;
-- другий SSI-include `/__seo_body` у `#root` — короткий HTML сторінки до JavaScript (`seo.body_for`):
-  крихти, h1, опис і посилання на товари (категорія, субкатегорія, каталог) або ціна й наявність (товар).
-  React під час запуску замінює вміст `#root`; без JavaScript покупець бачить робочий список;
+- другий SSI-include `/__seo_body` у `#root` — HTML сторінки до JavaScript (`shop/services/seo_body.py`):
+  головна (hero, категорії, асортимент), каталог, категорія, субкатегорія (крихти, h1, товари, номери
+  сторінок, текст групи), товар (крихти, фото з розмірами, ціна, наявність, опис), контакти з питаннями й
+  усі документи. Внизу кожної — посилання на інформаційні сторінки й позначка 18+. Дані та підписи ті самі,
+  що в React, тож окремого вмісту для роботів немає. React під час запуску замінює вміст `#root`, вікно
+  підтвердження віку працює як і раніше. Блог, кабінет, кошик і пошук HTML до JavaScript не мають;
+- **title і description** (`shop/services/seo_text.py`) складаються лише із завершених фраз і ніколи не
+  обриваються трикрапкою: якщо варіант задовгий, береться коротший (без «купити», ціни чи назви магазину).
+  Назва товару лишається повною, навіть коли сама довша за орієнтир 70 символів. «Купити за …» — тільки
+  для наявного товару; для відсутнього діє «немає в наявності», а власні SEO-поля зі словами «купити»,
+  «замовити» тимчасово не застосовуються. `og:title`, `og:description` і `og:url` дорівнюють
+  title, description і canonical;
+- **сторінки списків** `?page=2`, `?page=3`… — у каталогу, категорій і субкатегорій, по 24 товари
+  (`PAGE_SIZE` у `seo.py` і `shop.jsx`), наявні першими. Кожна має власні title, description і canonical на
+  себе; навігація — звичайні `<a href>`, працює без JavaScript, «Показати ще» лишилась. `?page=1` і
+  порожній номер → 301 на адресу без параметра, неіснуючий номер → 404. Разом із фільтром, пошуком чи
+  сортуванням номер не використовується. У sitemap — лише перші сторінки;
 - `auth_request /__page_exists`: невідома сторінка — HTTP 404 з тим самим SPA (без «м'яких» 404);
 - `/sitemap.xml` і `/robots.txt` будує API. Canonical і sitemap — від `https://SITE_DOMAIN`;
 - товар `/product/<id>-<slug>`, категорія `/catalog/<id>-<slug>`; slug — транслітерація назви (та сама
   функція в `website/src/core.js` і `seo.slugify`), тож зміна назви не ламає старі посилання;
-- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex` і `Disallow`;
+- кошик, оформлення, замовлення, кабінет, вхід, пошук, обране — `noindex`. У `robots.txt` їх
+  навмисно немає: заборонену сторінку Google не читає, тож і `noindex` на ній не бачить. JSON
+  `/api/public/` теж має `X-Robots-Tag: noindex`;
 - `www.<SITE_DOMAIN>` — лише 308 на голий домен (один canonical).
 
 Паритет з ACCORD (1.93.0):
 
-- **теги:** `hreflang` `uk` і `x-default`, окремий `og:title` (назва без хвоста «| Vapora»),
+- **теги:** `hreflang` `uk` і `x-default`,
   `<link rel="alternate" type="application/rss+xml">` на всіх сторінках, поки блог увімкнено,
   `product:condition`, `article:modified_time` / `article:section`;
 - **JSON-LD:** головна — `Organization` (`@id …/#organization`) і `WebSite` (`@id …/#website`, `inLanguage`,
   `publisher`, `SearchAction` з `EntryPoint`); товар — `@id …#product`, `url`, продавець посилається на ту
-  саму організацію; категорія — `CollectionPage` з `ItemList` (до 30 товарів); стаття — повний
+  саму організацію; категорія — `CollectionPage` з `ItemList` (товари цієї сторінки списку); стаття — повний
   `BlogPosting`: `@id`, `url`, `mainEntityOfPage`, `inLanguage`, `wordCount`, `isPartOf` Blog, автор
   `Person` (або `Organization` для «Редакції…»), `keywords` з ключового слова, `dateModified` не раніше
   публікації; на сторінках — хлібні крихти;
@@ -114,9 +130,24 @@ nginx ELFAR віддає домену сайту лише SPA та публіч�
   головної й каталогу вантажиться без `lazy` з `fetchpriority=high` (LCP).
 
 Не перенесено з ACCORD: фід Google Merchant Center — правила Google Shopping забороняють рекламу
-електронних сигарет, рідин і комплектуючих, тож фід для Vapora буде відхилено (а акаунт ризикує
-блокуванням). Пагінації `?page=N` на сайті немає, тому немає й `rel=prev/next`. Логотип в
+електронних сигарет, рідин і комплектуючих, тож фід для Vaporka буде відхилено (а акаунт ризикує
+блокуванням). `rel=prev/next` не додаємо: Google його не використовує. Логотип в
 `Organization` зʼявиться, коли в `website/public` буде растровий `logo.png` (Google вимагає ≥112 px).
+
+### Google Search Console
+
+- Домен за Cloudflare підтверджують TXT-записом `google-site-verification` у Cloudflare → DNS (ресурс типу
+  «Домен»). Запис не видаляйте: без нього доступ зникне. NS делеговано на Cloudflare, тож записи в кабінеті
+  реєстратора не діють. HTML-тег у панелі потрібен лише для ресурсу «Префікс URL».
+- Що саме в індексі, показує тільки Search Console → «Сторінки». Куди робот уже заходив — журнал nginx
+  (з каталогу `deploy`; у кожному рядку кількість, код і адреса):
+
+  ```bash
+  docker compose -f docker-compose.prod.yml logs --no-log-prefix nginx | grep Googlebot \
+    | awk '{print $9, $7}' | sort | uniq -c | sort -rn | head -50
+  ```
+
+  Назву Googlebot може підставити будь-хто, тож це орієнтир, а не доказ.
 
 Після деплою: `curl -s https://<SITE_DOMAIN>/product/<id> | grep canonical`, Search Console → «Файли
 Sitemap» → `https://<SITE_DOMAIN>/sitemap.xml` (лише індекс — розділи Google знайде сам), Bing Webmaster

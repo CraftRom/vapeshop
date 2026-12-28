@@ -201,7 +201,7 @@ async def test_telegram_link_code_is_single_use_and_needs_google(env):
 
 @pytest.mark.asyncio
 async def test_documents_are_editable_and_render_seller_details(env, staff):
-    assert (await env.get('/api/public/site-config')).json()['shop_name'] == 'Vapora'
+    assert (await env.get('/api/public/site-config')).json()['shop_name'] == 'Vaporka'
     page = (await env.get('/api/public/pages/delivery')).json()
     assert page['title'] == 'Доставка' and '{{' not in page['body']
     assert (await env.put('/api/documents/about', json={'body': '## Хто ми\n\n{{SHOP_NAME}} працює{{?SELLER_CODE}} {{SELLER_CODE}}{{/SELLER_CODE}}.'})).status_code in (401, 403)
@@ -209,7 +209,7 @@ async def test_documents_are_editable_and_render_seller_details(env, staff):
                            json={'body': '## Хто ми\n\n{{SHOP_NAME}} працює{{?SELLER_CODE}} {{SELLER_CODE}}{{/SELLER_CODE}}.'})).json()
     assert saved['is_default'] is False
     body = (await env.get('/api/public/pages/about')).json()['body']
-    assert 'Vapora' in body and settings.shop_name not in body and '{{' not in body
+    assert 'Vaporka' in body and settings.shop_name not in body and '{{' not in body
     reset = (await env.put('/api/documents/about', headers=staff, json={'body': ''})).json()
     assert reset['is_default'] is True
     assert (await env.get('/api/public/pages/unknown')).status_code == 422
@@ -306,9 +306,7 @@ def test_compose_and_shared_edge_reserve_the_site_service():
 MANAGED = (b"# BEGIN Cloudflare Managed content\nUser-agent: *\n"
            b"Content-Signal: search=yes,ai-train=no,use=reference\nAllow: /\n\n"
            b"User-agent: GPTBot\nDisallow: /\n# END Cloudflare Managed Content\n\n")
-SITE_ROBOTS = (b"User-agent: *\nAllow: /\nAllow: /api/public/\nDisallow: /api/\n"
-               b"Disallow: /search\nDisallow: /favorites\nDisallow: /cart\nDisallow: /checkout\n"
-               b"Disallow: /order\nDisallow: /login\nDisallow: /profile\n\n"
+SITE_ROBOTS = (b"User-agent: *\nAllow: /\nAllow: /api/public/\nDisallow: /api/\n\n"
                b"Sitemap: https://shop.example.com/sitemap.xml\n")
 PLAIN = {"content-type": "text/plain; charset=utf-8"}
 
@@ -345,8 +343,8 @@ def test_site_robots_with_cloudflare_and_staging():
         assert not routes.valid_robots((404, PLAIN, body), site)
         for bad in (body.replace(b"example.com/", b"example.com.evil/"),
                     body.replace(b"Allow: /api/public/", b""),
-                    body.replace(b"Disallow: /cart", b""),
-                    body + b"Allow: /cart\n", body + staging, body + b"<html>"):
+                    body.replace(b"Disallow: /api/", b""),
+                    body + b"Allow: /api/\n", body + staging, body + b"<html>"):
             assert not routes.valid_robots((200, PLAIN, bad), site)
 
 
@@ -357,13 +355,14 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
         ("/", False): (308, {"location": "https://shop.example.com/"}, b""),
         ("/", True): (200, {"content-type": "text/html"}, html),
         ("/assets/index-1.js", True): (200, {"content-type": "text/javascript"}, b""),
-        ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vapora"}'),
+        ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vaporka"}'),
         ("/api/orders", True): (404, {}, b""),
         ("/robots.txt", True): (200, PLAIN, MANAGED + SITE_ROBOTS),
         ("/sitemap.xml", True): (200, {}, b"<sitemapindex><sitemap><loc>https://shop.example.com/sitemap-products.xml</loc>"
                                           b"</sitemap></sitemapindex>"),
         ("/sitemap-products.xml", True): (200, {}, b"<urlset></urlset>"),
         ("/product/999999999-check", True): (404, {}, b""),
+        ("/cart", True): (200, {}, b'<meta name="robots" content="noindex, follow" />'),
     }
 
     def require(ok, host, path, result):
@@ -396,6 +395,11 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
     with pytest.raises(RuntimeError, match="HTTP 404"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
     answers[("/product/999999999-check", True)] = (404, {}, b"")
+    cart = answers[("/cart", True)]
+    answers[("/cart", True)] = (200, {}, b'<meta name="robots" content="index, follow" />')
+    with pytest.raises(RuntimeError, match="must be noindex"):
+        routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
+    answers[("/cart", True)] = cart
     answers[("/api/orders", True)] = (401, {}, b"")
     with pytest.raises(RuntimeError, match="must be closed"):
         routes.check_site_routes("shop.example.com", lambda h, p, secure=True: answers[(p, secure)], require)
@@ -409,7 +413,7 @@ def test_promo_domain_cannot_take_the_site_domain(monkeypatch):
     from api.routers.landing_pages import _domain
     monkeypatch.setenv("SITE_DOMAIN", "shop.example.com")
     assert _domain("promo.example.com") == "promo.example.com"
-    with pytest.raises(ValueError, match="Vapora"):
+    with pytest.raises(ValueError, match="Vaporka"):
         _domain("https://SHOP.example.com/")
 
 
@@ -481,7 +485,7 @@ async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
     head = await seo.head_for(repo, '/product/1-old-name?utm_source=x')
     assert '<link rel="canonical" href="https://shop.example.com/product/1-ridyna-30-ml" />' in head
     assert '"@type":"Product"' in head and '"price":"600.00"' in head and 'og:image' in head
-    assert '<title>Рідина 30 мл — купити за 600 грн | Vapora</title>' in head
+    assert '<title>Рідина 30 мл — купити за 600 грн | Vaporka</title>' in head
     await repo.update_product(1, {'seo_title': 'Рідина <script>alert(1)</script>', 'seo_description': 'Свій опис'})
     head = await seo.head_for(repo, '/product/1')
     assert '<script>alert' not in head and 'Свій опис' in head
@@ -495,6 +499,12 @@ async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
     assert 'Sitemap: https://shop.example.com/sitemap.xml' in robots
     # Рендерер Google мусить отримати дані SPA: site-config, каталог, документи, блог.
     assert 'Allow: /api/public/\n' in robots and 'Disallow: /api/\n' in robots
+    # noindex діє лише там, куди роботу дозволено зайти: PRIVATE не в Disallow.
+    assert robots.count('Disallow:') == 1
+    for path in seo.PRIVATE:
+        assert 'content="noindex, follow"' in await seo.head_for(repo, path), path
+    assert await seo.resolve(repo, '/index.html') == (True, 'https://shop.example.com/')
+    assert await seo.resolve(repo, '/index.html?utm_source=x') == (True, 'https://shop.example.com/?utm_source=x')
     routes, _ = _deploy_module("check_public_routes")
     assert routes.valid_robots((200, PLAIN, MANAGED + robots.encode()), "shop.example.com")
     assert 'content="index, follow' in head
@@ -553,7 +563,8 @@ async def test_seo_head_parity_with_accord(env, staff, monkeypatch):
     assert '"@id":"https://shop.example.com/#website"' in home and '"inLanguage":"uk-UA"' in home
     assert '"publisher":{"@id":"https://shop.example.com/#organization"}' in home and '"EntryPoint"' in home
     product = await seo.head_for(repo, '/product/1')
-    assert '<meta property="og:title" content="Рідина 30 мл" />' in product
+    title = product.split("<title>")[1].split("</title>")[0]
+    assert title.startswith("Рідина 30 мл") and f'<meta property="og:title" content="{title}" />' in product
     assert '"@id":"https://shop.example.com/product/1-ridyna-30-ml#product"' in product
     assert 'content="new"' in product and 'product:condition' in product
     category = await seo.head_for(repo, '/catalog/1-ridyny')
@@ -597,7 +608,7 @@ async def test_llms_txt_describes_shop_and_links_catalog_docs_and_blog(env, staf
         response = await client.get('/api/public/seo/llms.txt')
         assert response.status_code == 200 and response.headers['content-type'].startswith('text/plain')
         text = response.text
-        assert text.startswith('# Vapora\n\n> ')
+        assert text.startswith('# Vaporka\n\n> ')
         assert '- [Рідини](https://shop.example.com/catalog/1-ridyny): ' in text and '/catalog/2' not in text
         assert '- [Політика конфіденційності](https://shop.example.com/privacy)' in text
         assert '- [Контакти та підтримка](https://shop.example.com/contacts)' in text
@@ -855,7 +866,7 @@ async def test_seo_subcategory_pages_and_canonical_redirects(env, monkeypatch):
     repo = SqlRepository(env.session)
     # Сторінка субкатегорії: власні title, canonical, хлібні крихти з 4 рівнів і список товарів.
     head = await seo.head_for(repo, '/catalog/1-ridyny/1-solovi')
-    assert '<title>Сольові — Рідини | Vapora</title>' in head
+    assert '<title>Сольові — Рідини | Vaporka</title>' in head
     assert '<link rel="canonical" href="https://shop.example.com/catalog/1-ridyny/1-solovi" />' in head
     assert '"@type":"CollectionPage"' in head and '/product/1-ridyna-30-ml' in head and '/product/2-' not in head
     assert head.count('"@type":"ListItem"') >= 5  # 4 крихти + товар

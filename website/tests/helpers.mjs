@@ -21,9 +21,10 @@ export const catalog = {
   ],
 }
 export const config = {
-  shop_name: 'Vapora', currency: 'UAH', min_age: 18, age_gate: true, hero_title: 'Каталог Vapora', hero_text: 'Опис магазину',
+  shop_name: 'Vaporka', currency: 'UAH', min_age: 18, age_gate: true, hero_title: 'Каталог Vaporka', hero_text: 'Опис магазину',
   contacts: { phone: '+380 44 000 00 00', email: 'shop@example.com', hours: 'Пн–Пт 10–19', bot: 'https://t.me/example_bot' },
   delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: false },
+  faq: ['Статус', 'Доставка', 'Скасування', 'Вік'].map((q) => ({ q, a: 'Відповідь: ' + q })),
   google_client_id: '', legal_ready: true,
 }
 export const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
@@ -44,7 +45,7 @@ export const byText = (document, selector, text) => [...document.querySelectorAl
 
 /** Монтує сайт за адресою path. routes(url, method, body) може повернути Response — інакше стандартні відповіді. */
 export function mount({ path = '/', storage = {}, routes = () => null, ageConfirmed = true, setup = null } = {}) {
-  const dom = new JSDOM('<!doctype html><html><head><title>Vapora</title><meta name="description" content="x"></head><body><div id="root"></div></body></html>',
+  const dom = new JSDOM('<!doctype html><html><head><title>Vaporka</title><meta name="description" content="x"></head><body><div id="root"></div></body></html>',
     { url: 'https://vapora.example' + path, runScripts: 'outside-only', pretendToBeVisual: true })
   const { window } = dom
   const calls = []

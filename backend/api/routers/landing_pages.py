@@ -229,10 +229,10 @@ def _domain(value: str) -> str:
         value = (urlparse(value).hostname or "").lower()
     if not _DOMAIN_RE.fullmatch(value):
         raise ValueError("Вкажіть домен без шляху, наприклад promo.example.com")
-    # Домен сайту Vapora має власний серверний блок і сертифікат; як промо-домен
+    # Домен сайту Vaporka має власний серверний блок і сертифікат; як промо-домен
     # він дав би дубль server_name у спільному nginx (ELFAR + ACCORD).
     if value in _site_hosts():
-        raise ValueError("Цей домен зайнятий сайтом Vapora (SITE_DOMAIN). Оберіть інший домен для промосторінки")
+        raise ValueError("Цей домен зайнятий сайтом Vaporka (SITE_DOMAIN). Оберіть інший домен для промосторінки")
     return value
 
 

@@ -4,7 +4,7 @@
 Мета — магазин знову приймає замовлення **за 2–4 години**.
 
 > Сервер спільний з ACCORD NICHE (див. [SHARED_SERVER_ACCORD_UA.md](SHARED_SERVER_ACCORD_UA.md)).
-> Цей план відновлює ELFAR/Vapora. ACCORD відновлюється за власним планом **на тому ж новому сервері**,
+> Цей план відновлює ELFAR/Vaporka. ACCORD відновлюється за власним планом **на тому ж новому сервері**,
 > бо nginx ELFAR — спільна точка входу для обох.
 
 > **Копія даних за межами сервера буде налаштована окремо.** Доки її немає, відновити замовлення
@@ -45,7 +45,7 @@
    rsync -a /шлях/до/media/ data/media/ && chown -R shop:shop data/media
    ```
 5. **Сертифікати (10 хв).**
-   - Сайт Vapora (за Cloudflare): Cloudflare → SSL/TLS → Origin Server → Create certificate для `vapora.pp.ua, *.vapora.pp.ua`;
+   - Сайт Vaporka (за Cloudflare): Cloudflare → SSL/TLS → Origin Server → Create certificate для `vapora.pp.ua, *.vapora.pp.ua`;
      покласти в `/etc/vapora/tls/origin.pem` і `origin.key`, потім `./site-cert.sh --origin`.
    - Основний домен: `./certbot-init.sh` (після кроку 6, коли DNS уже вказує на новий IP).
 6. **DNS (5 хв + поширення).** Cloudflare → DNS: змінити A-записи `vapora.pp.ua`, основного домену й доменів ACCORD

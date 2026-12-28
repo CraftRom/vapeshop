@@ -54,30 +54,41 @@ function Counter({ value, ideal, max }) {
 }
 
 const money = (value) => `${new Intl.NumberFormat('uk-UA').format(Number(value || 0))} грн`
-/** Те, що складе сервер, коли поле порожнє (shop/services/seo.py). */
-export function autoSeo(form, groupName = '') {
-  const title = `${String(form.name || '').trim() || 'Назва товару'} — купити за ${money(form.price)}`
-  const lead = [form.name, `ціна ${money(form.price)}`, groupName].filter(Boolean).join(', ') + '. '
-  const text = (lead + String(form.description || '')).replace(/[#*_>`|]/g, ' ').replace(/\s+/g, ' ').trim()
-  return { title, description: text.length > 160 ? text.slice(0, 159).replace(/\s+\S*$/, '') + '…' : text }
+const TITLE_LIMIT = 70, DESCRIPTION_LIMIT = 160
+/** Орієнтовно те, що складе сервер, коли поле порожнє (shop/services/seo.py: product_title,
+ *  product_description): цілі фрази без «…» і відповідно до наявності. */
+export function autoSeo(form) {
+  const name = String(form.name || '').trim() || 'Назва товару'
+  const inStock = Number(form.stock) > 0
+  const variants = inStock ? [`${name} — купити за ${money(form.price)}`, `${name} — ціна ${money(form.price)}`, name] : [`${name} — немає в наявності`, name]
+  const options = variants.flatMap((v) => [`${v} | Vaporka`, v])
+  const title = options.find((v) => v.length <= TITLE_LIMIT) || name
+  // Підзаголовки (зокрема жирний рядок «**Смак**») сервер пропускає, решту розмітки прибирає.
+  const text = String(form.description || '').replace(/^\s*(#{1,6}\s.*|\*\*[^*]+\*\*:?\s*)$/gm, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*_>`|]/g, ' ').replace(/\s+/g, ' ').trim()
+  let description = inStock ? `${name}: ціна ${money(form.price)}, є в наявності.` : `${name}: зараз немає в наявності.`
+  for (const sentence of text.split(/(?<=[.!?])\s+/).filter(Boolean)) {
+    if (description.length + 1 + sentence.length > DESCRIPTION_LIMIT) break
+    description += ' ' + sentence
+  }
+  return { title, description }
 }
 
 /** Прев'ю сніпета в пошуку: так картку побачать у Google. */
-export function SnippetPreview({ form, groupName, siteUrl = '' }) {
-  const auto = autoSeo(form, groupName)
+export function SnippetPreview({ form, siteUrl = '' }) {
+  const auto = autoSeo(form)
   const title = form.seo_title || auto.title
-  const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'сайт Vapora'
+  const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'сайт Vaporka'
   return <div className="seo-snippet" aria-label="Прев'ю в пошуку">
     <span className="seo-snippet-url">{host} › product</span>
-    <strong className="seo-snippet-title">{title.length > 60 ? title.slice(0, 59) + '…' : title}{title.length + 9 <= 70 ? ' | Vapora' : ''}</strong>
+    <strong className="seo-snippet-title">{title}</strong>
     <span className="seo-snippet-text">{form.seo_description || auto.description}</span>
   </div>
 }
 
-export function SeoFields({ form, setForm, groupName }) {
-  const auto = autoSeo(form, groupName)
+export function SeoFields({ form, setForm }) {
+  const auto = autoSeo(form)
   return <div className="stack">
-    <Field label={<>SEO-заголовок <Counter value={form.seo_title} ideal={60} max={120} /></>} hint="Порожньо — складеться автоматично з назви й ціни"><input className="input" aria-label="SEO-заголовок" maxLength={120} value={form.seo_title || ''} onChange={changeField(setForm, 'seo_title')} placeholder={auto.title} /></Field>
+    <Field label={<>SEO-заголовок <Counter value={form.seo_title} ideal={60} max={120} /></>} hint="Порожньо — складеться автоматично з назви, ціни й наявності. «Купити» зникне саме, коли товару немає"><input className="input" aria-label="SEO-заголовок" maxLength={120} value={form.seo_title || ''} onChange={changeField(setForm, 'seo_title')} placeholder={auto.title} /></Field>
     <Field label={<>SEO-опис <Counter value={form.seo_description} ideal={160} max={300} /></>} hint="Порожньо — перші речення опису. Пошуковик показує до ~160 символів"><textarea className="input seo-description-input" aria-label="SEO-опис" maxLength={300} value={form.seo_description || ''} onChange={changeField(setForm, 'seo_description')} placeholder={auto.description} /></Field>
     <Field label="Підпис фото (alt)" hint="Для пошуку зображень і екранних читалок. Порожньо — назва товару"><input className="input" aria-label="Підпис фото" maxLength={200} value={form.image_alt || ''} onChange={changeField(setForm, 'image_alt')} placeholder={form.name || 'Назва товару'} /></Field>
   </div>

@@ -143,7 +143,7 @@ fi
 echo "==> Конфігурація nginx"
 bash ./render-nginx.sh
 
-# Домен сайту Vapora не має збігатися з промо-доменом: nginx про дубль
+# Домен сайту Vaporka не має збігатися з промо-доменом: nginx про дубль
 # server_name лише попереджає, і запити мовчки йдуть у перший блок.
 # Перевіряємо ДО збірки й заміни контейнерів: робочий стан ще не змінено.
 SITE_HOST="$(python3 ./domain_config.py site --env "$ENV_FILE")"
@@ -278,9 +278,9 @@ echo "    API health: OK"
 echo "==> ФАЗА 4/6: основні застосунки"
 # Ці сервіси запускаємо лише після здорового API.
 "${COMPOSE[@]}" up -d --no-deps dashboard miniapp bot scheduler maintenance certbot
-# Сайт Vapora — статичний nginx. Його збій не відкочує магазин: перевіряється
+# Сайт Vaporka — статичний nginx. Його збій не відкочує магазин: перевіряється
 # окремо в кінці (check-public-routes.py --site) і лише попереджає.
-"${COMPOSE[@]}" up -d --no-deps vapora-website || echo "УВАГА: контейнер сайту Vapora не запустився" >&2
+"${COMPOSE[@]}" up -d --no-deps vapora-website || echo "УВАГА: контейнер сайту Vaporka не запустився" >&2
 
 # Bot/scheduler не мають HTTP health endpoint, тому тут перевіряємо, що вони не
 # завершилися одразу після старту. Dashboard/miniapp мають просто бути running.
@@ -390,7 +390,7 @@ if [[ "$public_routes_ok" != 1 ]]; then
     exit 1
 fi
 
-# Сайт Vapora: окремий домен і сертифікат, тож його збій лише попереджає.
+# Сайт Vaporka: окремий домен і сертифікат, тож його збій лише попереджає.
 if [[ -n "$SITE_HOST" ]]; then
     if python3 "./check-public-routes.py" --env "$ENV_FILE" --site; then
         :

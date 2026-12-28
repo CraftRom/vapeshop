@@ -56,7 +56,7 @@ curl -I https://elfar.pp.ua/ && curl -I https://accordniche.pp.ua/
 - У ACCORD legacy-сценарії `deploy/deploy.sh`, `bootstrap.sh`, `certbot-init.sh` та інші старі сценарії відмовляються працювати на сервері з ELFAR (код 3). `COMPOSE_PROJECT_NAME=deploy` або `elfar` у `.env.domains` теж відхиляється: ці імена належать ELFAR.
 - Не виконуйте `docker system prune`, `docker volume prune` чи `docker network prune` на цьому сервері. Вони зачеплять обидва проєкти.
 
-## Сайт Vapora на цьому ж сервері
+## Сайт Vaporka на цьому ж сервері
 
 Сайт (`docs/WEBSITE.md`) обслуговує той самий nginx ELFAR, тому правила ті самі, плюс:
 

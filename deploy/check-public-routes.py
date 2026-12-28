@@ -56,10 +56,8 @@ def valid_robots(response, site='', *, staging=False):
         return False
     if not site:
         return True
-    private = ('/search', '/favorites', '/cart', '/checkout', '/order', '/login', '/profile')
     return (sitemaps == {f'https://{site}/sitemap.xml'}
-            and ('allow', '/') in rules and ('allow', '/api/public/') in rules
-            and all(('disallow', path) in rules for path in private))
+            and ('allow', '/') in rules and ('allow', '/api/public/') in rules)
 
 
 def run(args):
@@ -118,7 +116,7 @@ def run(args):
 
 
 def check_site_routes(site, get, require, *, staging=False):
-    """Vapora website: own host, HTML + asset, storefront API; panel API closed."""
+    """Vaporka website: own host, HTML + asset, storefront API; panel API closed."""
     plain = get(site, '/', secure=False)
     require(plain[0] in (301, 308) and plain[1].get('location', '').startswith('https://' + site + '/'), site, '/ (http)', plain)
     page = get(site, '/')
@@ -129,7 +127,7 @@ def check_site_routes(site, get, require, *, staging=False):
     scripts = [urlsplit(v).path for v in re.findall(r'<script\b[^>]*\bsrc=[\"\']([^\"\']+)', html, re.I)]
     assets = [v for v in scripts if v.startswith('/assets/')]
     if not assets:
-        raise RuntimeError(f'{site} /: no /assets/ script — not the Vapora website build')
+        raise RuntimeError(f'{site} /: no /assets/ script — not the Vaporka website build')
     asset = get(site, assets[0])
     require(asset[0] == 200 and 'javascript' in asset[1].get('content-type', ''), site, assets[0], asset)
     config = get(site, '/api/public/site-config')
@@ -151,6 +149,9 @@ def check_site_routes(site, get, require, *, staging=False):
     require(products[0] == 200 and b'<urlset' in products[2], site, '/sitemap-products.xml (must reach the API, not the static site)', products)
     missing = get(site, '/product/999999999-check')
     require(missing[0] == 404, site, '/product/999999999 (unknown page must be HTTP 404)', missing)
+    # Кошик не заборонено в robots.txt, тож від пошуку його закриває саме noindex.
+    cart = get(site, '/cart')
+    require(cart[0] == 200 and re.search(rb'<meta name="robots" content="noindex', cart[2]), site, '/cart (must be noindex)', cart)
     print(f'OK site {site}: HTML, asset, site-config, SEO (SSI, robots, sitemap, 404); panel API closed')
 
 
@@ -162,7 +163,7 @@ if __name__ == '__main__':
     parser.add_argument('--http-port', type=int, default=80)
     parser.add_argument('--https-port', type=int, default=443)
     parser.add_argument('--ca-file')
-    parser.add_argument('--site', action='store_true', help='check the Vapora website (SITE_DOMAIN) instead of the shop')
+    parser.add_argument('--site', action='store_true', help='check the Vaporka website (SITE_DOMAIN) instead of the shop')
     args = parser.parse_args()
     try:
         run(args)

@@ -56,7 +56,7 @@ export default function NewProductModal({ categories, subcategories, onClose, on
           </section>
           <details className="catalog-form-section seo-section">
             <summary><span className="step" aria-hidden="true">4</span>SEO для сайту <small>необовʼязково — порожні поля складуться автоматично</small></summary>
-            <SeoFields form={form} setForm={setForm} groupName={channels.name} />
+            <SeoFields form={form} setForm={setForm} />
           </details>
         </fieldset>
       </div>
@@ -67,7 +67,7 @@ export default function NewProductModal({ categories, subcategories, onClose, on
           <span className={channels.miniapp ? 'ok' : 'off'}>Бот і Mini App — {channels.miniapp ? 'так' : 'група прихована'}</span>
           <span className={channels.site ? 'ok' : 'off'}>Сайт — {channels.site ? 'так, коли картка готова' : 'група прихована на сайті'}</span>
         </div>
-        <SnippetPreview form={form} groupName={channels.name} />
+        <SnippetPreview form={form} />
         <div className="catalog-sku-note"><strong>Артикул (SKU) · автоматично</strong><span>Зʼявиться після створення й більше не змінюється.</span></div>
       </aside>
     </form>

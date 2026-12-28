@@ -343,7 +343,7 @@ services:
     logging: *default-logging
     networks: [internal]
 
-  # Публічний сайт Vapora (website/). Віддається лише на SITE_DOMAIN; без нього
+  # Публічний сайт Vaporka (website/). Віддається лише на SITE_DOMAIN; без нього
   # контейнер просто стоїть і нікуди не опублікований. Імʼя сервісу унікальне
   # навмисно: nginx у спільній з ACCORD мережі резолвить його через Docker DNS,
   # а загальне «website» колись мав і ACCORD.

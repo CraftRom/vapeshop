@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { track } from '../funnel.js'
 import { RatingLine, similarProducts, useReviews } from '../rating.jsx'
 // Відгуки й «З цим купують» — нижче першого екрана; якщо шматок не завантажився, блок просто не показується.
@@ -68,8 +68,8 @@ function Hero({ config, products, featured, ready }) {
   return (
     <section className="card hero">
       <div>
-        <p className="eyebrow">{config?.shop_name || 'Vapora'} · {config?.min_age || 18}+</p>
-        <h1>{config?.hero_title || 'Каталог магазину'}</h1>
+        <p className="eyebrow">{config?.shop_name || 'Vaporka'} · {config?.min_age || 18}+</p>
+        <h1>{config?.hero_title || 'Каталог магазину Vaporka'}</h1>
         <p className="muted">{config?.hero_text || 'Огляд доступних розділів та інформація про магазин.'}</p>
         <ul className="hero-perks">
           <li><Icon name="truck" size={20} /><span>{delivery?.courier_enabled && !delivery?.novaposhta_enabled ? 'Курʼєрська доставка' : 'Нова пошта по Україні'}{delivery?.days ? `: ${delivery.days}` : ''}</span></li>
@@ -79,7 +79,7 @@ function Hero({ config, products, featured, ready }) {
         <div className="hero-actions"><Link className="btn primary" to="/catalog">Перейти до каталогу</Link><Link className="btn" to="/delivery">Доставка й оплата</Link></div>
       </div>
       <div className={`hero-art${shots.length ? ' shots' : ''}`} aria-hidden="true">
-        {shots.length ? shots.map((p) => <HeroShot key={p.id} product={p} />) : <span>{config?.shop_name || 'Vapora'}</span>}
+        {shots.length ? shots.map((p) => <HeroShot key={p.id} product={p} />) : <span>{config?.shop_name || 'Vaporka'}</span>}
       </div>
     </section>
   )
@@ -89,7 +89,7 @@ function HeroShot({ product }) {
   const [broken, setBroken] = useState(false)
   if (broken) return null
   // lazy: на телефоні колаж прихований (display: none), і фото тоді не завантажуються зовсім.
-  return <div className="shot"><img {...responsive(product.photo, 'thumb')} sizes="240px" alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>
+  return <div className="shot"><img {...responsive(product.photo, 'thumb')} sizes="240px" alt="" width="240" height="240" loading="lazy" decoding="async" onError={() => setBroken(true)} /></div>
 }
 
 export function PostCard({ post }) {
@@ -107,8 +107,10 @@ export function PostCard({ post }) {
 
 export function Catalog() {
   const catalog = useCatalog()
-  usePageMeta('Каталог', 'Категорії та всі позиції магазину Vapora')
+  const { params } = useRoute()
+  usePageMeta('Каталог', 'Категорії та всі позиції магазину Vaporka')
   const covers = useMemo(() => categoryCovers(catalog.data), [catalog.data])
+  if (catalog.data && !pageExists(params, catalog.data.products.length)) return <NotFound />
   return (
     <>
       <Breadcrumbs items={[{ label: 'Каталог' }]} />
@@ -116,7 +118,7 @@ export function Catalog() {
       {catalog.error ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : !catalog.data ? <SkeletonGrid /> : (
         <>
           <div className="grid categories">{catalog.data.categories.filter((c) => c.count > 0).map((c) => <CategoryTile key={c.id} category={c} cover={covers.get(c.id)} />)}</div>
-          <Listing title="Усі позиції" products={catalog.data.products} subcategories={[]} />
+          <Listing title="Усі позиції" products={catalog.data.products} subcategories={[]} paged />
         </>
       )}
     </>
@@ -130,8 +132,6 @@ export function inCategory(products, subcategories, id) {
 }
 
 /** Перший абзац як опис сторінки: без розмітки Markdown. */
-const plainLead = (text) => String(text || '').replace(/[#*_>`]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
-
 export function Category({ part, subPart }) {
   const catalog = useCatalog()
   const { params, search, go } = useRoute()
@@ -141,7 +141,7 @@ export function Category({ part, subPart }) {
   // Субкатегорія — окрема сторінка зі своєю адресою; старе ?sub= веде туди ж.
   const legacy = !subPart && Number(params.get('sub')) || 0
   const picked = subs.find((s) => s.id === (subPart ? idFrom(subPart) : legacy)) || null
-  usePageMeta(picked?.name || category?.name || 'Категорія', plainLead(picked?.description || category?.description))
+  usePageMeta(picked?.name || category?.name || 'Категорія', picked?.description || category?.description)
   useEffect(() => {
     if (!legacy || !picked || !category) return
     const rest = new URLSearchParams(search); rest.delete('sub')
@@ -153,6 +153,7 @@ export function Category({ part, subPart }) {
   if (!category || (subPart && !picked)) return <NotFound />
   const all = inCategory(catalog.data.products, catalog.data.subcategories, id)
   const products = picked ? all.filter((p) => p.subcategory_id === picked.id) : all
+  if (!pageExists(params, products.length)) return <NotFound />
   // Обрана субкатегорія з власним текстом показує його; інакше — текст категорії.
   const about = picked?.description?.trim() ? picked : category
   const base = categoryPath(category)
@@ -160,8 +161,10 @@ export function Category({ part, subPart }) {
     <>
       <Breadcrumbs items={picked ? [{ label: 'Каталог', to: '/catalog' }, { label: category.name, to: base }, { label: picked.name }] : [{ label: 'Каталог', to: '/catalog' }, { label: category.name }]} />
       <h1>{picked ? picked.name : category.name}</h1>
-      <Listing products={products} subcategories={subs} activeSub={picked?.id || 0} subHref={(s) => (s ? subcategoryPath(category, s) : base)} />
-      <ReadMore key={about === category ? 'c' : 's' + about.id} title={about.name} text={about.description} />
+      {products.length > 0 && products.every((p) => p.stock <= 0) && <p className="notice">Зараз у цьому розділі немає товарів у наявності. Відкрийте товар і залиште запит — повідомимо про надходження.</p>}
+      <Listing products={products} subcategories={subs} activeSub={picked?.id || 0} subHref={(s) => (s ? subcategoryPath(category, s) : base)} paged />
+      {/* Текст групи — лише на першій сторінці, щоб ?page=2 не повторювала його для пошуку. */}
+      {pageOf(params) === 1 && <ReadMore key={about === category ? 'c' : 's' + about.id} title={about.name} text={about.description} />}
     </>
   )
 }
@@ -188,7 +191,46 @@ function useShown(path, search) {
   return [shown, more]
 }
 
-export function Listing({ title, products, subcategories, query = '', activeSub = 0, subHref = null }) {
+/** Сторінка списку з адреси (?page=N); 0 — такого номера не буває. Ті самі правила, що в seo.py. */
+export function pageOf(params) {
+  const raw = params.get('page')
+  return !raw ? 1 : /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : 0
+}
+const pageCount = (total) => Math.max(1, Math.ceil(total / PAGE_SIZE))
+const pageExists = (params, total) => pageOf(params) >= 1 && pageOf(params) <= pageCount(total)
+
+/** Номери сторінок: до 12 — усі, інакше краї та сусіди поточної (page_window у seo.py). */
+export function pageWindow(page, pages) {
+  if (pages <= 12) return Array.from({ length: pages }, (_, i) => i + 1)
+  const near = Array.from({ length: 5 }, (_, i) => page - 2 + i).filter((n) => n >= 1 && n <= pages)
+  return [...new Set([1, 2, ...near, pages - 1, pages])].sort((a, b) => a - b)
+}
+
+/** Справжні посилання на сторінки: працюють без JavaScript і видимі пошуковикам. */
+function Pagination({ page, pages, href }) {
+  if (pages < 2) return null
+  const numbers = pageWindow(page, pages)
+  return (
+    <nav className="chips pagination" aria-label="Сторінки списку">
+      {numbers.map((n, i) => (
+        <Fragment key={n}>
+          {i > 0 && n - numbers[i - 1] > 1 && <span className="muted" aria-hidden="true">…</span>}
+          <Link className="chip" to={href(n)} aria-current={n === page ? 'page' : undefined} aria-label={`Сторінка ${n}`}>{n}</Link>
+        </Fragment>
+      ))}
+    </nav>
+  )
+}
+
+/** Параметри адреси без номера сторінки: інший фільтр чи розділ — список спочатку. */
+function withoutPage(search) {
+  const next = new URLSearchParams(search)
+  next.delete('page')
+  const qs = next.toString()
+  return qs ? '?' + qs : ''
+}
+
+export function Listing({ title, products, subcategories, query = '', activeSub = 0, subHref = null, paged = false }) {
   const { params, path, search, go } = useRoute()
   const sub = subHref ? 0 : Number(params.get('sub')) || 0
   const sort = params.get('sort') || ''
@@ -197,6 +239,7 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
   const [draft, setDraft] = useState({ min, max })
   function update(changes) {
     const next = new URLSearchParams(params)
+    next.delete('page')
     Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)))
     const qs = next.toString()
     go(path + (qs ? '?' + qs : ''), { replace: true, scroll: false })
@@ -219,8 +262,18 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
   }, [products, sub, min, max, stock, fresh, sale, sort])
   const active = Boolean(sub || min || max || stock || fresh || sale)
   const [shown, showMore] = useShown(path, search)
-  const visible = list.length > shown ? list.slice(0, shown) : list
-  const rest = list.length - visible.length
+  // Фільтри в браузері можуть скоротити список — тоді остання з наявних сторінок.
+  const pages = pageCount(list.length)
+  const page = paged ? Math.min(Math.max(1, pageOf(params)), pages) : 1
+  const start = (page - 1) * PAGE_SIZE
+  const visible = list.slice(start, start + shown)
+  const rest = list.length - start - visible.length
+  const pageHref = (n) => {
+    const next = new URLSearchParams(withoutPage(search))
+    if (n > 1) next.set('page', String(n))
+    const qs = next.toString()
+    return path + (qs ? '?' + qs : '')
+  }
   const reset = () => { setDraft({ min: '', max: '' }); update({ sub: '', min: '', max: '', stock: '', new: '', sale: '' }) }
   const filters = (
     <form className="filters-body" onSubmit={(e) => { e.preventDefault(); update({ min: draft.min, max: draft.max }) }}>
@@ -251,8 +304,8 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
         <div className="chips" role="group" aria-label="Підкатегорії">
           {subHref ? <>
             {/* Справжні посилання: пошуковик переходить на сторінки субкатегорій, фільтри зберігаються. */}
-            <Link className="chip" to={subHref(null) + (search ? '?' + search : '')} aria-current={!activeSub ? 'page' : undefined}>Усі</Link>
-            {subcategories.map((s) => <Link key={s.id} className="chip" to={subHref(s) + (search ? '?' + search : '')} aria-current={activeSub === s.id ? 'page' : undefined}>{s.name} <span className="muted">{s.count}</span></Link>)}
+            <Link className="chip" to={subHref(null) + withoutPage(search)} aria-current={!activeSub ? 'page' : undefined}>Усі</Link>
+            {subcategories.map((s) => <Link key={s.id} className="chip" to={subHref(s) + withoutPage(search)} aria-current={activeSub === s.id ? 'page' : undefined}>{s.name} <span className="muted">{s.count}</span></Link>)}
           </> : <>
             <button type="button" className="chip" aria-pressed={!sub} onClick={() => update({ sub: '' })}>Усі</button>
             {subcategories.map((s) => <button type="button" key={s.id} className="chip" aria-pressed={sub === s.id} onClick={() => update({ sub: String(s.id) })}>{s.name} <span className="muted">{s.count}</span></button>)}
@@ -275,10 +328,11 @@ export function Listing({ title, products, subcategories, query = '', activeSub 
             <ProductGrid products={visible} priority={4} />
             {rest > 0 && (
               <div className="load-more">
-                <p className="muted">Показано {visible.length} з {list.length}</p>
+                <p className="muted">Показано {start ? `${start + 1}–${start + visible.length}` : visible.length} з {list.length}</p>
                 <button type="button" className="btn" onClick={showMore}>Показати ще {Math.min(rest, PAGE_SIZE)}</button>
               </div>
             )}
+            {paged && <Pagination page={page} pages={pages} href={pageHref} />}
           </> : (
             <Empty icon="search" title="Нічого не знайдено" text={active ? 'Спробуйте змінити або скинути фільтри.' : 'У цьому розділі поки немає позицій.'}
               action={active ? <button className="btn" onClick={reset}>Скинути фільтри</button> : <Link className="btn" to="/catalog">До каталогу</Link>} />
@@ -360,7 +414,7 @@ export function Product({ part }) {
     <>
       <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, ...(category ? [{ label: category.name, to: categoryPath(category) }] : []), ...(sub ? [{ label: sub.name, to: subcategoryPath(category, sub) }] : []), { label: p.name }]} />
       <div className="product-page">
-        <Photo src={p.photo} alt={p.image_alt || p.name} label="Основне фото" className="big" />
+        <Photo src={p.photo} alt={p.image_alt || p.name} label="Основне фото" className="big" width={p.photo_width} height={p.photo_height} />
         <section className="card buy" aria-labelledby="product-title">
           <span className="meta">{[p.category_name, p.subcategory_name, `Артикул ${p.sku}`].filter(Boolean).join(' · ')}</span>
           <h1 id="product-title">{p.name}</h1>
