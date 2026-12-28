@@ -553,7 +553,8 @@ async def test_seo_head_parity_with_accord(env, staff, monkeypatch):
     assert '"@id":"https://shop.example.com/#website"' in home and '"inLanguage":"uk-UA"' in home
     assert '"publisher":{"@id":"https://shop.example.com/#organization"}' in home and '"EntryPoint"' in home
     product = await seo.head_for(repo, '/product/1')
-    assert '<meta property="og:title" content="Рідина 30 мл" />' in product
+    title = product.split("<title>")[1].split("</title>")[0]
+    assert title.startswith("Рідина 30 мл") and f'<meta property="og:title" content="{title}" />' in product
     assert '"@id":"https://shop.example.com/product/1-ridyna-30-ml#product"' in product
     assert 'content="new"' in product and 'product:condition' in product
     category = await seo.head_for(repo, '/catalog/1-ridyny')

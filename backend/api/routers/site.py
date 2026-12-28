@@ -43,6 +43,20 @@ def site_name(shop) -> str:
     return (getattr(shop, "site_name", "") or "").strip() or "Vapora"
 
 
+def contact_faq(shop) -> list[dict]:
+    """Часті питання сторінки контактів: один текст для сайту й для HTML до JavaScript."""
+    return [
+        {"q": "Як дізнатися статус замовлення?",
+         "a": "Статус видно в кабінеті на сайті та в повідомленнях Telegram, якщо його привʼязано. Номер ТТН зʼявляється після відправлення."},
+        {"q": "Скільки коштує доставка?",
+         "a": f"За тарифами Нової пошти, від {shop.delivery_cost_from} грн. Строк — {shop.delivery_days}."},
+        {"q": "Чи можна скасувати замовлення?",
+         "a": "Так, поки його не передано в роботу: кнопка «Скасувати» на сторінці замовлення. Далі — через менеджера."},
+        {"q": "Чому потрібне підтвердження віку?",
+         "a": f"Продаж продукції дозволений лише особам від {shop.min_age} років. Вік перевіряється й під час отримання."},
+    ]
+
+
 def _site_config(shop) -> dict:
     from shop.links import site_links
     try:
@@ -60,7 +74,7 @@ def _site_config(shop) -> dict:
         "festive": shop.festive_now(),
         # Консоль Eruda для ручного тестування (вмикається в панелі, відкривається з ?eruda=1).
         "debug_console": bool(shop.debug_console_enabled),
-        "hero_title": shop.site_hero_title or "Каталог магазину",
+        "hero_title": shop.site_hero_title or f"Каталог магазину {site_name(shop)}",
         "hero_text": shop.site_hero_text or "Огляд доступних розділів та інформація про магазин.",
         "contacts": {
             "phone": shop.seller_phone, "email": shop.seller_email, "address": shop.seller_address,
@@ -68,6 +82,7 @@ def _site_config(shop) -> dict:
             "instagram": shop.instagram_url,
             "telegram_channel": shop.telegram_channel_url, "bot": bot_url, "miniapp": miniapp_url,
         },
+        "faq": contact_faq(shop),
         "seller": {"name": shop.seller_name, "code": shop.seller_code},
         "shipping": shipping_schedule(shop),
         "delivery": {
@@ -91,10 +106,19 @@ async def site_config(response: Response, repo: Repository = Depends(get_repo)):
     return _site_config(await get_shop_settings(repo))
 
 
+def photo_size(url: str | None) -> tuple[int, int] | None:
+    """Розміри завантаженого фото в пікселях; для Telegram і чужих адрес — невідомі."""
+    from shop.services import image_variants, media_store
+    relative = media_store.relative_of(url) if (url or "").startswith("/media/") else None
+    return image_variants.dimensions(relative) if relative else None
+
+
 def _product_card(p, *, full=False) -> dict:
     description = (p.description or "").strip()
     has_photo = bool(p.photo_file_id or p.photo_url)
     photo = (p.photo_url or (f"/api/public/products/{p.id}/photo" if p.photo_file_id else "")) if has_photo else ""
+    # Справжні розміри — лише для сторінки товару: width/height в <img> до завантаження фото.
+    size = photo_size(p.photo_url) if full else None
     from shop.services.seo import slugify
     return {
         "id": p.id, "name": p.name, "sku": p.sku, "slug": slugify(p.name),
@@ -103,7 +127,7 @@ def _product_card(p, *, full=False) -> dict:
         "subcategory_id": p.subcategory_id, "subcategory_name": p.subcategory_name,
         "price": f"{p.price:.2f}", "old_price": f"{p.old_price:.2f}" if p.old_price else None,
         "stock": max(int(p.stock or 0), 0), "is_new": bool(p.is_new), "is_sale": bool(p.is_sale),
-        "photo": photo,
+        "photo": photo, **({"photo_width": size[0], "photo_height": size[1]} if size else {}),
         "description": description if full else description[:_SNIPPET],
     }
 

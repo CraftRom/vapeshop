@@ -57,10 +57,24 @@ let synced = typeof document !== 'undefined' ? read() : ''
 let serverHead = typeof document !== 'undefined' && Boolean(document.querySelector('meta[name="robots"]'))
 let ticket = 0
 
+/** Завершені речення опису, що вміщаються в сніпет: не обриваємо думку на півслові. */
+export function wholeSentences(text, limit = 160) {
+  const plain = String(text || '').replace(/^\s*#{1,6}.*$/gm, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`>]/g, '').replace(/\s+/g, ' ').trim()
+  let out = ''
+  for (const part of plain.match(/[^.!?]+[.!?]+(?=\s|$)|.+$/g) || []) {
+    const next = (out + ' ' + part.trim()).trim()
+    if (next.length > limit) break
+    out = next
+  }
+  return out
+}
+
 function applyFallback() {
   document.title = fallback.title ? `${fallback.title} — Vapora` : 'Vapora — каталог магазину'
   const meta = document.querySelector('meta[name="description"]')
-  if (meta && fallback.description) meta.setAttribute('content', fallback.description.slice(0, 160))
+  const description = wholeSentences(fallback.description)
+  if (meta && description) meta.setAttribute('content', description)
 }
 
 /** Підставляє в <head> фрагмент сервера: старі керовані теги геть, нові — замість них. */

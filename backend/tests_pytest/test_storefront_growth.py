@@ -262,11 +262,13 @@ async def test_page_html_before_javascript_lists_products_for_crawlers(env):
     assert 'href="/product/1-ridyna-manho"' in category and '(немає в наявності)' in category
     assert 'href="/catalog/1-ridyny/1-solovi"' in category and 'Знятий' not in category
     product = await seo.body_for(env.repo, '/product/1')
-    assert '<h1>Рідина Манго</h1>' in product and '301 грн' in product and 'Є в наявності' in product
+    assert '<h1>Рідина Манго</h1>' in product and '301 грн' in product and '>В наявності<' in product
     assert 'href="/catalog/1-ridyny"' in product
+    # Крихти в HTML — ті самі рівні, що в BreadcrumbList.
+    assert 'href="/catalog/1-ridyny/1-solovi"' in product
     catalog = await seo.body_for(env.repo, '/catalog')
     assert 'href="/catalog/1-ridyny"' in catalog and 'href="/product/2-kartrydzh"' in catalog
-    for path in ('/cart', '/profile/orders', '/product/5', '/product/999', '/contacts', '/'):
+    for path in ('/cart', '/profile/orders', '/product/5', '/product/999', '/catalog?page=2', '/no-such-page'):
         assert await seo.body_for(env.repo, path) == ''
     answer = await env.get('/api/public/seo/body', headers={'X-Site-Path': '/product/2'})
     assert answer.status_code == 200 and '<h1>Картридж</h1>' in answer.text and answer.headers['x-robots-tag'] == 'noindex'

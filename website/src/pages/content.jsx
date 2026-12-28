@@ -114,13 +114,7 @@ export function Contacts() {
   const config = useConfig()
   usePageMeta('Контакти та підтримка')
   const c = config.data?.contacts || {}
-  const d = config.data?.delivery
-  const faq = [
-    ['Як дізнатися статус замовлення?', 'Статус видно в кабінеті на сайті та в повідомленнях Telegram, якщо його привʼязано. Номер ТТН зʼявляється після відправлення.'],
-    ['Скільки коштує доставка?', d ? `За тарифами Нової пошти, від ${d.cost_from} грн. Строк — ${d.days}.` : 'За тарифами Нової пошти.'],
-    ['Чи можна скасувати замовлення?', 'Так, поки його не передано в роботу: кнопка «Скасувати» на сторінці замовлення. Далі — через менеджера.'],
-    ['Чому потрібне підтвердження віку?', `Продаж продукції дозволений лише особам від ${config.data?.min_age || 18} років. Вік перевіряється й під час отримання.`],
-  ]
+  const faq = config.data?.faq || []  // спільні з HTML до JavaScript (contact_faq у site.py)
   return (
     <>
       <Breadcrumbs items={[{ label: 'Контакти' }]} />
@@ -144,7 +138,7 @@ export function Contacts() {
           {config.data?.shipping && <ShippingSchedule shipping={config.data.shipping} className="card" />}
           <section className="card accordion" aria-labelledby="faq-title">
             <h2 id="faq-title">Часті питання</h2>
-            {faq.map(([qq, a]) => <details key={qq}><summary>{qq}</summary><p>{a}</p></details>)}
+            {faq.map(({ q, a }) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
           </section>
         </div>
       )}

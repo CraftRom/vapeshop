@@ -61,3 +61,37 @@ test('server tags stay on first load and are replaced from the server after navi
     assert.equal(app.document.querySelectorAll('script[type="application/ld+json"]').length, 1)
   } finally { app.close() }
 })
+
+test('markdown from the panel never adds a second h1', async () => {
+  const app = mount({ path: '/about', routes: (url) => url.pathname === '/api/public/pages/about' ? response({ key: 'about', title: 'Про магазин', legal: false, seller_ready: true, body: '# Vapora\n\nТекст **важливий**\n\n- **Email: **shop@example.com', updated_at: null }) : null })
+  try {
+    await waitFor(() => app.document.querySelector('.prose strong'), 'markdown rendered')
+    assert.deepEqual([...app.document.querySelectorAll('h1')].map((e) => e.textContent), ['Про магазин'])
+    assert.equal(app.document.querySelector('.prose h2').textContent, 'Vapora')
+    assert.equal(app.document.querySelector('.prose li').textContent, 'Email: shop@example.com', 'no raw ** on the page')
+  } finally { app.close() }
+})
+
+test('product photo is eager with real dimensions, list photos keep the box ratio', async () => {
+  const routes = (url) => /^\/api\/public\/products\/7$/.test(url.pathname) ? response({ ...catalog.products[0], photo: '/media/products/a.jpg', photo_width: 800, photo_height: 600 }) : null
+  const app = mount({ path: '/product/7-ridyna-iagody-30-ml', routes })
+  try {
+    await waitFor(() => app.document.querySelector('.photo.big img'))
+    const img = app.document.querySelector('.photo.big img')
+    assert.deepEqual([img.getAttribute('width'), img.getAttribute('height'), img.getAttribute('loading')], ['800', '600', 'eager'])
+  } finally { app.close() }
+})
+
+test('fallback description keeps whole sentences when server tags are unavailable', async () => {
+  const text = 'Перше завершене речення про розділ. ' + 'Друге речення, яке не вміститься в сніпет через довжину '.repeat(4) + '.'
+  const data = structuredClone(catalog)
+  data.categories.find((c) => c.id === 1).description = `## Заголовок\n\n${text}`
+  const routes = (url) => (url.pathname === '/api/public/catalog' ? response(data)
+    : url.pathname === '/api/public/seo/head' ? new Response('', { status: 503 }) : null)
+  const app = mount({ path: '/catalog/1-ridyny', routes })
+  try {
+    const value = () => app.document.querySelector('meta[name="description"]')?.content
+    await waitFor(() => value()?.startsWith('Перше'), 'fallback description applied')
+    assert.equal(value(), 'Перше завершене речення про розділ.')
+  } finally { app.close() }
+})

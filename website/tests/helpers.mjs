@@ -24,6 +24,7 @@ export const config = {
   shop_name: 'Vapora', currency: 'UAH', min_age: 18, age_gate: true, hero_title: 'Каталог Vapora', hero_text: 'Опис магазину',
   contacts: { phone: '+380 44 000 00 00', email: 'shop@example.com', hours: 'Пн–Пт 10–19', bot: 'https://t.me/example_bot' },
   delivery: { cost_from: '70', days: '1–3 дні', cod_percent: '2', cod_fixed: '20', courier_enabled: false, novaposhta_enabled: false },
+  faq: ['Статус', 'Доставка', 'Скасування', 'Вік'].map((q) => ({ q, a: 'Відповідь: ' + q })),
   google_client_id: '', legal_ready: true,
 }
 export const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })

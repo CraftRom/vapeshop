@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import warnings
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -60,6 +61,28 @@ def _encode(source: Path, width: int) -> bytes | None:
             output = BytesIO()
             frame.save(output, format="WEBP", quality=QUALITY, method=4)
             return output.getvalue()
+
+
+@lru_cache(maxsize=4096)
+def _dimensions(path: Path, modified: int) -> tuple[int, int] | None:
+    try:
+        with Image.open(path, formats=["JPEG", "PNG", "GIF", "WEBP"]) as image:  # читає лише заголовок файлу
+            width, height = image.size
+            # Orientation 5–8: фото повернуте на 90°, на сайті сторони міняються місцями.
+            turned = image.getexif().get(0x0112, 1) in (5, 6, 7, 8)
+    except (OSError, ValueError, SyntaxError, UnidentifiedImageError, Image.DecompressionBombError):
+        return None
+    return (height, width) if turned else (width, height)
+
+
+def dimensions(name: str) -> tuple[int, int] | None:
+    """Ширина й висота фото, як їх побачить покупець, або None."""
+    from shop.services.media_store import path_of
+    path = path_of(name)
+    try:
+        return _dimensions(path, path.stat().st_mtime_ns) if path else None
+    except OSError:
+        return None
 
 
 def variant(name: str, width: int) -> Path | None:
