@@ -110,13 +110,13 @@ async def test_every_sitemap_page_has_whole_unique_tags_one_h1_and_matching_crum
 async def test_product_tags_follow_stock_both_ways(repo):
     path = '/product/1-elf-bar-bc5001-manho'
     head = await seo.head_for(repo, path)
-    assert title(head) == 'Elf Bar BC5001 Манго — купити за 1 050 грн | Vapora'
+    assert title(head) == 'Elf Bar BC5001 Манго — купити за 1 050 грн | Vaporka'
     assert description(head).startswith('Elf Bar BC5001 Манго: ціна 1 050 грн, є в наявності. Компактний пристрій')
     assert ld(head, 'Product')['offers']['availability'].endswith('/InStock') and 'content="in stock"' in head
 
     await repo.update_product(1, {'stock': 0})
     head, body = await seo.head_for(repo, path), await seo.body_for(repo, path)
-    assert title(head) == 'Elf Bar BC5001 Манго — немає в наявності | Vapora'
+    assert title(head) == 'Elf Bar BC5001 Манго — немає в наявності | Vaporka'
     assert not phrases.sells(title(head)) and not phrases.sells(description(head))
     assert ld(head, 'Product')['offers']['availability'].endswith('/OutOfStock') and 'content="out of stock"' in head
     assert '>Немає в наявності<' in body
@@ -136,7 +136,7 @@ async def test_long_name_stays_whole_and_own_sales_text_is_ignored_when_sold_out
     assert 'упити' not in title(head) and 'Купуйте' not in description(head)
     await repo.update_product(71, {'stock': 3})
     head = await seo.head_for(repo, seo.product_path(own))
-    assert title(head) == 'Купити рідину ELF LIQ Виноград | Vapora'
+    assert title(head) == 'Купити рідину ELF LIQ Виноград | Vaporka'
     assert description(head) == 'Купуйте ELF LIQ Виноград за найкращою ціною.'
 
 
@@ -145,7 +145,7 @@ async def test_sold_out_group_says_so_and_does_not_repeat_its_category(repo):
     for path in ('/catalog/2-ridyny', '/catalog/2-ridyny/2-ridyny-elf-liq'):
         head, body = await seo.head_for(repo, path), await seo.body_for(repo, path)
         assert 'зараз немає в наявності' in description(head) and seo_body.SOLD_OUT in body
-    assert title(head) == 'Рідини ELF LIQ | Vapora'
+    assert title(head) == 'Рідини ELF LIQ | Vaporka'
     assert seo_body.SOLD_OUT not in await seo.body_for(repo, '/catalog/1-odnorazky')
     assert 'у наявності 48' in description(await seo.head_for(repo, '/catalog/1-odnorazky'))
 
@@ -194,11 +194,11 @@ async def test_page_addresses_first_is_301_and_missing_is_404(repo):
 @pytest.mark.asyncio
 async def test_home_html_has_brand_heading_products_and_info_links(repo):
     body = await seo.body_for(repo, '/')
-    assert '<h1>Каталог магазину Vapora</h1>' in body
+    assert '<h1>Каталог магазину Vaporka</h1>' in body
     for path in ('/catalog', '/catalog/1-odnorazky', '/about', '/contacts', '/delivery', '/payment', '/returns', '/offer', '/terms', '/privacy'):
         assert f'href="{path}"' in body, path
     assert body.count('href="/product/') == 8 and 'немає в наявності' not in body
-    assert title(await seo.head_for(repo, '/')) == 'Vapora — одноразки, рідини з доставкою по Україні'
+    assert title(await seo.head_for(repo, '/')) == 'Vaporka — одноразки, рідини з доставкою по Україні'
     await save_shop_settings(repo, {'site_hero_title': 'Свій <b>заголовок</b>'})
     invalidate_cache()
     assert '<h1>Свій &lt;b&gt;заголовок&lt;/b&gt;</h1>' in await seo.body_for(repo, '/')
@@ -206,10 +206,10 @@ async def test_home_html_has_brand_heading_products_and_info_links(repo):
 
 @pytest.mark.asyncio
 async def test_documents_render_markdown_with_a_single_h1(repo):
-    await legal.save(repo, 'about', '# Vapora\n\nМагазин для **дорослих**.\n\n- пункт\n- [Доставка](/delivery)\n\n'
+    await legal.save(repo, 'about', '# Vaporka\n\nМагазин для **дорослих**.\n\n- пункт\n- [Доставка](/delivery)\n\n'
                                     '<script>alert(1)</script>[зле](javascript:alert(1))', 'qa')
     body = await seo.body_for(repo, '/about')
-    assert body.count('<h1>') == 1 and '<h1>Про магазин</h1>' in body and '<h2>Vapora</h2>' in body
+    assert body.count('<h1>') == 1 and '<h1>Про магазин</h1>' in body and '<h2>Vaporka</h2>' in body
     assert '<strong>дорослих</strong>' in body and '<li>пункт</li>' in body and '<a href="/delivery">Доставка</a>' in body
     assert '**' not in body and '# ' not in body and '<script' not in body and 'javascript:' not in body
 

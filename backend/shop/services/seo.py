@@ -1,4 +1,4 @@
-"""SEO сайту Vapora: теги <head> на сервері, sitemap.xml і robots.txt.
+"""SEO сайту Vaporka: теги <head> на сервері, sitemap.xml і robots.txt.
 
 Сайт — SPA: кожна адреса віддає той самий index.html, тож пошуковики й
 прев'ю в месенджерах без JavaScript бачили б один заголовок на всі товари.
@@ -795,7 +795,7 @@ async def _site_products(repo) -> list:
 async def _home_keywords(repo, ctx: Context, meta: dict) -> None:
     """Головна без власного hero: назви категорій сайту в title/description і фото товару для прев'ю.
 
-    «Vapora — Каталог магазину» нічого не каже пошуку; «Vapora — одноразки, рідини…»
+    «Vaporka — Каталог магазину» нічого не каже пошуку; «Vaporka — одноразки, рідини…»
     збігається з тим, що люди шукають. Текст, заданий у налаштуваннях, не чіпаємо.
     """
     products = await _site_products(repo)

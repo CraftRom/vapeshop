@@ -259,7 +259,7 @@ class Settings(BaseSettings):
     site_url: str = ""
     google_client_id: str = ""
     site_age_gate: bool = True
-    site_name: str = "Vapora"
+    site_name: str = "Vaporka"
     # Новорічне оформлення сайту й Mini App: період день.місяць, межі включно.
     site_festive_enabled: bool = True
     site_festive_from: str = "06.12"

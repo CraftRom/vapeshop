@@ -40,7 +40,7 @@ _SNIPPET = 220
 
 
 def site_name(shop) -> str:
-    return (getattr(shop, "site_name", "") or "").strip() or "Vapora"
+    return (getattr(shop, "site_name", "") or "").strip() or "Vaporka"
 
 
 def contact_faq(shop) -> list[dict]:
@@ -65,7 +65,7 @@ def _site_config(shop) -> dict:
     except Exception:  # бот ще не налаштований — сайт працює без посилань
         bot_url = miniapp_url = ""
     return {
-        # Сайт має власну назву (Vapora); бот і Mini App лишаються під shop_name.
+        # Сайт має власну назву (Vaporka); бот і Mini App лишаються під shop_name.
         "shop_name": site_name(shop),
         "currency": shop.currency,
         "min_age": shop.min_age,

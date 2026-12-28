@@ -140,7 +140,7 @@ async def validate_cart(repo: Repository, user_id: int, channel: str | None = No
 
 
 def cart_problems(lines, channel: str | None = None) -> list[str]:
-    """channel: "site" — сайт Vapora, "miniapp" — бот і Mini App, None — лише загальна публікація."""
+    """channel: "site" — сайт Vaporka, "miniapp" — бот і Mini App, None — лише загальна публікація."""
     problems = []
     for line in lines:
         product = line.product

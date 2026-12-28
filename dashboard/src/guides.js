@@ -341,7 +341,7 @@ export const GUIDES = [
   },
   {
     key: 'website', group: 'catalog', icon: '🌐', title: 'Сайт, блог і документи', route: '/blog', audience: 'admin',
-    lead: 'Сайт Vapora працює з тим самим каталогом, кошиком і замовленнями, що бот і Mini App.',
+    lead: 'Сайт Vaporka працює з тим самим каталогом, кошиком і замовленнями, що бот і Mini App.',
     blocks: [
       {
         h: 'Що де налаштовується',

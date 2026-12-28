@@ -28,7 +28,7 @@ test('without product photos the hero keeps the shop name and the facts still ha
   const app = mount()
   try {
     await waitFor(() => app.document.querySelector('article.product'))
-    assert.equal(app.document.querySelector('.hero-art span').textContent, 'Vapora')
+    assert.equal(app.document.querySelector('.hero-art span').textContent, 'Vaporka')
     assert.equal(app.document.querySelectorAll('.hero-perks li').length, 3)
     // плитка категорії без фото — перша літера, як раніше
     assert.equal(app.document.querySelector('.category .category-mark').textContent, 'Р')

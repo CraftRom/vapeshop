@@ -1,7 +1,7 @@
 """Smaller WebP copies of uploaded images for the storefront (ported from ACCORD NICHE).
 
 Uploads are kept as sent; phones downloaded those originals for every
-product card of the Vapora website. A copy at a fixed width is made on the first
+product card of the Vaporka website. A copy at a fixed width is made on the first
 request and kept next to the media in ``.variants`` (nginx never serves dot
 directories), so photos uploaded before this release get copies too, with no
 migration. Animated images are served as uploaded.

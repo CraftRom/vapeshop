@@ -116,13 +116,13 @@ INSERT INTO website_accounts (id, user_id, google_sub, email, display_name, crea
 VALUES (1, 1, '1088', 'taras@example.com', 'Тарас Ш.', now());
 
 INSERT INTO telegram_bots (id, bot_id, token, username, title, enabled, created_at, updated_at)
-VALUES (1, 42, 'enc:v1:secret', 'vapora_bot', 'Vapora', true, now(), now());
+VALUES (1, 42, 'enc:v1:secret', 'vapora_bot', 'Vaporka', true, now(), now());
 
 INSERT INTO operators (id, login, name, password_hash, auth_version, role, is_active, created_at)
 VALUES (1, 'manager', 'Олена', '$argon2id$hash', 1, 'manager', true, now());
 
 INSERT INTO settings (key, value) VALUES ('novaposhta_api_key', 'enc:v1:np'),
-    ('card_number', '4149 0000 0000 0000'), ('admin_chat_id', '-1001'), ('shop_name', 'Vapora');
+    ('card_number', '4149 0000 0000 0000'), ('admin_chat_id', '-1001'), ('shop_name', 'Vaporka');
 
 INSERT INTO broadcasts (id, title, text, text_format, segment, status, cursor_id, sent_count,
     failed_count, unknown_count, scheduled_at, created_at)

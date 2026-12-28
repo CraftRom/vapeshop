@@ -8,9 +8,9 @@ import { PageHeader } from '../components/page'
 import { StateBadge } from '../components/StateBadge'
 import './blog.css'
 
-// Блог сайту Vapora (за зразком панелі ACCORD): чернетки, відкладена
+// Блог сайту Vaporka (за зразком панелі ACCORD): чернетки, відкладена
 // публікація, рубрики, SEO-поля, оптимістичне блокування версією.
-const blank = () => ({ title: '', slug: '', excerpt: '', rubric: '', body: '', cover_url: '', cover_alt: '', author_name: 'Редакція Vapora',
+const blank = () => ({ title: '', slug: '', excerpt: '', rubric: '', body: '', cover_url: '', cover_alt: '', author_name: 'Редакція Vaporka',
   status: 'draft', published_at: '', seo_title: '', seo_description: '', focus_keyword: '', noindex: false })
 const date = (value) => value ? new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
 function localDate(value) {
@@ -164,7 +164,7 @@ export default function Blog() {
     onSaved={(saved) => { setEditor(saved); setRevision((v) => v + 1); notify('Статтю збережено') }}
     onDeleted={() => { setEditor(null); setRevision((v) => v + 1); notify('Статтю видалено') }} /></div>
   return <div className="blog-admin">
-    <PageHeader title="Блог сайту" help="website" description="Статті й новини для сайту Vapora: чернетки, відкладена публікація, SEO."
+    <PageHeader title="Блог сайту" help="website" description="Статті й новини для сайту Vaporka: чернетки, відкладена публікація, SEO."
       actions={<div className="actions">{siteUrl && <a className="btn ghost" href={siteUrl + '/blog'} target="_blank" rel="noopener noreferrer">Відкрити блог</a>}<button className="btn primary" onClick={() => setEditor({})}>Нова стаття</button></div>} />
     <ErrorBar error={error} />
     {blogEnabled !== null && <div className={'blog-switch ' + (blogEnabled ? 'on' : 'off')} role="status"><span><strong>{blogEnabled ? 'Блог показується на сайті' : 'Блог вимкнено'}</strong>{blogEnabled ? ' — розділ є в меню, статті в пошуку й sitemap.' : ' — розділ прихований, адреси /blog віддають 404. Статті тут зберігаються й повернуться після ввімкнення.'}</span><button className={'btn small ' + (blogEnabled ? 'ghost' : 'primary')} disabled={toggling} onClick={toggleBlog}>{blogEnabled ? 'Вимкнути блог' : 'Увімкнути блог'}</button></div>}

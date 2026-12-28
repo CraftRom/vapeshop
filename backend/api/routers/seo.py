@@ -1,4 +1,4 @@
-"""SEO сайту Vapora: фрагмент <head> для SSI, перевірка сторінки, sitemap, RSS, llms.txt, IndexNow, robots.txt.
+"""SEO сайту Vaporka: фрагмент <head> для SSI, перевірка сторінки, sitemap, RSS, llms.txt, IndexNow, robots.txt.
 
 Nginx сайту передає адресу відвідувача в X-Site-Path (див. deploy/domain_config.py);
 параметр path — для ручної перевірки.

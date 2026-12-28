@@ -118,7 +118,7 @@ def run(args):
 
 
 def check_site_routes(site, get, require, *, staging=False):
-    """Vapora website: own host, HTML + asset, storefront API; panel API closed."""
+    """Vaporka website: own host, HTML + asset, storefront API; panel API closed."""
     plain = get(site, '/', secure=False)
     require(plain[0] in (301, 308) and plain[1].get('location', '').startswith('https://' + site + '/'), site, '/ (http)', plain)
     page = get(site, '/')
@@ -129,7 +129,7 @@ def check_site_routes(site, get, require, *, staging=False):
     scripts = [urlsplit(v).path for v in re.findall(r'<script\b[^>]*\bsrc=[\"\']([^\"\']+)', html, re.I)]
     assets = [v for v in scripts if v.startswith('/assets/')]
     if not assets:
-        raise RuntimeError(f'{site} /: no /assets/ script — not the Vapora website build')
+        raise RuntimeError(f'{site} /: no /assets/ script — not the Vaporka website build')
     asset = get(site, assets[0])
     require(asset[0] == 200 and 'javascript' in asset[1].get('content-type', ''), site, assets[0], asset)
     config = get(site, '/api/public/site-config')
@@ -162,7 +162,7 @@ if __name__ == '__main__':
     parser.add_argument('--http-port', type=int, default=80)
     parser.add_argument('--https-port', type=int, default=443)
     parser.add_argument('--ca-file')
-    parser.add_argument('--site', action='store_true', help='check the Vapora website (SITE_DOMAIN) instead of the shop')
+    parser.add_argument('--site', action='store_true', help='check the Vaporka website (SITE_DOMAIN) instead of the shop')
     args = parser.parse_args()
     try:
         run(args)

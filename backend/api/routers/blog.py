@@ -48,7 +48,7 @@ class PostIn(BaseModel):
     body: str = Field("", max_length=100_000)
     cover_url: str = Field("", max_length=512, pattern=r"^$|^/media/(?:(?:products|categories|blog|broadcasts|promo|site|other)/)?[A-Za-z0-9._-]+$|^https://")
     cover_alt: str = Field("", max_length=200)
-    author_name: str = Field("Редакція Vapora", min_length=1, max_length=120)
+    author_name: str = Field("Редакція Vaporka", min_length=1, max_length=120)
     status: str = Field("draft", pattern=Status)
     seo_title: str = Field("", max_length=120)
     seo_description: str = Field("", max_length=300)

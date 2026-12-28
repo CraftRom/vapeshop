@@ -41,7 +41,7 @@ export function Link({ to, children, onClick, ...rest }) {
 // Title, description, canonical, Open Graph і JSON-LD для кожної адреси
 // складає сервер (shop/services/seo.py) і nginx вставляє їх у index.html.
 // Google індексує сторінку ПІСЛЯ виконання JavaScript, тож клієнт не має
-// їх перезаписувати власною версією: раніше тут ставився «Назва — Vapora»
+// їх перезаписувати власною версією: раніше тут ставився «Назва — сайт»
 // і сирий опис, і Google бачив не SEO-заголовок з панелі, а цей.
 //
 // Тому: на першому завантаженні теги сервера лишаються як є. Після переходу
@@ -71,7 +71,7 @@ export function wholeSentences(text, limit = 160) {
 }
 
 function applyFallback() {
-  document.title = fallback.title ? `${fallback.title} — Vapora` : 'Vapora — каталог магазину'
+  document.title = fallback.title ? `${fallback.title} — Vaporka` : 'Vaporka — каталог магазину'
   const meta = document.querySelector('meta[name="description"]')
   const description = wholeSentences(fallback.description)
   if (meta && description) meta.setAttribute('content', description)

@@ -61,7 +61,7 @@ export function autoSeo(form) {
   const name = String(form.name || '').trim() || 'Назва товару'
   const inStock = Number(form.stock) > 0
   const variants = inStock ? [`${name} — купити за ${money(form.price)}`, `${name} — ціна ${money(form.price)}`, name] : [`${name} — немає в наявності`, name]
-  const options = variants.flatMap((v) => [`${v} | Vapora`, v])
+  const options = variants.flatMap((v) => [`${v} | Vaporka`, v])
   const title = options.find((v) => v.length <= TITLE_LIMIT) || name
   // Підзаголовки (зокрема жирний рядок «**Смак**») сервер пропускає, решту розмітки прибирає.
   const text = String(form.description || '').replace(/^\s*(#{1,6}\s.*|\*\*[^*]+\*\*:?\s*)$/gm, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*_>`|]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -77,7 +77,7 @@ export function autoSeo(form) {
 export function SnippetPreview({ form, siteUrl = '' }) {
   const auto = autoSeo(form)
   const title = form.seo_title || auto.title
-  const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'сайт Vapora'
+  const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'сайт Vaporka'
   return <div className="seo-snippet" aria-label="Прев'ю в пошуку">
     <span className="seo-snippet-url">{host} › product</span>
     <strong className="seo-snippet-title">{title}</strong>

@@ -66,7 +66,7 @@ export function siteIssues(form){
   if(!form.category_id&&!form.subcategory_id)issues.push('category')
   return issues
 }
-/** Стан товару на сайті Vapora і в Telegram (бот + Mini App). */
+/** Стан товару на сайті Vaporka і в Telegram (бот + Mini App). */
 export function channelState(product){
   const issues=product.site_issues||siteIssues(product)
   const active=Boolean(product.is_active&&Number(product.price)>0)

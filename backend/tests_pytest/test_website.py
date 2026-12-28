@@ -201,7 +201,7 @@ async def test_telegram_link_code_is_single_use_and_needs_google(env):
 
 @pytest.mark.asyncio
 async def test_documents_are_editable_and_render_seller_details(env, staff):
-    assert (await env.get('/api/public/site-config')).json()['shop_name'] == 'Vapora'
+    assert (await env.get('/api/public/site-config')).json()['shop_name'] == 'Vaporka'
     page = (await env.get('/api/public/pages/delivery')).json()
     assert page['title'] == 'Доставка' and '{{' not in page['body']
     assert (await env.put('/api/documents/about', json={'body': '## Хто ми\n\n{{SHOP_NAME}} працює{{?SELLER_CODE}} {{SELLER_CODE}}{{/SELLER_CODE}}.'})).status_code in (401, 403)
@@ -209,7 +209,7 @@ async def test_documents_are_editable_and_render_seller_details(env, staff):
                            json={'body': '## Хто ми\n\n{{SHOP_NAME}} працює{{?SELLER_CODE}} {{SELLER_CODE}}{{/SELLER_CODE}}.'})).json()
     assert saved['is_default'] is False
     body = (await env.get('/api/public/pages/about')).json()['body']
-    assert 'Vapora' in body and settings.shop_name not in body and '{{' not in body
+    assert 'Vaporka' in body and settings.shop_name not in body and '{{' not in body
     reset = (await env.put('/api/documents/about', headers=staff, json={'body': ''})).json()
     assert reset['is_default'] is True
     assert (await env.get('/api/public/pages/unknown')).status_code == 422
@@ -357,7 +357,7 @@ def test_site_route_check_detects_wrong_upstream_and_open_panel_api(tmp_path):
         ("/", False): (308, {"location": "https://shop.example.com/"}, b""),
         ("/", True): (200, {"content-type": "text/html"}, html),
         ("/assets/index-1.js", True): (200, {"content-type": "text/javascript"}, b""),
-        ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vapora"}'),
+        ("/api/public/site-config", True): (200, {"content-type": "application/json"}, b'{"shop_name": "Vaporka"}'),
         ("/api/orders", True): (404, {}, b""),
         ("/robots.txt", True): (200, PLAIN, MANAGED + SITE_ROBOTS),
         ("/sitemap.xml", True): (200, {}, b"<sitemapindex><sitemap><loc>https://shop.example.com/sitemap-products.xml</loc>"
@@ -409,7 +409,7 @@ def test_promo_domain_cannot_take_the_site_domain(monkeypatch):
     from api.routers.landing_pages import _domain
     monkeypatch.setenv("SITE_DOMAIN", "shop.example.com")
     assert _domain("promo.example.com") == "promo.example.com"
-    with pytest.raises(ValueError, match="Vapora"):
+    with pytest.raises(ValueError, match="Vaporka"):
         _domain("https://SHOP.example.com/")
 
 
@@ -481,7 +481,7 @@ async def test_seo_head_canonical_404_and_sitemap(env, monkeypatch):
     head = await seo.head_for(repo, '/product/1-old-name?utm_source=x')
     assert '<link rel="canonical" href="https://shop.example.com/product/1-ridyna-30-ml" />' in head
     assert '"@type":"Product"' in head and '"price":"600.00"' in head and 'og:image' in head
-    assert '<title>Рідина 30 мл — купити за 600 грн | Vapora</title>' in head
+    assert '<title>Рідина 30 мл — купити за 600 грн | Vaporka</title>' in head
     await repo.update_product(1, {'seo_title': 'Рідина <script>alert(1)</script>', 'seo_description': 'Свій опис'})
     head = await seo.head_for(repo, '/product/1')
     assert '<script>alert' not in head and 'Свій опис' in head
@@ -598,7 +598,7 @@ async def test_llms_txt_describes_shop_and_links_catalog_docs_and_blog(env, staf
         response = await client.get('/api/public/seo/llms.txt')
         assert response.status_code == 200 and response.headers['content-type'].startswith('text/plain')
         text = response.text
-        assert text.startswith('# Vapora\n\n> ')
+        assert text.startswith('# Vaporka\n\n> ')
         assert '- [Рідини](https://shop.example.com/catalog/1-ridyny): ' in text and '/catalog/2' not in text
         assert '- [Політика конфіденційності](https://shop.example.com/privacy)' in text
         assert '- [Контакти та підтримка](https://shop.example.com/contacts)' in text
@@ -856,7 +856,7 @@ async def test_seo_subcategory_pages_and_canonical_redirects(env, monkeypatch):
     repo = SqlRepository(env.session)
     # Сторінка субкатегорії: власні title, canonical, хлібні крихти з 4 рівнів і список товарів.
     head = await seo.head_for(repo, '/catalog/1-ridyny/1-solovi')
-    assert '<title>Сольові — Рідини | Vapora</title>' in head
+    assert '<title>Сольові — Рідини | Vaporka</title>' in head
     assert '<link rel="canonical" href="https://shop.example.com/catalog/1-ridyny/1-solovi" />' in head
     assert '"@type":"CollectionPage"' in head and '/product/1-ridyna-30-ml' in head and '/product/2-' not in head
     assert head.count('"@type":"ListItem"') >= 5  # 4 крихти + товар

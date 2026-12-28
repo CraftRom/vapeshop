@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сертифікат для домену сайту Vapora (SITE_DOMAIN у ../.env).
+# Сертифікат для домену сайту Vaporka (SITE_DOMAIN у ../.env).
 #
 #   ./site-cert.sh             Let's Encrypt: отримати / подовжити
 #   ./site-cert.sh --staging   Let's Encrypt без витрати лімітів

@@ -5,8 +5,8 @@ import { byText, catalog, mount, waitFor } from './helpers.mjs'
 test('home shows categories and in-stock products from the API, header and bottom nav are present', async () => {
   const app = mount()
   try {
-    await waitFor(() => app.document.querySelector('article.product') && app.document.querySelector('h1').textContent === 'Каталог Vapora')
-    assert.equal(app.document.querySelector('h1').textContent, 'Каталог Vapora')
+    await waitFor(() => app.document.querySelector('article.product') && app.document.querySelector('h1').textContent === 'Каталог Vaporka')
+    assert.equal(app.document.querySelector('h1').textContent, 'Каталог Vaporka')
     assert.deepEqual([...app.document.querySelectorAll('.category-name')].map((e) => e.textContent), ['Рідини', 'Пристрої'])
     const names = [...app.document.querySelectorAll('article.product h3')].map((e) => e.textContent)
     assert.ok(names.includes('Рідина Ягоди 30 мл'))
@@ -59,7 +59,7 @@ test('product page, search and unknown routes', async () => {
   try {
     await waitFor(() => app.document.querySelector('#product-title'))
     assert.equal(app.document.querySelector('#product-title').textContent, catalog.products[0].name)
-    await waitFor(() => /Рідина Ягоди 30 мл — Vapora/.test(app.document.title), 'page title')
+    await waitFor(() => /Рідина Ягоди 30 мл — Vaporka/.test(app.document.title), 'page title')
   } finally { app.close() }
   const search = mount({ path: '/search?q=под' })
   try {

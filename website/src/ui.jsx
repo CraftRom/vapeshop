@@ -452,7 +452,7 @@ function MobileMenu({ onClose }) {
 export function Header() {
   const config = useConfig()
   const { path } = useRoute()
-  const siteName = config.data?.shop_name || 'Vapora'
+  const siteName = config.data?.shop_name || 'Vaporka'
   const cart = useStore(cartStore)
   const favorites = useStore(favoritesStore)
   const [menu, setMenu] = useState(false)
@@ -467,7 +467,7 @@ export function Header() {
           <Icon name={menu ? 'close' : 'menu'} size={24} />
         </button>
         {/* Назва посилання — це видимий текст плюс прихована підказка, без aria-label (WCAG 2.5.3
-            «Мітка в назві»): голосова команда «натисни Vapora» має знаходити посилання. */}
+            «Мітка в назві»): голосова команда «натисни Vaporka» має знаходити посилання. */}
         <Link to="/" className="logo">{siteName}<span className="sr-only"> </span><sup>18+</sup><span className="sr-only"> — на головну</span></Link>
         <div className="header-search"><SearchBox /></div>
         <nav className="header-links" aria-label="Особисте">
@@ -490,7 +490,7 @@ export function Header() {
 
 export function Footer() {
   const config = useConfig()
-  const name = config.data?.shop_name || 'Vapora'
+  const name = config.data?.shop_name || 'Vaporka'
   const c = config.data?.contacts || {}
   const age = config.data?.min_age || 18
   return (

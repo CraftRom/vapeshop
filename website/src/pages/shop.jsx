@@ -68,8 +68,8 @@ function Hero({ config, products, featured, ready }) {
   return (
     <section className="card hero">
       <div>
-        <p className="eyebrow">{config?.shop_name || 'Vapora'} · {config?.min_age || 18}+</p>
-        <h1>{config?.hero_title || 'Каталог магазину Vapora'}</h1>
+        <p className="eyebrow">{config?.shop_name || 'Vaporka'} · {config?.min_age || 18}+</p>
+        <h1>{config?.hero_title || 'Каталог магазину Vaporka'}</h1>
         <p className="muted">{config?.hero_text || 'Огляд доступних розділів та інформація про магазин.'}</p>
         <ul className="hero-perks">
           <li><Icon name="truck" size={20} /><span>{delivery?.courier_enabled && !delivery?.novaposhta_enabled ? 'Курʼєрська доставка' : 'Нова пошта по Україні'}{delivery?.days ? `: ${delivery.days}` : ''}</span></li>
@@ -79,7 +79,7 @@ function Hero({ config, products, featured, ready }) {
         <div className="hero-actions"><Link className="btn primary" to="/catalog">Перейти до каталогу</Link><Link className="btn" to="/delivery">Доставка й оплата</Link></div>
       </div>
       <div className={`hero-art${shots.length ? ' shots' : ''}`} aria-hidden="true">
-        {shots.length ? shots.map((p) => <HeroShot key={p.id} product={p} />) : <span>{config?.shop_name || 'Vapora'}</span>}
+        {shots.length ? shots.map((p) => <HeroShot key={p.id} product={p} />) : <span>{config?.shop_name || 'Vaporka'}</span>}
       </div>
     </section>
   )
@@ -108,7 +108,7 @@ export function PostCard({ post }) {
 export function Catalog() {
   const catalog = useCatalog()
   const { params } = useRoute()
-  usePageMeta('Каталог', 'Категорії та всі позиції магазину Vapora')
+  usePageMeta('Каталог', 'Категорії та всі позиції магазину Vaporka')
   const covers = useMemo(() => categoryCovers(catalog.data), [catalog.data])
   if (catalog.data && !pageExists(params, catalog.data.products.length)) return <NotFound />
   return (

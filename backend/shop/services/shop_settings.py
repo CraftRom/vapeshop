@@ -151,7 +151,7 @@ class ShopSettings:
     google_client_id: str = ""
     # Вікове підтвердження перед першим переглядом сайту (18+).
     site_age_gate: bool = True
-    site_name: str = "Vapora"
+    site_name: str = "Vaporka"
     # Блог на сайті: вимкнений ховає розділ, статті, посилання й sitemap блогу.
     blog_enabled: bool = True
     # Google Search Console (метод «тег HTML»): лише значення content.

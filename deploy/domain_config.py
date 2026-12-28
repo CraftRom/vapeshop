@@ -44,7 +44,7 @@ def load_site(path):
     return domain(value) if value else ''
 
 
-# The Vapora website lives on its own domain. Only the storefront APIs
+# The Vaporka website lives on its own domain. Only the storefront APIs
 # (/api/public/, /api/web/) and /media/ are reachable there: the panel API,
 # Telegram webhooks and the Mini App stay on the main domain only.
 SITE_SERVER = '''

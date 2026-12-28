@@ -201,7 +201,7 @@ class BlogPost(Base):
     body: Mapped[str] = mapped_column(Text)
     cover_url: Mapped[str] = mapped_column(String(512), default="", server_default="")
     cover_alt: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    author_name: Mapped[str] = mapped_column(String(120), default="Редакція Vapora", server_default="Редакція Vapora")
+    author_name: Mapped[str] = mapped_column(String(120), default="Редакція Vaporka", server_default="Редакція Vaporka")
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     seo_title: Mapped[str] = mapped_column(String(120), default="", server_default="")
     seo_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
@@ -234,7 +234,7 @@ class Category(Base):
     description: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Канали показу: сайт Vapora і Telegram (бот + Mini App) вмикаються окремо.
+    # Канали показу: сайт Vaporka і Telegram (бот + Mini App) вмикаються окремо.
     show_on_site: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
     show_in_miniapp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
     # SEO сторінки категорії на сайті; порожні — скласти автоматично.
@@ -254,7 +254,7 @@ class Subcategory(Base):
     description: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Канали показу: сайт Vapora і Telegram (бот + Mini App) вмикаються окремо.
+    # Канали показу: сайт Vaporka і Telegram (бот + Mini App) вмикаються окремо.
     show_on_site: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
     show_in_miniapp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=_SQL_TRUE)
     # SEO сторінки категорії на сайті; порожні — скласти автоматично.
