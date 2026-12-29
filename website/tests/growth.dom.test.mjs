@@ -83,3 +83,23 @@ test('profile asks to rate received purchases and sends the review with CSRF', a
     assert.equal(app.document.querySelector('.review-form'), null)
   } finally { app.close() }
 })
+
+test('invite link from Telegram opens the form for that order, without a sign-in and without the key in the address', async () => {
+  const token = 'k'.repeat(32)
+  const sent = []
+  const app = mount({ path: '/review#' + token, routes: (url, method, body) => {
+    if (url.pathname === '/api/web/review-invites') { sent.push(body); return response({ items: [{ order_id: 20, product_id: 7, name: catalog.products[0].name, photo: null }] }) }
+    if (url.pathname === '/api/web/review-invites/reviews') { sent.push(body); return response({ id: 1, status: 'pending' }, 201) }
+    return null
+  } })
+  try {
+    await waitFor(() => app.document.querySelector('.review-form'))
+    assert.equal(app.window.location.href.includes(token), false)
+    app.document.querySelectorAll('.star-input input')[4].click()
+    app.document.querySelector('.review-form form').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
+    await waitFor(() => /Дякуємо/.test(app.document.querySelector('#main [role="status"]')?.textContent || ''))
+    assert.deepEqual(sent, [{ token }, { order_id: 20, product_id: 7, rating: 5, text: '', token }])
+  } finally { app.close() }
+  const expired = mount({ path: '/review' })
+  try { await waitFor(() => /застаріло/.test(expired.document.querySelector('#main')?.textContent || '')) } finally { expired.close() }
+})

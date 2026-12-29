@@ -9,6 +9,7 @@ import { Catalog, Category, Favorites, Home, Product, Search } from './pages/sho
 // кабінет і блог/довідка — окремими шматками, які вантажаться при першому переході.
 const loadCart = () => import('./pages/cart.jsx')
 const loadAccount = () => import('./pages/account.jsx')
+const loadGrowth = () => import('./growth.jsx')
 const loadContent = () => import('./pages/content.jsx')
 // Після деплою старі шматки зникають: вкладка, відкрита до нього, отримає 404 на import().
 // Тоді один раз перезавантажуємо сторінку (нова index.html знає нові імена); вдруге — показуємо помилку.
@@ -23,6 +24,7 @@ function fresh(load) {
 const part = (load, name) => lazy(() => fresh(load)().then((module) => ({ default: module[name] })))
 const Cart = part(loadCart, 'Cart'), Checkout = part(loadCart, 'Checkout'), OrderStatus = part(loadCart, 'OrderStatus')
 const Login = part(loadAccount, 'Login'), Profile = part(loadAccount, 'Profile')
+const ReviewInvite = part(loadGrowth, 'ReviewInvite')
 const Article = part(loadContent, 'Article'), Blog = part(loadContent, 'Blog')
 const Contacts = part(loadContent, 'Contacts'), DocPage = part(loadContent, 'DocPage')
 
@@ -67,6 +69,7 @@ export function page(path) {
     case 'order': return second && /^\d+$/.test(second) ? <OrderStatus key={second} id={Number(second)} /> : <NotFound />
     case 'login': return <Login />
     case 'profile': return !second ? <Profile /> : ['orders', 'settings'].includes(second) && !third ? <Profile tab={second} /> : <NotFound />
+    case 'review': return second ? <NotFound /> : <ReviewInvite />
     case 'blog': return <BlogRoute second={second} third={third} />
     case 'contacts': return <Contacts />
     case 'maintenance': return <Maintenance />

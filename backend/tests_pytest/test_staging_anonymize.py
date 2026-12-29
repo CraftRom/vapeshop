@@ -23,7 +23,7 @@ BACKEND = ROOT / 'backend'
 POSTGRES_BIN = os.environ.get('QA_POSTGRES_BIN')
 TEXTUAL = (String, Text, JSON, LargeBinary)
 # Not text, but identify a person in Telegram.
-IDENTIFYING = {('users', 'tg_id'), ('broadcast_deliveries', 'tg_id')}
+IDENTIFYING = {('users', 'tg_id'), ('broadcast_deliveries', 'tg_id'), ('review_invites', 'tg_id')}
 
 
 def statements(sql):

@@ -193,6 +193,7 @@ class BroadcastsMixin:
             ("order.created", "order.message"), order_id
         )
         await self.s.execute(delete(m.ProductReview).where(m.ProductReview.order_id == order_id))
+        await self.s.execute(delete(m.ReviewInvite).where(m.ReviewInvite.order_id == order_id))
         result = await self.s.execute(delete(m.Order).where(m.Order.id == order_id))
         await self.s.commit()
         return result.rowcount > 0
@@ -200,6 +201,7 @@ class BroadcastsMixin:
     async def delete_all_orders(self) -> int:
         count = (await self.s.execute(select(func.count()).select_from(m.Order))).scalar_one()
         await self.s.execute(delete(m.ProductReview))
+        await self.s.execute(delete(m.ReviewInvite))
         await self.s.execute(delete(m.OrderItem))
         await self.s.execute(delete(m.OrderMessage))
         await self.s.execute(
