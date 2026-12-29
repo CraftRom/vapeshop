@@ -45,6 +45,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 from shop.services import seo_text as phrases
 from shop.services.legal import TITLES as DOC_TITLES
+from shop.services.product_specs import specs as product_specs
 
 log = logging.getLogger(__name__)
 TITLE_LIMIT = 70
@@ -459,6 +460,8 @@ def _product_meta(product, ctx: Context, crumbs: list, reviews: tuple[dict, list
         data["category"] = group
     if brand := product_brand(product):
         data["brand"] = {"@type": "Brand", "name": brand}
+    if rows := [row for row in product_specs(product) if row[0] != "Бренд"]:
+        data["additionalProperty"] = [{"@type": "PropertyValue", "name": name, "value": value} for name, value in rows]
     if photo and ctx.absolute(photo):
         data["image"] = [ctx.absolute(photo)]
     summary, items = reviews or ({"count": 0}, [])

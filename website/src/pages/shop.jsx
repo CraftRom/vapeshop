@@ -3,6 +3,7 @@ import { track } from '../funnel.js'
 import { RatingLine, similarProducts, useReviews } from '../rating.jsx'
 // Відгуки й «З цим купують» — нижче першого екрана; якщо шматок не завантажився, блок просто не показується.
 const AlsoBought = lazy(() => import('../growth.jsx').then((m) => ({ default: m.AlsoBought }), () => ({ default: () => null })))
+const Companions = lazy(() => import('../growth.jsx').then((m) => ({ default: m.Companions }), () => ({ default: () => null })))
 const Reviews = lazy(() => import('../growth.jsx').then((m) => ({ default: m.Reviews }), () => ({ default: () => null })))
 import { Link, useRoute, usePageMeta } from '../router.jsx'
 import {
@@ -410,6 +411,9 @@ export function Product({ part }) {
   const togetherIds = together.data?.together || []
   const related = similarProducts(catalog.data?.products || [], p, togetherIds)
   const delivery = config.data?.delivery
+  // Товару немає — схожі наявні одразу під блоком покупки; заглушка тримає місце, поки вантажиться каталог.
+  const similar = related.length > 0 ? <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} aside /></section>
+    : p.stock <= 0 && !catalog.data && !catalog.error ? <section aria-hidden="true"><h2>Схожі позиції</h2><SkeletonGrid count={4} /></section> : null
   return (
     <>
       <Breadcrumbs items={[{ label: 'Каталог', to: '/catalog' }, ...(category ? [{ label: category.name, to: categoryPath(category) }] : []), ...(sub ? [{ label: sub.name, to: subcategoryPath(category, sub) }] : []), { label: p.name }]} />
@@ -435,8 +439,10 @@ export function Product({ part }) {
           <p className="fine">Продаж лише особам від {config.data?.min_age || 18} років. Вік перевіряється під час отримання.</p>
         </section>
       </div>
+      {p.stock <= 0 && similar}
       <section aria-labelledby="specs"><h2 id="specs">Характеристики</h2>
         <dl className="card specs">
+          {(p.specs || []).map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}
           <div><dt>Категорія</dt><dd>{p.category_name || '—'}</dd></div>
           {p.subcategory_name && <div><dt>Підкатегорія</dt><dd>{p.subcategory_name}</dd></div>}
           <div><dt>Артикул</dt><dd>{p.sku}</dd></div>
@@ -451,8 +457,9 @@ export function Product({ part }) {
           <details><summary>Гарантія та повернення</summary><p>Згідно із Законом «Про захист прав споживачів». <Link to="/returns">Умови повернення</Link></p></details>
         </div>
       </section>
-      <Suspense fallback={null}>{together.data && <AlsoBought ids={[p.id]} data={together.data} />}</Suspense>
-      {related.length > 0 && <section aria-labelledby="related"><h2 id="related">Схожі позиції</h2><ProductGrid products={related} aside /></section>}
+      <Suspense fallback={null}>{p.companions && <Companions data={p.companions} />}</Suspense>
+      <Suspense fallback={null}>{together.data && <AlsoBought ids={[p.id]} data={together.data} exclude={p.companions?.products} />}</Suspense>
+      {p.stock > 0 && similar}
       <Suspense fallback={null}><Reviews reviews={reviews} /></Suspense>
       {p.stock > 0 && <StickyBuy product={p} qty={qty} target={buyButton} />}
     </>

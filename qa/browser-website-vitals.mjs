@@ -16,7 +16,7 @@ if (!existsSync(join(ROOT, 'index.html'))) { console.error('website/dist is miss
 const BUDGET = { cls: 0.05, lcp: 2500, firstJsKb: 230, cards: 24 }
 const API_DELAY = 300
 
-const pages = [['/', 'головна'], ['/catalog', 'каталог'], ['/catalog/1-ridyny', 'категорія'], ['/catalog?page=2', 'каталог, сторінка 2'], ['/product/3-pozytsiia-3', 'товар'], ['/cart', 'кошик']]
+const pages = [['/', 'головна'], ['/catalog', 'каталог'], ['/catalog/1-ridyny', 'категорія'], ['/catalog?page=2', 'каталог, сторінка 2'], ['/product/3-pozytsiia-3', 'товар'], ['/product/1-pozytsiia-1', 'товар, якого немає'], ['/cart', 'кошик']]
 const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {}) })
 let checks = 0
 const failures = []
@@ -42,10 +42,11 @@ try {
     await serveSite(context, { delay: API_DELAY, scripts })
     await page.goto(ORIGIN + path, { waitUntil: 'networkidle' })
     await page.waitForTimeout(1200)
-    const { cls, lcp, cards, shifts } = await page.evaluate(() => ({ cls: window.__cls, lcp: window.__lcp, shifts: window.__shifts, cards: document.querySelectorAll('article.product').length }))
+    const { cls, lcp, cards, shifts, wide } = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, cls: window.__cls, lcp: window.__lcp, shifts: window.__shifts, cards: document.querySelectorAll('article.product').length }))
     check(errors.length === 0, `${name}: без помилок JS ${errors.join('; ')}`)
     check(cls <= BUDGET.cls, `${name}: CLS ${cls.toFixed(3)} ≤ ${BUDGET.cls}` + (cls > BUDGET.cls ? '\n    ' + shifts.join('\n    ') : ''))
     check(lcp > 0 && lcp <= BUDGET.lcp, `${name}: LCP ${Math.round(lcp)} мс ≤ ${BUDGET.lcp}`)
+    check(wide <= 0, `${name}: сторінка не ширша за екран (${wide})`)
     check(cards <= BUDGET.cards + 8, `${name}: карток у DOM ${cards} (порціями по ${BUDGET.cards})`)
     if (path === '/') {
       // Перший екран головної: лише стартові шматки, без кошика й кабінету (ті приходять пізніше, у вільний час).

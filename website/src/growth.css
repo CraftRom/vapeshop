@@ -28,3 +28,4 @@
 .star-input label:has(input:focus-visible) { outline: 3px solid #2563EB; outline-offset: 1px; border-radius: 4px; }
 @media (max-width: 560px) { .review-summary { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .star-input label { transition: none; } }
+.companions + .products { margin-top: var(--s4); }

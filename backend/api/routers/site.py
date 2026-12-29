@@ -119,6 +119,7 @@ def _product_card(p, *, full=False) -> dict:
     photo = (p.photo_url or (f"/api/public/products/{p.id}/photo" if p.photo_file_id else "")) if has_photo else ""
     # Справжні розміри — лише для сторінки товару: width/height в <img> до завантаження фото.
     size = photo_size(p.photo_url) if full else None
+    from shop.services.product_specs import specs
     from shop.services.seo import slugify
     return {
         "id": p.id, "name": p.name, "sku": p.sku, "slug": slugify(p.name),
@@ -129,6 +130,7 @@ def _product_card(p, *, full=False) -> dict:
         "stock": max(int(p.stock or 0), 0), "is_new": bool(p.is_new), "is_sale": bool(p.is_sale),
         "photo": photo, **({"photo_width": size[0], "photo_height": size[1]} if size else {}),
         "description": description if full else description[:_SNIPPET],
+        **({"specs": [{"name": name, "value": value} for name, value in specs(p)]} if full else {}),
     }
 
 
@@ -245,8 +247,13 @@ async def product(product_id: int, response: Response, repo: Repository = Depend
     found = await site_product(repo, product_id)
     if not found:
         raise HTTPException(404, "Товар не знайдено")
+    from shop.services.product_specs import companions
+    from shop.services.seo import category_path
+    together = await companions(repo, found)
     response.headers["Cache-Control"] = "public, max-age=60"
-    return _product_card(found, full=True)
+    return {**_product_card(found, full=True), "companions": {
+        "products": [p.id for p in together["products"]],
+        "categories": [{"name": c.name, "path": category_path(c)} for c in together["categories"]]}}
 
 
 # Фото з Telegram: тримаємо останні в памʼяті, щоб сайт не смикав Bot API

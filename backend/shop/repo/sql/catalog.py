@@ -189,6 +189,22 @@ class CatalogMixin:
         found = {p.id: p for p in await self.products_by_ids(ids)}
         return [found[i] for i in ids if i in found]
 
+    async def site_products_named(self, part, limit=60):
+        """Наявні на сайті товари, у назві яких є part, у порядку каталогу."""
+        query = self._filters(select(m.Product.id), channel='site')
+        ids = (await self.s.scalars(
+            query.where(m.Product.name_lower.contains(part.lower(), autoescape=True), m.Product.stock > 0, m.Product.price > 0)
+            .order_by(m.Product.sort_order, m.Product.name, m.Product.id).limit(limit))).all()
+        found = {p.id: p for p in await self.products_by_ids(ids)}
+        return [found[i] for i in ids if i in found]
+
+    async def site_category_names(self):
+        """Категорії сайту, у яких є товари: лише id і назва, без підрахунку."""
+        goods = select(m.Product.id).where(self._category_scope(m.Category.id), _published('site')).correlate(m.Category).exists()
+        return (await self.s.execute(
+            select(m.Category.id, m.Category.name).where(m.Category.is_active.is_(True), m.Category.show_on_site.is_(True), goods)
+            .order_by(m.Category.sort_order, m.Category.name, m.Category.id))).all()
+
     async def products_by_ids(self, ids):
         if not ids:
             return []
