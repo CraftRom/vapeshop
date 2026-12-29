@@ -375,3 +375,45 @@ async def test_storefront_json_is_not_a_search_page(content_type, expected):
 
     await SecurityMiddleware(app)({'type': 'http', 'method': 'GET', 'path': '/api/public/x', 'headers': [], 'query_string': b''}, receive, send)
     assert [v for k, v in sent[0]['headers'] if k == b'x-robots-tag'] == expected
+
+
+@pytest.mark.asyncio
+async def test_product_html_links_to_similar_goods_like_react(repo):
+    """Ті самі товари й порядок, що similarProducts у website/src/rating.jsx."""
+    repo.s.add_all([item(80, 'Vozol А', subcategory_id=None, price=Decimal('1051')),
+                    item(81, 'Elf Bar Б', price=Decimal('1090')), item(82, 'Elf Bar В', price=Decimal('1060')),
+                    item(83, 'Прихований', price=Decimal('1051'), is_active=False)])
+    for product in (await repo.list_products(category_id=1, limit=100)):
+        if 1 < product.id <= 60:
+            (await repo.s.get(m.Product, product.id)).stock = 0
+    await repo.s.commit()
+    body = await seo.body_for(repo, '/product/1')
+    block = re.search(r'<section><h2>Схожі позиції</h2><div data-nosnippet>(.*?)</div></section>', body).group(1)
+    assert re.findall(r'href="/product/(\d+)-', block) == ['82', '81', '80']
+    assert 'немає в наявності' not in block and 'З цим купують' not in body
+    assert re.search(r'limit = (\d+)\)', (ROOT / 'website/src/rating.jsx').read_text(encoding='utf-8')).group(1) == str(seo.SIMILAR_LIMIT)
+
+
+@pytest.mark.asyncio
+async def test_brand_comes_from_the_card_not_from_its_group(repo):
+    repo.s.add_all([item(90, 'Рідина Elix 30 мл Груша'), item(91, 'Новинка', description=TEXT + '\n\n- **Бренд:** Lost Vape\n- Колір: чорний'),
+                    item(92, 'Без бренду', description=TEXT + '\n\nБренд: потребує уточнення.')])
+    await repo.s.commit()
+    brands = {pid: ld(await seo.head_for(repo, f'/product/{pid}'), 'Product').get('brand') for pid in (1, 71, 90, 91, 92)}
+    assert {pid: b and b['name'] for pid, b in brands.items()} == {1: 'Elf Bar', 71: 'Elf Liq', 90: 'Elix', 91: 'Lost Vape', 92: None}
+    assert seo.product_brand(item(93, 'Chaserfield')) == ''
+
+
+@pytest.mark.asyncio
+async def test_buying_words_are_used_only_for_goods_in_stock(repo):
+    long = 'Chaser LUX 30 мл 50 мг Blackberry Lemonade (Ожина Лимонад)'
+    repo.s.add(item(95, long, price=Decimal('299')))
+    await repo.s.commit()
+    head = await seo.head_for(repo, '/product/95')
+    assert 'купити' not in title(head)  # не вмістилося
+    assert description(head).startswith(f'{long}: купити за 299 грн, є в наявності.')
+    assert 'купити' not in description(await seo.head_for(repo, '/product/1'))  # це слово вже в заголовку
+    assert title(await seo.head_for(repo, '/catalog/1-odnorazky')) == 'Одноразки — купити, ціна від 299 грн | Vaporka'
+    assert title(await seo.head_for(repo, '/catalog/1-odnorazky/1-elf-bar')) == 'Elf Bar — Одноразки: купити, ціна від 299 грн | Vaporka'
+    sold_out = await seo.head_for(repo, '/catalog/2-ridyny')
+    assert title(sold_out) == 'Рідини | Vaporka' and 'упити' not in description(sold_out)

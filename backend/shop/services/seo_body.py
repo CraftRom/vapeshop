@@ -123,6 +123,18 @@ def _photo(product) -> str:
             f'width="{width}" height="{height}" loading="eager" fetchpriority="high" decoding="async" /></div>')
 
 
+async def _suggestions(repo, product) -> str:
+    """«З цим купують» і «Схожі позиції» — ті самі товари й порядок, що в Product (website/src/pages/shop.jsx).
+
+    Посилання між товарами видно й до JavaScript; data-nosnippet — як ProductGrid aside.
+    """
+    from shop.services import storefront_growth as growth
+    together = await growth.together_products(repo, [product.id])
+    similar = await seo.similar_products(repo, product, {p.id for p in together})
+    return "".join(f"<section><h2>{title}</h2><div data-nosnippet>{_products(rows)}</div></section>"
+                   for title, rows in (("З цим купують", together), ("Схожі позиції", similar)) if rows)
+
+
 async def _product(repo, product, config: dict) -> str:
     stock = int(product.stock or 0)
     # Ті самі підписи, що availability() у website/src/core.js.
@@ -134,7 +146,7 @@ async def _product(repo, product, config: dict) -> str:
             f'<span class="stock {tone}">{label}</span>'
             f'<p class="price big">{_e(seo._price(product.price))}{old}</p></section></div>'
             + (f'<section><h2>Опис</h2><div class="prose">{markdown_html(product.description, breaks=True)}</div></section>'
-               if (product.description or "").strip() else ""))
+               if (product.description or "").strip() else "") + await _suggestions(repo, product))
 
 
 def _date(value) -> str:

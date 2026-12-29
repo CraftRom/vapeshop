@@ -73,6 +73,11 @@ DOC_DESCRIPTIONS = {
     "terms": "Правила користування сайтом {site}: доступ для повнолітніх, інформація на сайті та обліковий запис.",
     "privacy": "Політика конфіденційності {site}: які дані збираємо, кому передаємо та які права ви маєте.",
 }
+# Бренд для JSON-LD: окремого поля в картці немає, тож беремо його з назви товару. Рядок
+# «Бренд: …» в описі важливіший — так новий бренд працює без зміни коду.
+BRANDS = ("Elf Bar", "Elf Liq", "Vaporesso", "Vozol", "Rifbar", "Chaser", "Elix", "Airis")
+_BRAND_NAME = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, BRANDS)) + r")(?!\w)", re.I)
+_BRAND_LINE = re.compile(r"^\W*Бренд\W*:\W*(\w[^\n:]{0,59}?)[\s.;*]*$", re.I | re.M)
 _PRODUCT = re.compile(r"^/product/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 _CATEGORY = re.compile(r"^/catalog/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 # Субкатегорія (бренд, лінійка) — власна сторінка всередині категорії.
@@ -348,6 +353,23 @@ def in_stock(product) -> bool:
     return int(product.stock or 0) > 0
 
 
+def product_brand(product) -> str:
+    """Бренд товару або порожньо. Субкатегорію не враховуємо: у ній бувають товари іншого бренду."""
+    if (line := _BRAND_LINE.search(product.description or "")) and not phrases.is_placeholder(line.group(0)):
+        return phrases.plain(line.group(1), markdown=True)
+    if found := _BRAND_NAME.search(product.name or ""):
+        return next(b for b in BRANDS if b.casefold() == found.group(1).casefold())
+    return ""
+
+
+SIMILAR_LIMIT = 4
+
+
+async def similar_products(repo, product, exclude=()) -> list:
+    """«Схожі позиції» — той самий відбір і порядок, що similarProducts у website/src/rating.jsx."""
+    return await repo.similar_products(product, exclude, SIMILAR_LIMIT) if product.category_id else []
+
+
 def product_description(product) -> str:
     """Свій SEO-опис або «назва: ціна й наявність» і перші цілі речення опису."""
     available = in_stock(product)
@@ -358,11 +380,18 @@ def product_description(product) -> str:
     name = phrases.once(product.name)
     text = phrases.without_name(phrases.prose(product.description), name)
     if available:
-        return phrases.compose(f"{name}: ціна {_price(product.price)}, є в наявності.", text, DESCRIPTION_LIMIT,
+        price = _price(product.price)
+        # Довга назва лишає в заголовку «ціна» замість «купити за»: тоді це слово — в описі.
+        lead = f"ціна {price}" if len(_buy_title(name, price)) <= TITLE_LIMIT else f"купити за {price}"
+        return phrases.compose(f"{name}: {lead}, є в наявності.", text, DESCRIPTION_LIMIT,
                                "Доставка Новою поштою по Україні.")
     text = " ".join(s for s in phrases.sentences(text) if not phrases.sells(s))
     return phrases.compose(f"{name}: зараз немає в наявності.", text, DESCRIPTION_LIMIT,
                            "Залиште запит — повідомимо про надходження.")
+
+
+def _buy_title(name: str, price: str) -> str:
+    return f"{name} — купити за {price}"
 
 
 def product_title(product, ctx: Context) -> str:
@@ -374,7 +403,7 @@ def product_title(product, ctx: Context) -> str:
     if not available:
         return ctx.title(f"{name} — немає в наявності", name)
     price = _price(product.price)
-    return ctx.title(f"{name} — купити за {price}", f"{name} — ціна {price}", name)
+    return ctx.title(_buy_title(name, price), f"{name} — ціна {price}", name)
 
 
 REVIEWS_IN_LD = 5
@@ -428,6 +457,8 @@ def _product_meta(product, ctx: Context, crumbs: list, reviews: tuple[dict, list
     group = product.subcategory_name or product.category_name
     if group:
         data["category"] = group
+    if brand := product_brand(product):
+        data["brand"] = {"@type": "Brand", "name": brand}
     if photo and ctx.absolute(photo):
         data["image"] = [ctx.absolute(photo)]
     summary, items = reviews or ({"count": 0}, [])
@@ -545,7 +576,7 @@ def _group_description(name: str, ctx: Context, listing: Listing, own_seo: str, 
         count = f"{listing.available} {_plural(listing.available, 'позиція', 'позиції', 'позицій')} в наявності"
         low = _price_range([p for p in listing.products if in_stock(p)])
         # Коротке перше речення доповнюємо фактами з каталогу.
-        return phrases.compose(text, "", DESCRIPTION_LIMIT, f"{count}, ціни {low}." if low else "", "Доставка Новою поштою по Україні.")
+        return phrases.compose(text, "", DESCRIPTION_LIMIT, f"Купити {low}: {count}." if low else "", "Доставка Новою поштою по Україні.")
     facts = []
     if listing.total:
         facts.append(f"{listing.total} {_plural(listing.total, 'позиція', 'позиції', 'позицій')}")
@@ -553,6 +584,14 @@ def _group_description(name: str, ctx: Context, listing: Listing, own_seo: str, 
             facts.append(f"у наявності {listing.available}")
         facts.append(f"ціни {_price_range([p for p in listing.products if in_stock(p)])}")
     return f"{label} у {ctx.site}" + (": " + ", ".join(facts) if facts else "") + ". Доставка Новою поштою по Україні."
+
+
+def _buy_titles(listing: Listing, full: str, name: str = "") -> tuple[str, ...]:
+    """«Рідини — купити, ціна від 299 грн»; без товарів у наявності — лише назва."""
+    low = _price_range([p for p in listing.products if in_stock(p)])
+    if not low:
+        return (full,)
+    return (f"{full}{':' if ' — ' in full else ' —'} купити, ціна {low}", *([f"{name} — купити, ціна {low}"] if name else []), full)
 
 
 def _group_title(ctx: Context, listing: Listing, own: str, *variants: str) -> str:
@@ -592,7 +631,7 @@ def _catalog_meta(ctx: Context, listing: Listing) -> dict:
 def _category_meta(category, ctx: Context, listing: Listing) -> dict:
     """Категорія — CollectionPage зі списком товарів (як сторінка бренду в ACCORD)."""
     base = category_path(category)
-    return {"title": _group_title(ctx, listing, category.seo_title, category.name),
+    return {"title": _group_title(ctx, listing, category.seo_title, *_buy_titles(listing, category.name)),
             "description": _group_description(category.name, ctx, listing, category.seo_description or "",
                                               category.description or ""),
             "canonical": listing.path(base),
@@ -607,7 +646,7 @@ def _subcategory_meta(category, sub, ctx: Context, listing: Listing) -> dict:
     base = subcategory_path(category, sub)
     # «Рідини ELF LIQ — Рідини»: назву категорії не повторюємо, якщо вона вже є в назві лінійки.
     full = sub.name if category.name.casefold() in sub.name.casefold() else f"{sub.name} — {category.name}"
-    return {"title": _group_title(ctx, listing, getattr(sub, "seo_title", ""), full),
+    return {"title": _group_title(ctx, listing, getattr(sub, "seo_title", ""), *_buy_titles(listing, full, sub.name)),
             "description": _group_description(sub.name, ctx, listing, getattr(sub, "seo_description", "") or "",
                                               sub.description or "", category.name),
             "canonical": listing.path(base),

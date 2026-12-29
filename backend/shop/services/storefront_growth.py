@@ -31,6 +31,19 @@ _TOGETHER_TTL = 600
 _TOGETHER_CACHE_ITEMS = 500
 
 
+async def together_products(repo, product_ids: list[int]) -> list:
+    """Товари блока «З цим купують»: ті з bought_together, що показані на сайті й є в наявності."""
+    from api.routers.site import site_product
+    found = []
+    for product_id in await bought_together(repo.s, product_ids):
+        product = await site_product(repo, product_id)
+        if product and int(product.stock or 0) > 0:
+            found.append(product)
+        if len(found) >= TOGETHER_LIMIT:
+            break
+    return found
+
+
 async def bought_together(session, product_ids: list[int]) -> list[int]:
     """Товари, які найчастіше були в тих самих замовленнях, що й product_ids.
 

@@ -42,17 +42,10 @@ def _ids(raw: str, limit=20) -> list[int]:
 async def related(response: Response, ids: str = Query("", max_length=240),
                   repo: Repository = Depends(get_repo)):
     """«З цим купують» для товару чи кошика: id у порядку популярності пари."""
-    from api.routers.site import site_product
     wanted = _ids(ids)
     if not wanted:
         raise HTTPException(422, "Вкажіть товари")
-    result = []
-    for pid in await growth.bought_together(repo.s, wanted):
-        product = await site_product(repo, pid)
-        if product and int(product.stock or 0) > 0:
-            result.append(pid)
-        if len(result) >= growth.TOGETHER_LIMIT:
-            break
+    result = [p.id for p in await growth.together_products(repo, wanted)]
     response.headers["Cache-Control"] = RELATED_CACHE
     return {"together": result}
 

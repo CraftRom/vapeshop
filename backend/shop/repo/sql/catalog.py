@@ -173,6 +173,22 @@ class CatalogMixin:
         query=query.order_by(*columns).limit(limit).offset(offset)
         return [_product(*row) for row in await self.s.execute(query.execution_options(populate_existing=True))]
 
+    async def similar_products(self, product, exclude=(), limit=4):
+        """Наявні на сайті товари тієї ж категорії: спершу та сама субкатегорія, далі — ближчі за ціною.
+
+        Порядок — як similarProducts у website/src/rating.jsx (за рівності — порядок каталогу).
+        """
+        query = self._filters(select(m.Product.id), category_id=product.category_id, channel='site')
+        same = [case((m.Product.subcategory_id == product.subcategory_id, 0), else_=1)] if product.subcategory_id else []
+        # Спершу лише id: описи всієї категорії для сортування не читаємо.
+        ids = (await self.s.scalars(
+            query.where(m.Product.id.not_in([product.id, *exclude]), m.Product.stock > 0, m.Product.price > 0,
+                        func.trim(m.Product.name) != '')
+            .order_by(*same, func.abs(m.Product.price - product.price), m.Product.sort_order, m.Product.name, m.Product.id)
+            .limit(limit))).all()
+        found = {p.id: p for p in await self.products_by_ids(ids)}
+        return [found[i] for i in ids if i in found]
+
     async def products_by_ids(self, ids):
         if not ids:
             return []
