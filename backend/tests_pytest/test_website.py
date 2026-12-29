@@ -866,7 +866,7 @@ async def test_seo_subcategory_pages_and_canonical_redirects(env, monkeypatch):
     repo = SqlRepository(env.session)
     # Сторінка субкатегорії: власні title, canonical, хлібні крихти з 4 рівнів і список товарів.
     head = await seo.head_for(repo, '/catalog/1-ridyny/1-solovi')
-    assert '<title>Сольові — Рідини | Vaporka</title>' in head
+    assert '<title>Сольові — Рідини: купити, ціна від 600 грн | Vaporka</title>' in head
     assert '<link rel="canonical" href="https://shop.example.com/catalog/1-ridyny/1-solovi" />' in head
     assert '"@type":"CollectionPage"' in head and '/product/1-ridyna-30-ml' in head and '/product/2-' not in head
     assert head.count('"@type":"ListItem"') >= 5  # 4 крихти + товар

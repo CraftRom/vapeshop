@@ -41,6 +41,20 @@ export function Reviews({ reviews }) {
   )
 }
 
+/** «До цього товару»: под ↔ картриджі тієї ж серії й категорії, що знадобляться разом (product_specs.companions). */
+export function Companions({ data }) {
+  const catalog = useCatalog()
+  const byId = useMemo(() => new Map((catalog.data?.products || []).map((p) => [p.id, p])), [catalog.data])
+  const products = (data?.products || []).map((id) => byId.get(id)).filter((p) => p && p.stock > 0)
+  if (!products.length && !data?.categories?.length) return null
+  return (
+    <section aria-labelledby="companions"><h2 id="companions">До цього товару</h2>
+      {data.categories.length > 0 && <nav className="chips companions" aria-label="Розділи до цього товару">{data.categories.map((c) => <Link key={c.path} to={c.path} className="chip">{c.name}</Link>)}</nav>}
+      {products.length > 0 && <><ProductGrid products={products} aside /><p className="fine">Перед покупкою перевірте, чи підходить картридж саме до вашої моделі.</p></>}
+    </section>
+  )
+}
+
 /** «З цим купують»: пари з реальних замовлень (сервер), картки — з каталогу. */
 export function AlsoBought({ ids, data, title = 'З цим купують', exclude = [] }) {
   const catalog = useCatalog()

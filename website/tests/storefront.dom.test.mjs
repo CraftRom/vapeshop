@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { byText, catalog, mount, waitFor } from './helpers.mjs'
+import { byText, catalog, mount, response, waitFor } from './helpers.mjs'
 
 test('home shows categories and in-stock products from the API, header and bottom nav are present', async () => {
   const app = mount()
@@ -130,4 +130,29 @@ test('product cards keep names and links for search, but not their status, price
     for (const part of ['.stock', '.product-foot']) assert.ok(card.querySelector(part).hasAttribute('data-nosnippet'), part)
     assert.equal(card.querySelector('h3').closest('[data-nosnippet]'), null)
   } finally { list.close() }
+})
+
+test('product page shows specs, matching goods and, when sold out, a replacement first', async () => {
+  const extra = { specs: [{ name: 'Опір', value: '0.8 Ом' }], companions: { products: [9, 404], categories: [{ name: 'Пристрої', path: '/catalog/2-prystroi' }] } }
+  const routes = (url) => {
+    const id = String(url).match(/\/api\/public\/products\/(\d+)$/)?.[1]
+    return id ? response({ ...catalog.products.find((p) => p.id === Number(id)), ...extra }) : null
+  }
+  const headings = (app) => [...app.document.querySelectorAll('#main h2')].map((e) => e.textContent)
+  const app = mount({ path: '/product/7-ridyna', routes })
+  try {
+    // Посилання на розділи приходять з товаром, а картки — лише коли завантажиться каталог.
+    await waitFor(() => app.document.querySelector('[aria-labelledby="companions"] h3'))
+    assert.equal(app.document.querySelector('.specs div').textContent, 'Опір0.8 Ом')
+    const block = app.document.querySelector('[aria-labelledby="companions"]')
+    assert.equal(block.querySelector('a.chip').getAttribute('href'), '/catalog/2-prystroi')
+    assert.deepEqual([...block.querySelectorAll('h3')].map((e) => e.textContent), ['Под-система Лайт'])
+  } finally { app.close() }
+  const soldOut = mount({ path: '/product/8-ridyna', routes })
+  try {
+    await waitFor(() => soldOut.document.querySelector('#related') && soldOut.document.querySelector('#companions'))
+    const order = headings(soldOut)
+    assert.ok(order.includes('Схожі позиції'), order.join(' / '))
+    assert.ok(order.indexOf('Схожі позиції') < order.indexOf('Характеристики'), order.join(' / '))
+  } finally { soldOut.close() }
 })

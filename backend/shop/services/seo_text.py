@@ -73,6 +73,10 @@ def plain(value, *, markdown: bool = False) -> str:
 _PLACEHOLDER = re.compile(r":\**\s*потребує уточнення\W*$", re.I)
 
 
+def is_placeholder(line: str) -> bool:
+    return bool(_PLACEHOLDER.search(line))
+
+
 def prose(value) -> str:
     """Опис з панелі як звʼязний текст: без підзаголовків і емодзі, пункти списку — окремі речення.
 

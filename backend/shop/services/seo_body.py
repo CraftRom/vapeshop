@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import html
 
-from shop.services import legal, seo
+from shop.services import legal, product_specs, seo
 from shop.services.seo_text import markdown_html
 
 HOME_PRODUCTS = 8
 HOME_CATEGORIES = 12
 SOLD_OUT = "Зараз у цьому розділі немає товарів у наявності. Відкрийте товар і залиште запит — повідомимо про надходження."
+CHECK_MODEL = "Перед покупкою перевірте, чи підходить картридж саме до вашої моделі."
 # Сусідні сторінки довідки — як GROUPS і LABELS у website/src/pages/content.jsx.
 DOC_GROUPS = (("delivery", "payment", "returns"), ("offer", "terms", "privacy"))
 DOC_LABELS = {"delivery": "Доставка", "payment": "Оплата", "returns": "Повернення", "offer": "Оферта",
@@ -123,18 +124,50 @@ def _photo(product) -> str:
             f'width="{width}" height="{height}" loading="eager" fetchpriority="high" decoding="async" /></div>')
 
 
+def _specs(product, availability: str) -> str:
+    """Таблиця «Характеристики» — ті самі рядки, що в Product (website/src/pages/shop.jsx)."""
+    rows = [*product_specs.specs(product), ("Категорія", product.category_name or "—")]
+    if product.subcategory_name:
+        rows.append(("Підкатегорія", product.subcategory_name))
+    rows += [("Артикул", product.sku), ("Наявність", availability)]
+    cells = "".join(f"<div><dt>{_e(name)}</dt><dd>{_e(value)}</dd></div>" for name, value in rows)
+    return f'<section><h2>Характеристики</h2><dl class="card specs">{cells}</dl></section>'
+
+
+async def _suggestions(repo, product) -> tuple[str, str]:
+    """(добірки, «Схожі позиції») — ті самі товари й порядок, що в Product (website/src/pages/shop.jsx).
+
+    Посилання між товарами видно й до JavaScript; data-nosnippet — як ProductGrid aside.
+    """
+    def section(title: str, inner: str) -> str:
+        return f"<section><h2>{title}</h2><div data-nosnippet>{inner}</div></section>" if inner else ""
+
+    from shop.services import storefront_growth as growth
+    together = await growth.together_products(repo, [product.id])
+    similar = await seo.similar_products(repo, product, {p.id for p in together})
+    matching = await product_specs.companions(repo, product)
+    known = {p.id for p in matching["products"]}
+    fits = (_links([(c.name, seo.category_path(c)) for c in matching["categories"]]) + _products(matching["products"])
+            + (f'<p class="fine">{CHECK_MODEL}</p>' if known else ""))
+    return (section("До цього товару", fits) + section("З цим купують", _products([p for p in together if p.id not in known])),
+            section("Схожі позиції", _products(similar)))
+
+
 async def _product(repo, product, config: dict) -> str:
     stock = int(product.stock or 0)
     # Ті самі підписи, що availability() у website/src/core.js.
     tone, label = ("out", "Немає в наявності") if stock <= 0 else ("low", f"Закінчується · {stock} шт.") if stock <= 3 else ("in", "В наявності")
     meta = " · ".join(str(v) for v in (product.category_name, product.subcategory_name, f"Артикул {product.sku}") if v)
     old = f"<s>{_e(seo._price(product.old_price))}</s>" if product.old_price else ""
+    extra, similar = await _suggestions(repo, product)
     return (f'{_crumbs(await seo.product_crumbs(repo, product))}<div class="product-page">{_photo(product)}'
             f'<section class="card buy"><span class="meta">{_e(meta)}</span><h1>{_e(product.name)}</h1>'
             f'<span class="stock {tone}">{label}</span>'
             f'<p class="price big">{_e(seo._price(product.price))}{old}</p></section></div>'
+            # Товару немає — спершу те, що можна купити замість нього.
+            + (similar if stock <= 0 else "") + _specs(product, label)
             + (f'<section><h2>Опис</h2><div class="prose">{markdown_html(product.description, breaks=True)}</div></section>'
-               if (product.description or "").strip() else ""))
+               if (product.description or "").strip() else "") + extra + (similar if stock > 0 else ""))
 
 
 def _date(value) -> str:

@@ -139,7 +139,7 @@ main:focus { outline: none; }
 /* ---------- хлібні крихти, чипи */
 /* Крихти — завжди один рядок: остання (назва товару) обрізається трикрапкою. Висота не
    залежить від довжини назви, тож заглушка під час завантаження така сама, як готова сторінка. */
-.crumbs ol { display: flex; flex-wrap: nowrap; gap: var(--s2); list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--muted); min-height: 24px; align-items: center; }
+.crumbs ol { display: flex; flex-wrap: nowrap; gap: var(--s2); list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--muted); min-height: 24px; align-items: center; overflow-x: auto; scrollbar-width: none; }
 .crumbs li { flex: none; white-space: nowrap; }
 .crumbs li:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crumbs li + li::before { content: "/"; margin-right: var(--s2); color: var(--line); }
