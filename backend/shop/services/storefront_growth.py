@@ -108,8 +108,8 @@ def author_name(order) -> str:
     return (" ".join(filter(None, [first[:40], initial])) or "Покупець")[:64]
 
 
-async def pending_for(session, user_ids, *, now=None) -> list[dict]:
-    """Товари з отриманих замовлень покупця, про які він ще не написав."""
+async def pending_for(session, user_ids, *, order_id: int | None = None, now=None) -> list[dict]:
+    """Товари з отриманих замовлень покупця (чи одного order_id), про які він ще не написав."""
     if not user_ids:
         return []
     since = (now or datetime.now(UTC)) - timedelta(days=REVIEW_WINDOW_DAYS)
@@ -121,7 +121,8 @@ async def pending_for(session, user_ids, *, now=None) -> list[dict]:
         .join(m.Order, m.Order.id == m.OrderItem.order_id)
         .join(m.Product, m.Product.id == m.OrderItem.product_id)
         .where(m.Order.user_id.in_(list(user_ids)), reviewable_clause(), m.Order.created_at >= since,
-               m.Product.is_active.is_(True), ~reviewed)
+               m.Product.is_active.is_(True), ~reviewed,
+               *([m.Order.id == order_id] if order_id else []))
         .order_by(m.Order.created_at.desc(), m.OrderItem.id)
         .limit(40))).all()
     seen, items = set(), []

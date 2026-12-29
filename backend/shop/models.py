@@ -1007,6 +1007,27 @@ class ProductReview(Base):
     moderated_by: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="")
 
 
+class ReviewInvite(Base):
+    """Запрошення залишити відгук у Telegram: не більше одного на замовлення.
+
+    Рядок без tg_id — замовлення, про яке писати нікуди або зарано після
+    попереднього запрошення. token_hash — відбиток ключа з посилання /review.
+    """
+    __tablename__ = "review_invites"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_review_invites_order"),
+        UniqueConstraint("token_hash", name="uq_review_invites_token"),
+        Index("ix_review_invites_tg_created", "tg_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    tg_id: Mapped[int | None] = mapped_column(BigInteger)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    delivered: Mapped[bool] = mapped_column(Boolean, default=False, server_default=_SQL_FALSE)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class SiteFunnelEvent(Base):
     """Крок воронки сайту або Mini App: один рядок на день, канал, крок і анонімний візит.
 

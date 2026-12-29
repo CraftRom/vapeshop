@@ -154,6 +154,9 @@ class ShopSettings:
     site_name: str = "Vaporka"
     # Блог на сайті: вимкнений ховає розділ, статті, посилання й sitemap блогу.
     blog_enabled: bool = True
+    # Одне прохання про відгук у Telegram після отриманого замовлення
+    # (shop/services/review_invites.py).
+    review_invites_enabled: bool = False
     # Google Search Console (метод «тег HTML»): лише значення content.
     google_site_verification: str = ""
     site_hero_title: str = ""

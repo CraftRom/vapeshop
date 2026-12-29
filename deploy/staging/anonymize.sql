@@ -100,6 +100,8 @@ DELETE FROM website_sessions;
 
 DELETE FROM website_telegram_links;
 
+DELETE FROM review_invites;
+
 DELETE FROM dashboard_sessions;
 
 UPDATE stock_alerts SET contact_phone = CASE WHEN contact_phone IS NULL THEN NULL

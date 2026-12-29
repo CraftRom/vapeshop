@@ -61,7 +61,7 @@ TRANSLIT = {"а": "a", "б": "b", "в": "v", "г": "h", "ґ": "g", "д": "d", "�
             "ч": "ch", "ш": "sh", "щ": "shch", "ь": "", "ю": "iu", "я": "ia", "ʼ": "", "'": ""}
 
 # Адреси SPA (website/src/App.jsx). Службові — існують, але не індексуються.
-PRIVATE = ("/search", "/favorites", "/cart", "/checkout", "/order", "/login", "/profile", "/maintenance")
+PRIVATE = ("/search", "/favorites", "/cart", "/checkout", "/order", "/login", "/profile", "/review", "/maintenance")
 # Назви ті самі, що H1 і хлібні крихти сторінки (legal.TITLES): title, JSON-LD і вміст збігаються.
 DOCS = {key: DOC_TITLES[key] for key in ("about", "delivery", "payment", "returns", "offer", "terms", "privacy")}
 # Про що сторінка — без умов і цифр: їх власник змінює в панелі.

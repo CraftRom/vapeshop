@@ -267,6 +267,8 @@ class Settings(BaseSettings):
     # Консоль Eruda на сайті й у Mini App для ручного тестування на телефонах.
     debug_console_enabled: bool = False
     blog_enabled: bool = True
+    # Одне прохання про відгук у Telegram після отриманого замовлення.
+    review_invites_enabled: bool = False
     google_site_verification: str = ""
     # Ключ IndexNow (Bing, Yandex…): порожньо — вимкнено. Див. shop/services/indexnow.py.
     indexnow_key: str = ""

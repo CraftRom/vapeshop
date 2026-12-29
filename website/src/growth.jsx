@@ -1,9 +1,9 @@
 // Сторінка товару й кабінет: відгуки покупців, «З цим купують», форма оцінки.
 // Завантажується окремо (React.lazy): усе це нижче першого екрана.
 import { useMemo, useState } from 'react'
-import { Link } from './router.jsx'
-import { api, date, productPath, useCatalog, useLoad } from './core.js'
-import { Photo, ProductGrid, Stars, reviewsWord as word } from './ui.jsx'
+import { Link, usePageMeta } from './router.jsx'
+import { api, date, productPath, tabStorage, useCatalog, useLoad } from './core.js'
+import { ErrorState, Photo, ProductGrid, Stars, reviewsWord as word } from './ui.jsx'
 import './growth.css'
 
 export function Reviews({ reviews }) {
@@ -82,7 +82,7 @@ function StarInput({ value, onChange, name }) {
   )
 }
 
-function ReviewForm({ item, onDone }) {
+function ReviewForm({ item, token, onDone }) {
   const [rating, setRating] = useState(0)
   const [text, setText] = useState('')
   const [state, setState] = useState({ busy: false, error: '' })
@@ -91,7 +91,8 @@ function ReviewForm({ item, onDone }) {
     if (!rating) { setState({ busy: false, error: 'Оберіть оцінку від 1 до 5 зірок' }); return }
     setState({ busy: true, error: '' })
     try {
-      await api('/api/web/reviews', { method: 'POST', body: { order_id: item.order_id, product_id: item.product_id, rating, text } })
+      const body = { order_id: item.order_id, product_id: item.product_id, rating, text }
+      await (token ? api('/api/web/review-invites/reviews', { method: 'POST', body: { ...body, token } }) : api('/api/web/reviews', { method: 'POST', body }))
       onDone(item)
     } catch (error) { setState({ busy: false, error: error.message }) }
   }
@@ -112,7 +113,37 @@ function ReviewForm({ item, onDone }) {
 }
 
 export function RatePurchases() {
-  const pending = useLoad(() => api('/api/web/reviews/pending'), [])
+  return <RateItems pending={useLoad(() => api('/api/web/reviews/pending'), [])} />
+}
+
+// Ключ із запрошення прибираємо з адреси, щоб він не потрапив у чужі руки разом зі скопійованим посиланням;
+// для оновлення сторінки він лишається у сховищі вкладки.
+const INVITE = 'vaporka.review-invite'
+function inviteToken() {
+  const token = location.hash.slice(1)
+  if (!token) return tabStorage.get(INVITE) || ''
+  if (tabStorage.set(INVITE, token)) history.replaceState(history.state, '', location.pathname)
+  return token
+}
+
+/** Сторінка з кнопки «Залишити відгук» у Telegram: форма для одного замовлення, без входу. */
+export function ReviewInvite() {
+  const [token] = useState(inviteToken)
+  const pending = useLoad(() => token ? api('/api/web/review-invites', { method: 'POST', body: { token } }) : Promise.reject(Object.assign(new Error('Посилання недійсне або застаріло'), { status: 404 })), [token])
+  usePageMeta('Відгук про покупку')
+  return (
+    <>
+      <h1>Відгук про покупку</h1>
+      {pending.loading ? <div className="card" role="status"><p className="muted">Завантажуємо товари…</p></div>
+        : pending.error?.status === 404 || pending.error?.status === 422 ? <section className="card"><p>Посилання недійсне або застаріло. Оцінити покупки можна і в кабінеті.</p><Link className="btn" to="/profile/orders">Мої замовлення</Link></section>
+        : pending.error ? <ErrorState error={pending.error} onRetry={pending.reload} />
+        : pending.data?.items.length ? <RateItems pending={pending} token={token} />
+        : <section className="card"><p>Ви вже оцінили всі товари з цього замовлення. Дякуємо!</p><Link className="btn" to="/catalog">До каталогу</Link></section>}
+    </>
+  )
+}
+
+function RateItems({ pending, token }) {
   const [done, setDone] = useState([])
   const items = (pending.data?.items || []).filter((i) => !done.includes(`${i.order_id}:${i.product_id}`))
   if (!pending.data || (!items.length && !done.length)) return null
@@ -120,7 +151,7 @@ export function RatePurchases() {
     <section className="card" aria-labelledby="rate-title">
       <h2 id="rate-title">Оцініть покупки</h2>
       {done.length > 0 && <p className="notice" role="status">Дякуємо! Відгук зʼявиться на сайті після перевірки.</p>}
-      {items.length > 0 && <ul className="review-forms">{items.map((item) => <ReviewForm key={`${item.order_id}:${item.product_id}`} item={item} onDone={(i) => setDone((d) => [...d, `${i.order_id}:${i.product_id}`])} />)}</ul>}
+      {items.length > 0 && <ul className="review-forms">{items.map((item) => <ReviewForm key={`${item.order_id}:${item.product_id}`} item={item} token={token} onDone={(i) => setDone((d) => [...d, `${i.order_id}:${i.product_id}`])} />)}</ul>}
     </section>
   )
 }

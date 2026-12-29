@@ -23,7 +23,7 @@ from shop.services.salesdrive_reconciler import ACTIVE_REFRESH_SECONDS
 from shop.logging_setup import setup as setup_logging
 from scheduler.tasks import (
     announce_scheduled_posts, check_storefront_health, notify_back_in_stock, refresh_salesdrive_orders, run_backup_if_due,
-    run_due_broadcasts, run_housekeeping, sync_salesdrive,
+    run_due_broadcasts, run_housekeeping, send_review_invites, sync_salesdrive,
 )
 
 setup_logging("scheduler")
@@ -45,6 +45,7 @@ HOUSEKEEPING_SECONDS = 24 * 3600
 WATCHDOG_SECONDS = 60
 SEO_ANNOUNCE_SECONDS = 60
 STOCK_ALERT_SECONDS = 60
+REVIEW_INVITE_SECONDS = 10 * 60
 STOREFRONT_HEALTH_SECONDS = 15 * 60
 
 
@@ -143,6 +144,13 @@ async def tick(state: dict) -> None:
             await notify_back_in_stock()
         except Exception:
             log_failure(log, "Помилка під час повідомлень про надходження")
+
+    # Запрошення залишити відгук: вимкнено, доки власник не ввімкне в панелі.
+    if _due(state, "review_invite_next_at", REVIEW_INVITE_SECONDS, now=now_mono):
+        try:
+            await send_review_invites()
+        except Exception:
+            log_failure(log, "Помилка під час запрошень до відгуку")
 
     # Здоров'я вітрини (shop/services/storefront_health.py): у канал — лише зміни стану.
     if _due(state, "storefront_health_next_at", STOREFRONT_HEALTH_SECONDS, now=now_mono):

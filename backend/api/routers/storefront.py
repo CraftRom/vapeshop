@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -128,7 +128,11 @@ class ReviewIn(BaseModel):
 async def create_review(data: ReviewIn, request: Request, repo: Repository = Depends(get_repo)):
     from api.routers.website_shop import _require_csrf
     _require_csrf(request)
-    row, error = await growth.create_review(repo.s, await _owned(request, repo), order_id=data.order_id,
+    return await _save_review(repo, await _owned(request, repo), data)
+
+
+async def _save_review(repo: Repository, user_ids, data: ReviewIn) -> dict:
+    row, error = await growth.create_review(repo.s, user_ids, order_id=data.order_id,
                                             product_id=data.product_id, rating=data.rating, text=data.text)
     if row is None:
         raise HTTPException(409 if "вже" in error else 404 if "не знайдено" in error else 422, error)
@@ -140,6 +144,43 @@ async def create_review(data: ReviewIn, request: Request, repo: Repository = Dep
         log.warning("Відгук №%s збережено без сповіщення панелі", row.id, exc_info=True)
     log.info("website.review.created", extra={"event": "website.review.created", "reviewId": row.id})
     return {"id": row.id, "status": row.status}
+
+
+# Посилання із запрошення в Telegram (shop/services/review_invites.py): ключ замість входу.
+# Він іде в тілі запиту, щоб не лишатися в журналах, і діє лише для свого замовлення.
+InviteToken = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{20,64}$")]
+
+
+class InviteIn(BaseModel):
+    token: InviteToken
+
+
+class InviteReviewIn(ReviewIn):
+    token: InviteToken
+
+
+async def _invited_order(request: Request, repo: Repository, token: str):
+    from api.routers.website_shop import _require_csrf
+    from shop.services.review_invites import order_for
+    _require_csrf(request)
+    order = await order_for(repo.s, token)
+    if order is None:
+        raise HTTPException(404, "Посилання недійсне або застаріло")
+    return order
+
+
+@web.post("/review-invites")
+async def open_review_invite(data: InviteIn, request: Request, repo: Repository = Depends(get_repo)):
+    order = await _invited_order(request, repo, data.token)
+    return {"items": await growth.pending_for(repo.s, [order.user_id], order_id=order.id)}
+
+
+@web.post("/review-invites/reviews", status_code=201)
+async def create_invited_review(data: InviteReviewIn, request: Request, repo: Repository = Depends(get_repo)):
+    order = await _invited_order(request, repo, data.token)
+    if data.order_id != order.id:
+        raise HTTPException(404, "Замовлення не знайдено")
+    return await _save_review(repo, [order.user_id], data)
 
 
 # ------------------------------------------------------------------ панель

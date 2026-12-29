@@ -315,6 +315,13 @@ async def notify_back_in_stock() -> dict:
         return await stock_alerts.notify_restocked(repo)
 
 
+async def send_review_invites() -> dict:
+    """Одне прохання про відгук після отриманого замовлення (якщо ввімкнено в панелі)."""
+    from shop.services import review_invites
+    async with open_repo() as repo:
+        return await review_invites.send_due(repo)
+
+
 async def check_storefront_health(state: dict) -> dict:
     """Здоров'я вітрини раз на 15 хв: у канал сповіщень — лише зміни стану.
 

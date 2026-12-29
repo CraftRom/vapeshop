@@ -910,6 +910,7 @@ class ShopSettingsIn(BaseModel):
     site_age_gate: bool | None = None
     site_name: str | None = Field(None, min_length=1, max_length=60)
     blog_enabled: bool | None = None
+    review_invites_enabled: bool | None = None
     google_site_verification: str | None = Field(None, max_length=100, pattern=r"^$|^[A-Za-z0-9_-]{20,100}$")
     site_hero_title: str | None = Field(None, max_length=120)
     site_hero_text: str | None = Field(None, max_length=400)
@@ -1064,6 +1065,7 @@ class ShopSettingsOut(BaseModel):
     site_age_gate: bool = True
     site_name: str = "Vaporka"
     blog_enabled: bool = True
+    review_invites_enabled: bool = False
     google_site_verification: str = ""
     site_hero_title: str = ""
     site_hero_text: str = ""
