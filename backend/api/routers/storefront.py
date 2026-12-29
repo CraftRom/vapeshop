@@ -159,25 +159,29 @@ class InviteReviewIn(ReviewIn):
     token: InviteToken
 
 
-async def _invited_order(request: Request, repo: Repository, token: str):
+def _site_request(request: Request) -> None:
+    """Перевірка CSRF залежністю: чужий запит відхиляється ще до розбору тіла."""
     from api.routers.website_shop import _require_csrf
-    from shop.services.review_invites import order_for
     _require_csrf(request)
+
+
+async def _invited_order(repo: Repository, token: str):
+    from shop.services.review_invites import order_for
     order = await order_for(repo.s, token)
     if order is None:
         raise HTTPException(404, "Посилання недійсне або застаріло")
     return order
 
 
-@web.post("/review-invites")
-async def open_review_invite(data: InviteIn, request: Request, repo: Repository = Depends(get_repo)):
-    order = await _invited_order(request, repo, data.token)
+@web.post("/review-invites", dependencies=[Depends(_site_request)])
+async def open_review_invite(data: InviteIn, repo: Repository = Depends(get_repo)):
+    order = await _invited_order(repo, data.token)
     return {"items": await growth.pending_for(repo.s, [order.user_id], order_id=order.id)}
 
 
-@web.post("/review-invites/reviews", status_code=201)
-async def create_invited_review(data: InviteReviewIn, request: Request, repo: Repository = Depends(get_repo)):
-    order = await _invited_order(request, repo, data.token)
+@web.post("/review-invites/reviews", status_code=201, dependencies=[Depends(_site_request)])
+async def create_invited_review(data: InviteReviewIn, repo: Repository = Depends(get_repo)):
+    order = await _invited_order(repo, data.token)
     if data.order_id != order.id:
         raise HTTPException(404, "Замовлення не знайдено")
     return await _save_review(repo, [order.user_id], data)

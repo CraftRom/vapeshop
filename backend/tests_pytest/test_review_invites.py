@@ -83,6 +83,7 @@ async def test_link_rates_only_its_own_order_without_sign_in(env):
 
     path = '/api/web/review-invites'
     assert (await env.post(path, json={'token': token})).status_code == 403, 'CSRF'
+    assert (await env.post(path + '/reviews', json={})).status_code == 403, 'CSRF до розбору тіла'
     headers = {'Origin': ORIGIN, 'X-CSRF-Token': (await env.get('/api/web/session')).json()['csrf']}
     opened = await env.post(path, json={'token': token}, headers=headers)
     assert {(i['order_id'], i['product_id']) for i in opened.json()['items']} == {(100, 1), (100, 2)}
