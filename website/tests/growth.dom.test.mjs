@@ -100,6 +100,18 @@ test('invite link from Telegram opens the form for that order, without a sign-in
     await waitFor(() => /Дякуємо/.test(app.document.querySelector('#main [role="status"]')?.textContent || ''))
     assert.deepEqual(sent, [{ token }, { order_id: 20, product_id: 7, rating: 5, text: '', token }])
   } finally { app.close() }
+  const opened = []
+  const again = mount({ path: '/review#' + token, routes: (url, method, body) => {
+    if (url.pathname !== '/api/web/review-invites') return null
+    opened.push(body.token)
+    return response({ items: [{ order_id: opened.length, product_id: 7, name: 'Замовлення ' + opened.length, photo: null }] })
+  } })
+  try {
+    await waitFor(() => /Замовлення 1/.test(again.document.querySelector('.review-form')?.textContent || ''))
+    again.window.location.hash = 'n'.repeat(32)
+    await waitFor(() => /Замовлення 2/.test(again.document.querySelector('.review-form')?.textContent || ''))
+    assert.deepEqual(opened, [token, 'n'.repeat(32)])
+  } finally { again.close() }
   const expired = mount({ path: '/review' })
   try { await waitFor(() => /застаріло/.test(expired.document.querySelector('#main')?.textContent || '')) } finally { expired.close() }
 })

@@ -56,6 +56,8 @@ _PHRASES = {
     "Міцність нікотину": (re.compile(rf"(?<!найчастіше )(?<!зазвичай )міцністю\s+(){_NUMBER}\s+мг/мл", re.I),),
     "Акумулятор": (re.compile(rf"(?:на\s+)?{_ABOUT}(?:на\s+)?{_NUMBER}\s*мА·год", re.I),),
 }
+# «650–1000 мА·год», «від 650 до 1000 мА·год», «2 × 10 мл рідини»: останнє число — не значення характеристики.
+_RANGE = re.compile(r"(?:\d\s*(?:[-–—/×xх+]|або)|(?<!\w)від\s+\d[\d.,\s]*(?:[^\W\d]+(?:·\w+)?\s+)?до)\s*$", re.I)
 _UNITS = {"Кількість затяжок": "", "Об'єм рідини": " мл", "Міцність нікотину": " мг/мл", "Акумулятор": " мА·год"}
 _USB = re.compile(r"заряджа\w*\s+через\s+USB-C|зарядк\w+\s+через\s+USB-C", re.I)
 _VOLUME = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*мл(?!\w)", re.I)
@@ -83,8 +85,11 @@ def _from_phrases(description: str) -> dict[str, str]:
     """Числа зі сталих фраз — лише коли в описі вони не суперечать одне одному."""
     found = {}
     for label, patterns in _PHRASES.items():
-        values = {(re.sub(r"\s+", " ", about or "").strip().lower().replace("заявлені", "заявлено"), re.sub(r"\s", " ", number))
-                  for pattern in patterns for about, number in pattern.findall(description)}
+        matches = [match for pattern in patterns for match in pattern.finditer(description)]
+        if label != "Кількість затяжок" and any(_RANGE.search(description[max(0, m.start(2) - 40):m.start(2)]) for m in matches):
+            continue
+        values = {(re.sub(r"\s+", " ", m.group(1) or "").strip().lower().replace("заявлені", "заявлено"), re.sub(r"\s", " ", m.group(2)))
+                  for m in matches}
         if len({number for _, number in values}) == 1:
             about, number = sorted(values)[-1]
             found[label] = _value(f"{about} {number}{_UNITS[label]}")
@@ -110,13 +115,21 @@ def specs(product) -> list[tuple[str, str]]:
 
 _KINDS = (("cartridge", re.compile(r"картридж", re.I)), ("pod", re.compile(r"(?<!\w)(?:pod|под)[\s-]?систем", re.I)),
           ("liquid", re.compile(r"(?<!\w)рідин", re.I)))
+_DISPOSABLE = re.compile(r"(?<!\w)одноразов", re.I)
 _GOES_WITH = {"pod": ("cartridge", "liquid"), "cartridge": ("pod", "liquid"), "liquid": ("pod", "cartridge")}
 COMPATIBLE_LIMIT = 8
 
 
 def kind(category_name) -> str:
-    """Вид товару за назвою категорії; одноразкам і решті нічого підбирати."""
-    return next((name for name, pattern in _KINDS if pattern.search(category_name or "")), "")
+    """Вид товару за назвою категорії; одноразкам і решті нічого підбирати.
+
+    Вирішує перше слово: «Рідини для под-систем» — рідини, а не поди.
+    """
+    text = category_name or ""
+    if _DISPOSABLE.search(text):
+        return ""
+    found = [(match.start(), name) for name, pattern in _KINDS if (match := pattern.search(text))]
+    return min(found)[1] if found else ""
 
 
 def _series(product) -> str:
@@ -125,6 +138,16 @@ def _series(product) -> str:
 
 def _named(series: str, name) -> bool:
     return bool(series and re.search(rf"(?<!\w){re.escape(series)}(?!\w)", name or "", re.I))
+
+
+async def _products_named(repo, part: str) -> list:
+    """Товари з part у назві; товар лише з субкатегорією належить і її категорії, як на всьому сайті."""
+    from api.routers.site import _group_parents, _with_category
+    found = await repo.site_products_named(part)
+    if all(p.category_id or not p.subcategory_id for p in found):
+        return found
+    parents, names = await _group_parents(repo)
+    return [_with_category(p, parents, names) for p in found]
 
 
 async def companions(repo, product) -> dict:
@@ -138,11 +161,11 @@ async def companions(repo, product) -> dict:
         return {"products": [], "categories": []}
     products = []
     if own == "pod":
-        products = [p for p in await repo.site_products_named("картридж")
+        products = [p for p in await _products_named(repo, "картридж")
                     if kind(p.category_name) == "cartridge" and _named(_series(p), product.name)]
     elif own == "cartridge" and (series := _series(product)):
         models = set()
-        for p in await repo.site_products_named(series):
+        for p in await _products_named(repo, series):
             model = p.subcategory_id or -p.id
             if kind(p.category_name) == "pod" and _named(series, p.name) and model not in models:
                 models.add(model)

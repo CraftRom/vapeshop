@@ -59,6 +59,19 @@ async def test_one_message_per_order_and_per_customer_in_shop_hours(env):
 
 
 @pytest.mark.asyncio
+async def test_crm_return_or_unfinished_order_is_not_invited(env):
+    returned, working = done(100, 3, 5, state='refusal'), done(101, 3, 5)
+    returned.business_state_at = returned.completed_at
+    # CRM ще не підтвердила продаж: business_state_at — перша синхронізація, completed_at порожній.
+    working.business_state_at, working.completed_at = working.completed_at, None
+    repo, sent, send = await prepare(env, returned, working)
+    assert (await review_invites.send_due(repo, send=send, now=NOON))['orders'] == 0 and not sent
+    working.business_state, working.business_state_at = 'sale', NOON - timedelta(days=4)
+    await env.session.commit()
+    assert (await review_invites.send_due(repo, send=send, now=NOON))['sent'] == 1 and '№101' in sent[0][1]
+
+
+@pytest.mark.asyncio
 async def test_failed_delivery_is_not_repeated(env):
     repo, _, _ = await prepare(env, done(100, 3, 4))
 

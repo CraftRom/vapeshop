@@ -1,6 +1,6 @@
 // Сторінка товару й кабінет: відгуки покупців, «З цим купують», форма оцінки.
 // Завантажується окремо (React.lazy): усе це нижче першого екрана.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, usePageMeta } from './router.jsx'
 import { api, date, productPath, tabStorage, useCatalog, useLoad } from './core.js'
 import { ErrorState, Photo, ProductGrid, Stars, reviewsWord as word } from './ui.jsx'
@@ -128,7 +128,13 @@ function inviteToken() {
 
 /** Сторінка з кнопки «Залишити відгук» у Telegram: форма для одного замовлення, без входу. */
 export function ReviewInvite() {
-  const [token] = useState(inviteToken)
+  const [token, setToken] = useState(inviteToken)
+  // Інше запрошення в цій самій вкладці змінює лише частину після #: сторінка не перезавантажується.
+  useEffect(() => {
+    const change = () => { if (location.hash) setToken(inviteToken()) }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
   const pending = useLoad(() => token ? api('/api/web/review-invites', { method: 'POST', body: { token } }) : Promise.reject(Object.assign(new Error('Посилання недійсне або застаріло'), { status: 404 })), [token])
   usePageMeta('Відгук про покупку')
   return (
@@ -137,7 +143,7 @@ export function ReviewInvite() {
       {pending.loading ? <div className="card" role="status"><p className="muted">Завантажуємо товари…</p></div>
         : pending.error?.status === 404 || pending.error?.status === 422 ? <section className="card"><p>Посилання недійсне або застаріло. Оцінити покупки можна і в кабінеті.</p><Link className="btn" to="/profile/orders">Мої замовлення</Link></section>
         : pending.error ? <ErrorState error={pending.error} onRetry={pending.reload} />
-        : pending.data?.items.length ? <RateItems pending={pending} token={token} />
+        : pending.data?.items.length ? <RateItems key={token} pending={pending} token={token} />
         : <section className="card"><p>Ви вже оцінили всі товари з цього замовлення. Дякуємо!</p><Link className="btn" to="/catalog">До каталогу</Link></section>}
     </>
   )

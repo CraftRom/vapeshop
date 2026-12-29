@@ -15,7 +15,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 
 from shop import models as m
@@ -56,10 +56,12 @@ async def send_due(repo, *, send=None, now: datetime | None = None) -> dict:
         return totals
     if not HOURS[0] <= now.astimezone(shop.tz).hour < HOURS[1]:
         return totals
-    received_at = func.coalesce(m.Order.business_state_at, m.Order.completed_at)
+    # business_state_at — час отримання лише для продажу: у замовлення з CRM, яке ще «в роботі»,
+    # це мить першої синхронізації, а після повернення чи відмови просити про відгук не можна.
+    received_at = func.coalesce(case((m.Order.business_state == "sale", m.Order.business_state_at)), m.Order.completed_at)
     rows = (await session.execute(
         select(m.Order.id, m.Order.user_id)
-        .where(growth.reviewable_clause(), received_at <= now - WAIT, received_at > now - WINDOW,
+        .where(growth.reviewable_clause(), m.Order.business_state != "refusal", received_at <= now - WAIT, received_at > now - WINDOW,
                ~select(m.ReviewInvite.id).where(m.ReviewInvite.order_id == m.Order.id).exists())
         .order_by(received_at, m.Order.id).limit(BATCH))).all()
     for order_id, user_id in rows:

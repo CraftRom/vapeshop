@@ -78,7 +78,7 @@ DOC_DESCRIPTIONS = {
 # «Бренд: …» в описі важливіший — так новий бренд працює без зміни коду.
 BRANDS = ("Elf Bar", "Elf Liq", "Vaporesso", "Vozol", "Rifbar", "Chaser", "Elix", "Airis")
 _BRAND_NAME = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, BRANDS)) + r")(?!\w)", re.I)
-_BRAND_LINE = re.compile(r"^\W*Бренд\W*:\W*(\w[^\n:]{0,59}?)[\s.;*]*$", re.I | re.M)
+_BRAND_LINE = re.compile(r"^[^\w\n]*Бренд[^\w\n]*:[^\w\n]*(\w[^\n:]{0,59}?)[\s.;*]*$", re.I | re.M)
 _PRODUCT = re.compile(r"^/product/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 _CATEGORY = re.compile(r"^/catalog/([1-9][0-9]{0,9})(?:-[a-z0-9-]{0,80})?$")
 # Субкатегорія (бренд, лінійка) — власна сторінка всередині категорії.
