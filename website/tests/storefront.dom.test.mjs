@@ -141,7 +141,8 @@ test('product page shows specs, matching goods and, when sold out, a replacement
   const headings = (app) => [...app.document.querySelectorAll('#main h2')].map((e) => e.textContent)
   const app = mount({ path: '/product/7-ridyna', routes })
   try {
-    await waitFor(() => app.document.querySelector('#companions'))
+    // Посилання на розділи приходять з товаром, а картки — лише коли завантажиться каталог.
+    await waitFor(() => app.document.querySelector('[aria-labelledby="companions"] h3'))
     assert.equal(app.document.querySelector('.specs div').textContent, 'Опір0.8 Ом')
     const block = app.document.querySelector('[aria-labelledby="companions"]')
     assert.equal(block.querySelector('a.chip').getAttribute('href'), '/catalog/2-prystroi')
@@ -151,6 +152,7 @@ test('product page shows specs, matching goods and, when sold out, a replacement
   try {
     await waitFor(() => soldOut.document.querySelector('#related') && soldOut.document.querySelector('#companions'))
     const order = headings(soldOut)
+    assert.ok(order.includes('Схожі позиції'), order.join(' / '))
     assert.ok(order.indexOf('Схожі позиції') < order.indexOf('Характеристики'), order.join(' / '))
   } finally { soldOut.close() }
 })
