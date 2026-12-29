@@ -37,6 +37,15 @@ def test_facts_from_the_text_are_never_guessed():
     two = 'Є дві версії: з акумулятором на 1000 мА·год або на 1100 мА·год. Рідина найчастіше міцністю 50 мг/мл.'
     assert product_specs.specs(card(description=two)) == []
     assert product_specs.specs(card(description=None)) == []
+    for text in ('Акумулятор 650–1000 мА·год.', 'Акумулятор від 650 до 1000 мА·год.', 'Акумулятор від 650 мА·год до 1000 мА·год.',
+                 'У наборі 2 × 10 мл рідини.', '**Бренд:**\n\nСучасна система на щодень'):
+        assert product_specs.specs(card(description=text)) == [], text
+
+
+def test_kind_is_the_first_word_of_the_category():
+    names = {'Рідини для под-систем': 'liquid', 'Картриджі для pod-систем': 'cartridge', 'Pod-системи': 'pod',
+             'Одноразові pod-системи': '', 'Одноразки': '', None: ''}
+    assert {name: product_specs.kind(name) for name in names} == names
 
 
 @pytest.mark.asyncio
@@ -61,6 +70,10 @@ async def test_pods_and_cartridges_of_one_series_link_to_each_other(repo):  # no
     assert await fits(201) == ([211], ['Картриджі', 'Рідини'])
     assert await fits(204) == ([213], ['Картриджі', 'Рідини'])
     assert await fits(211) == ([203, 201], ['Под-системи', 'Рідини']), 'по одному поду на модель'
+    # Товар лише з субкатегорією (без category_id) належить її категорії.
+    (await repo.s.get(m.Product, 203)).category_id = None
+    await repo.s.commit()
+    assert (await fits(211))[0] == [203, 201]
     assert await fits(70) == ([], ['Под-системи', 'Картриджі'])
     assert await fits(1) == ([], [])
     body = await seo.body_for(repo, '/product/201')

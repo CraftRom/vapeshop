@@ -22,6 +22,21 @@ MAX_ATTEMPTS = 3
 DECIMAL_FIELDS = ("current_price", "old_price", "regular_price", "discount_price")
 
 
+# Латинська K у «Kартридж»: каталог виправила міграція b3d8f0a5c214, а у файлах постачальника
+# написання лишилося старим — без заміни імпорт повернув би його й створив дублікат групи.
+_LATIN_K = (("K\u0430ртридж", "Картридж"), ("k\u0430ртридж", "картридж"))
+_TEXT_FIELDS = ("name", "category", "subcategory", "subcategory_parent", "description")
+
+
+def fix_spelling(item: dict) -> dict:
+    fixed = dict(item)
+    for key in _TEXT_FIELDS:
+        if isinstance(fixed.get(key), str):
+            for wrong, right in _LATIN_K:
+                fixed[key] = fixed[key].replace(wrong, right)
+    return fixed
+
+
 def encode_rows(rows: list[dict]) -> str:
     """JSON with exact money: Decimals travel as strings, never floats."""
     def clean(item):
@@ -89,6 +104,7 @@ class ImportApplier:
 
     async def apply(self, item: dict, n: int) -> None:
         n = item.get('row', n)
+        item = fix_spelling(item)
         if item.get('error'):
             self.stats['skipped'] += 1
             self.stats['errors'].append({'row': n, 'name': item.get('name'), 'error': item['error'][:200]})
